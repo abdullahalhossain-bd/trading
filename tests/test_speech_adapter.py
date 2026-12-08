@@ -1,28 +1,41 @@
+import sys
 from pathlib import Path
-
-import pytest
+from types import SimpleNamespace
 
 from trading_intelligence.video import speech
 
 
-def test_transcribe_audio_requires_optional_dependency(monkeypatch, tmp_path: Path) -> None:
-    import builtins
+def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Path) -> None:
+    class FakeSegment:
+        start = 1.25
+        end = 2.75
+        text = " Buy gold "
+        avg_logprob = -0.2
+        no_speech_prob = 0.01
 
-    original_import = builtins.__import__
+    class FakeModel:
+        def __init__(self, model_size, device, compute_type):
+            assert (model_size, device, compute_type) == ("base", "cpu", "int8")
 
-    def guarded_import(name, *args, **kwargs):
-        if name == "faster_whisper":
-            raise ImportError("not installed")
-        return original_import(name, *args, **kwargs)
+        def transcribe(self, audio_path, **kwargs):
+            assert kwargs["vad_filter"] is True
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="hi",
+                language_probability=0.96,
+            )
 
-    monkeypatch.setattr(builtins, "__import__", guarded_import)
-    with pytest.raises(
-        speech.SpeechRecognitionUnavailableError,
-        match="pip install -e",
-    ):
-        speech.transcribe_audio(tmp_path / "audio.wav")
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+    result = speech.transcribe_audio(tmp_path / "audio.wav")
+
+    assert result["language"] == "hi"
+    assert result["language_probability"] == 0.96
+    assert result["segments"][0]["start_ms"] == 1250
+    assert result["segments"][0]["end_ms"] == 2750
+    assert result["segments"][0]["text"] == "Buy gold"
 
 
 def test_transcribe_audio_rejects_unknown_model(tmp_path: Path) -> None:
+    import pytest
+
     with pytest.raises(ValueError, match="model_size"):
         speech.transcribe_audio(tmp_path / "audio.wav", model_size="unknown")

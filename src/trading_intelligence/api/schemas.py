@@ -150,6 +150,7 @@ class StrategyVersionRead(ORMModel):
     created_at: datetime
     updated_at: datetime
 
+
 class VideoEventCreate(BaseModel):
     video_id: int
     event_type: str = Field(min_length=1, max_length=64)

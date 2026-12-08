@@ -24,8 +24,7 @@ def test_chart_structure_returns_pixel_candidates_without_price_claims(tmp_path)
     assert result["counts"]["candle_geometry_candidates"] >= 2
     geometry = result["candle_geometry_candidates"]
     assert all(
-        item["geometry_quality"] in {"medium_heuristic", "low_heuristic"}
-        for item in geometry
+        item["geometry_quality"] in {"medium_heuristic", "low_heuristic"} for item in geometry
     )
     assert all(item["body"]["fill_ratio"] > 0 for item in geometry)
     assert any(

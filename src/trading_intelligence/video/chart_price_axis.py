@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import re
 from itertools import combinations
+import re
 from typing import Any
 
 
@@ -44,8 +44,7 @@ def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]
         inliers = [
             tick
             for tick in ticks
-            if abs((slope * tick["y_px"] + intercept) - tick["price"])
-            / max(abs(slope), 1e-12)
+            if abs((slope * tick["y_px"] + intercept) - tick["price"]) / max(abs(slope), 1e-12)
             <= tolerance_px
         ]
         if len(inliers) > len(best):
@@ -72,9 +71,9 @@ def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]
             "mapping": None,
             "residual_px": None,
         }
-    slope = sum(
-        (item["y_px"] - mean_y) * (item["price"] - mean_price) for item in best
-    ) / denominator
+    slope = (
+        sum((item["y_px"] - mean_y) * (item["price"] - mean_price) for item in best) / denominator
+    )
     intercept = mean_price - slope * mean_y
     if slope >= 0:
         return {
@@ -86,8 +85,7 @@ def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]
         }
 
     residuals_px = [
-        abs((slope * item["y_px"] + intercept) - item["price"]) / abs(slope)
-        for item in best
+        abs((slope * item["y_px"] + intercept) - item["price"]) / abs(slope) for item in best
     ]
     residual_px = sum(residuals_px) / len(residuals_px)
     if residual_px > tolerance_px:

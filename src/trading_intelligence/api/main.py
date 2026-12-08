@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from trading_intelligence.api.routes import router as platform_data_router
 from trading_intelligence.core.logging import configure_logging
 from trading_intelligence.core.settings import get_settings
 
@@ -8,9 +9,10 @@ settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
-    description="Foundation API for the Trading Intelligence Platform.",
+    version="0.2.0",
+    description="Local-first API for the Trading Intelligence Platform.",
 )
+app.include_router(platform_data_router)
 
 
 @app.get("/health", tags=["system"])

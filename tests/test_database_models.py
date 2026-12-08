@@ -1,8 +1,8 @@
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
 
-from trading_intelligence.database.base import Base
 from trading_intelligence.database import models
+from trading_intelligence.database.base import Base
 
 
 def test_all_initial_tables_can_be_created() -> None:

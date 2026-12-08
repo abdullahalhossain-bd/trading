@@ -2,7 +2,6 @@ import re
 from collections import Counter
 from typing import Any
 
-
 # These are recognition hints only. They preserve the original transcript and do
 # not infer that a mentioned action was actually executed by the trader.
 TERMINOLOGY: dict[str, tuple[str, ...]] = {
@@ -47,7 +46,6 @@ COMPILED_TERMINOLOGY = {
 }
 NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])\d{1,6}(?:[.,]\d{1,6})?(?![A-Za-z])")
 
-
 def _quality_flag(segment: dict[str, Any]) -> str:
     logprob = segment.get("avg_logprob")
     no_speech = segment.get("no_speech_prob")
@@ -57,8 +55,6 @@ def _quality_flag(segment: dict[str, Any]) -> str:
         if logprob < -0.6 or no_speech >= 0.25:
             return "low_confidence"
     return "unscored_or_acceptable"
-
-
 
 def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Group nearby trading mentions into reviewable, non-executable candidates."""
@@ -120,7 +116,6 @@ def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[s
             "execution_status": "unknown",
         })
     return candidates
-
 
 def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
     """Extract timestamped trading vocabulary candidates without rewriting speech."""

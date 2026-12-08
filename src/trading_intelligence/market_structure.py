@@ -156,15 +156,12 @@ def _detect_fair_value_gaps(
                 ),
                 "mitigation_index": mitigation_index,
                 "mitigation_timestamp": (
-                    candles[mitigation_index]["timestamp"]
-                    if mitigation_index is not None
-                    else None
+                    candles[mitigation_index]["timestamp"] if mitigation_index is not None else None
                 ),
                 "interpretation_status": "ohlc_derived_unverified",
             }
         )
     return gaps
-
 
 
 def _detect_order_blocks(
@@ -209,14 +206,10 @@ def _detect_order_blocks(
                 first_touch_index = later_index
 
             invalidated = (
-                later["close"] < lower
-                if direction == "bullish"
-                else later["close"] > upper
+                later["close"] < lower if direction == "bullish" else later["close"] > upper
             )
             fully_traversed = (
-                later["low"] <= lower
-                if direction == "bullish"
-                else later["high"] >= upper
+                later["low"] <= lower if direction == "bullish" else later["high"] >= upper
             )
             if invalidated:
                 invalidation_index = later_index
@@ -270,7 +263,6 @@ def _detect_order_blocks(
     return blocks
 
 
-
 def _detect_liquidity_pools_and_sweeps(
     candles: list[dict[str, Any]],
     pivots: list[dict[str, Any]],
@@ -311,14 +303,12 @@ def _detect_liquidity_pools_and_sweeps(
                 candle = candles[index]
                 if pivot_type == "high":
                     swept = (
-                        candle["high"] > level + sweep_buffer_price
-                        and candle["close"] < level
+                        candle["high"] > level + sweep_buffer_price and candle["close"] < level
                     )
                     direction = "buy_side"
                 else:
                     swept = (
-                        candle["low"] < level - sweep_buffer_price
-                        and candle["close"] > level
+                        candle["low"] < level - sweep_buffer_price and candle["close"] > level
                     )
                     direction = "sell_side"
                 if not swept:
@@ -438,9 +428,7 @@ def _detect_inducement_sequences(
     """Link an opposing-side liquidity rejection to later displacement and structure break."""
     sequences: list[dict[str, Any]] = []
     for sweep in liquidity_sweeps:
-        expected_direction = (
-            "bearish" if sweep["liquidity_side"] == "buy_side" else "bullish"
-        )
+        expected_direction = "bearish" if sweep["liquidity_side"] == "buy_side" else "bullish"
         for event in structure_breaks:
             if event["direction"] != expected_direction:
                 continue
@@ -676,9 +664,7 @@ def analyze_market_structure(
             "structure_break_count": len(structure_breaks),
             "fair_value_gap_count": len(fair_value_gaps),
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
-            "bearish_fvg_count": sum(
-                item["direction"] == "bearish" for item in fair_value_gaps
-            ),
+            "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
             "order_block_count": len(order_blocks),
             "bullish_order_block_count": sum(
                 item["direction"] == "bullish" for item in order_blocks
@@ -732,13 +718,13 @@ def analyze_market_structure(
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
             (
-            "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
-            "it is not order-flow evidence."
-        ),
+                "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
+                "it is not order-flow evidence."
+            ),
             (
-            "Inducement is a candidate sequence linking a liquidity sweep, same-direction "
-            "displacement and a later opposite-direction structure break; it does not prove "
-            "intent or trap behavior."
-        ),
+                "Inducement is a candidate sequence linking a liquidity sweep, same-direction "
+                "displacement and a later opposite-direction structure break; it does not prove "
+                "intent or trap behavior."
+            ),
         ],
     }

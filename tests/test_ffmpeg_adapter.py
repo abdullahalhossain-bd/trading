@@ -40,9 +40,7 @@ def test_frame_extraction_validates_sampling_limits(tmp_path) -> None:
         ffmpeg.extract_frames(Path("video.mp4"), tmp_path, max_frames=0)
 
 
-def test_frame_extraction_clears_stale_files_and_returns_new_frames(
-    monkeypatch, tmp_path
-) -> None:
+def test_frame_extraction_clears_stale_files_and_returns_new_frames(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(ffmpeg, "_require_binary", lambda _name: "ffmpeg")
     output_dir = tmp_path / "frames"
     output_dir.mkdir()

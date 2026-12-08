@@ -35,8 +35,12 @@
 - [x] FFmpeg timestamp-sampled JPEG frame extraction adapter
 - [x] Upload/probe/frame-extraction audit events
 - [x] Unit tests for local storage and FFmpeg adapter
+- [x] Optional OpenCV frame-quality adapter
+- [x] Local upload API integration test added
+- [ ] Run the new video tests and Ruff on the target Windows machine
 - [ ] Run integration tests on the target Windows machine with a real sample video
 - [ ] Add audio extraction and timestamp-aligned audio segment records
+- [x] Add basic OpenCV frame-quality inspection endpoint
 - [ ] Add OpenCV chart/frame analysis and OCR integration
 - [ ] Add Whisper speech transcription with local model inference
 - No trading actions in this milestone.

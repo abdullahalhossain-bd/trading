@@ -263,11 +263,11 @@ def test_equal_lows_form_sell_side_pool_and_later_rejection_is_a_sweep():
 
 def test_liquidity_pool_cannot_be_swept_before_all_equal_pivots_confirm():
     candles = _candles(
-        [10, 12, 11, 12, 13],
+        [10, 12, 11, 12.05, 12.03],
         [8, 7, 8, 7, 8],
     )
     result = analyze_market_structure(
-        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
+        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1
     )
     buy_pool = next(pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side")
 

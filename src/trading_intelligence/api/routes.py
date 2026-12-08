@@ -522,7 +522,6 @@ def transcribe_stored_video(
     session: Session = Depends(get_db),
 ) -> dict:
     """Extract local audio and create a timestamped multilingual transcript."""
-    from pathlib import Path
     import json
 
     from trading_intelligence.core.settings import get_settings

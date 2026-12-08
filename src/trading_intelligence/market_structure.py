@@ -14,6 +14,76 @@ def _parse_timestamp(value: Any, index: int) -> datetime:
         raise ValueError(f"candles[{index}].timestamp must be ISO-8601.") from exc
 
 
+def _detect_structure_breaks(
+    candles: list[dict[str, Any]], pivots: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Detect close-based BOS/CHoCH only after each pivot is confirmed."""
+    pivots_by_confirmation: dict[int, list[dict[str, Any]]] = {}
+    for pivot in pivots:
+        pivots_by_confirmation.setdefault(pivot["confirmed_at_index"], []).append(pivot)
+
+    active_levels: dict[str, dict[str, Any] | None] = {"high": None, "low": None}
+    consumed_pivots: set[int] = set()
+    trend: str | None = None
+    events: list[dict[str, Any]] = []
+
+    for index, candle in enumerate(candles):
+        for pivot in pivots_by_confirmation.get(index, []):
+            active_levels[pivot["pivot_type"]] = pivot
+
+        high_pivot = active_levels["high"]
+        low_pivot = active_levels["low"]
+        bullish_break = (
+            high_pivot is not None
+            and high_pivot["pivot_index"] not in consumed_pivots
+            and candle["close"] > high_pivot["price"]
+        )
+        bearish_break = (
+            low_pivot is not None
+            and low_pivot["pivot_index"] not in consumed_pivots
+            and candle["close"] < low_pivot["price"]
+        )
+
+        if not bullish_break and not bearish_break:
+            continue
+
+        if bullish_break and bearish_break:
+            events.append({
+                "event_type": "ambiguous_dual_structure_break",
+                "direction": "ambiguous",
+                "break_index": index,
+                "break_timestamp": candle["timestamp"],
+                "status": "ambiguous_same_candle_high_and_low_break",
+                "interpretation_status": "ohlc_derived_unverified",
+            })
+            consumed_pivots.add(high_pivot["pivot_index"])
+            consumed_pivots.add(low_pivot["pivot_index"])
+            continue
+
+        direction = "bullish" if bullish_break else "bearish"
+        pivot = high_pivot if bullish_break else low_pivot
+        event_type = "BOS" if trend is None or trend == direction else "CHoCH"
+        events.append({
+            "event_type": event_type,
+            "direction": direction,
+            "break_index": index,
+            "break_timestamp": candle["timestamp"],
+            "broken_level": pivot["price"],
+            "pivot_index": pivot["pivot_index"],
+            "pivot_timestamp": pivot["pivot_timestamp"],
+            "pivot_confirmation_index": pivot["confirmed_at_index"],
+            "pivot_confirmation_timestamp": pivot["confirmation_timestamp"],
+            "bars_after_pivot_confirmation": index - pivot["confirmed_at_index"],
+            "break_basis": "candle_close",
+            "status": "confirmed_close_break",
+            "interpretation_status": "ohlc_derived_unverified",
+        })
+        consumed_pivots.add(pivot["pivot_index"])
+        trend = direction
+
+    return events
+
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,
@@ -129,8 +199,11 @@ def analyze_market_structure(
     else:
         bias = "mixed_or_insufficient_structure"
 
+    structure_breaks = _detect_structure_breaks(normalized, pivots)
+
     return {
-        "detector": "confirmed_fractal_market_structure_v1",
+        "detector": "confirmed_fractal_market_structure_v2",
+        "structure_breaks": structure_breaks,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
@@ -154,6 +227,8 @@ def analyze_market_structure(
         "limitations": [
             "A pivot is only known after the configured right_bars have closed.",
             "The caller must supply closed, correctly ordered candles from one symbol/timeframe.",
-            "This endpoint does not infer chart pixels, BOS/CHoCH, or trading signals.",
+            "BOS/CHoCH uses candle closes and only pivots confirmed at or before the break candle.",
+            "A same-candle break above the active swing high and below the active swing low is ambiguous.",
+            "Structure events are analytical observations, not trading signals or execution instructions.",
         ],
     }

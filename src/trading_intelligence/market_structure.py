@@ -100,11 +100,11 @@ def _detect_fair_value_gaps(
         bullish_gap = current["low"] - first["high"]
         bearish_gap = first["low"] - current["high"]
 
-        if bullish_gap > min_gap_price:
+        if bullish_gap > min_gap_price and middle["close"] > middle["open"]:
             direction = "bullish"
             lower = first["high"]
             upper = current["low"]
-        elif bearish_gap > min_gap_price:
+        elif bearish_gap > min_gap_price and middle["close"] < middle["open"]:
             direction = "bearish"
             lower = current["high"]
             upper = first["low"]

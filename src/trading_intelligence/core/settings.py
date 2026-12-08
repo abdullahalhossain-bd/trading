@@ -1,0 +1,38 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "Trading Intelligence Platform"
+    app_env: str = "development"
+    app_host: str = "127.0.0.1"
+    app_port: int = Field(default=8000, ge=1, le=65535)
+    log_level: str = "INFO"
+    database_url: str = "sqlite:///./data/trading_intelligence.db"
+
+    @property
+    def is_development(self) -> bool:
+        return self.app_env.lower() == "development"
+
+    def ensure_local_data_directory(self) -> None:
+        """Create the local SQLite parent directory when applicable."""
+        prefix = "sqlite:///"
+        if self.database_url.startswith(prefix):
+            raw_path = self.database_url.removeprefix(prefix)
+            if raw_path and raw_path != ":memory:":
+                Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

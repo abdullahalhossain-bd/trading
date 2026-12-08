@@ -51,8 +51,7 @@ def test_analyzer_handles_hindi_and_english_terms():
         [{"start_ms": 10, "end_ms": 1000, "text": "सोना buy करो, stop loss लगाओ"}]
     )
     matched = {
-        item["matched_text"].lower()
-        for item in result["segments"][0]["terminology_candidates"]
+        item["matched_text"].lower() for item in result["segments"][0]["terminology_candidates"]
     }
     assert "सोना" in matched
     assert "buy" in matched

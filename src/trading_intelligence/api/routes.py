@@ -37,7 +37,8 @@ from trading_intelligence.video.events import (
     EventDetectionUnavailableError,
     EventFrameReadError,
     detect_visual_events,
-)\nfrom trading_intelligence.video.ffmpeg import (
+)
+from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,

@@ -32,8 +32,8 @@ implemented to preserve the platform's no-look-ahead confirmation semantics.
 
 The analyzer also reports wick-to-wick three-candle fair-value-gap (FVG) candidates:
 
-- Bullish: the third candle's low is above the first candle's high.
-- Bearish: the third candle's high is below the first candle's low.
+- Bullish: the third candle's low is above the first candle's high, and the middle candle closes bullish.
+- Bearish: the third candle's high is below the first candle's low, and the middle candle closes bearish.
 - The gap is confirmed only when the third candle is included as a closed candle.
 - `min_fvg_gap_price` optionally filters gaps smaller than a caller-supplied absolute price distance.
 - Later supplied candles are checked for first overlap and full traversal of the gap. Status is explicitly reported as of the last supplied candle.

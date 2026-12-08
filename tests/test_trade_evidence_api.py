@@ -118,6 +118,35 @@ def test_trade_evidence_timeline_links_only_nearby_visual_events(monkeypatch, tm
 
 
 def test_trade_evidence_timeline_requires_transcript_analysis():
-    response = TestClient(app).get("/api/v1/videos/999/trade-evidence-timeline")
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Video not found."
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+
+    def override_get_db() -> Generator[Session, None, None]:
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with Session(engine) as session:
+            source = VideoSource(source_type="upload", source_uri="local-video://no-analysis.mp4")
+            session.add(source)
+            session.flush()
+            video = Video(source_id=source.id, title="No analysis", metadata_json={})
+            session.add(video)
+            session.commit()
+            video_id = video.id
+
+        response = TestClient(app).get(
+            f"/api/v1/videos/{video_id}/trade-evidence-timeline"
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"] == (
+            "Analyze the transcript before requesting trade evidence."
+        )
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

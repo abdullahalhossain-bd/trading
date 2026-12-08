@@ -50,7 +50,7 @@ def detect_video_chart_structure(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
-    detector = "opencv_color_components_hough_v2"
+    detector = result["detector"]
     session.execute(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,

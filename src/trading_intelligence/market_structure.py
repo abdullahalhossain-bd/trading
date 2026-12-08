@@ -270,6 +270,97 @@ def _detect_order_blocks(
     return blocks
 
 
+
+def _detect_liquidity_pools_and_sweeps(
+    candles: list[dict[str, Any]],
+    pivots: list[dict[str, Any]],
+    *,
+    equal_tolerance_price: float,
+    sweep_buffer_price: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Group confirmed equal pivots and detect later wick-through/rejection sweeps."""
+    pools: list[dict[str, Any]] = []
+    sweeps: list[dict[str, Any]] = []
+
+    for pivot_type in ("high", "low"):
+        same_side = sorted(
+            (pivot for pivot in pivots if pivot["pivot_type"] == pivot_type),
+            key=lambda item: item["pivot_index"],
+        )
+        clusters: list[list[dict[str, Any]]] = []
+        for pivot in same_side:
+            if not clusters:
+                clusters.append([pivot])
+                continue
+            cluster = clusters[-1]
+            mean_price = sum(item["price"] for item in cluster) / len(cluster)
+            if abs(pivot["price"] - mean_price) <= equal_tolerance_price:
+                cluster.append(pivot)
+            else:
+                clusters.append([pivot])
+
+        for cluster in clusters:
+            if len(cluster) < 2:
+                continue
+            level = sum(item["price"] for item in cluster) / len(cluster)
+            confirmation_index = max(item["confirmed_at_index"] for item in cluster)
+            pool_index = len(pools)
+            pool_id = f"{'buy_side' if pivot_type == 'high' else 'sell_side'}_{pool_index + 1}"
+            pool_sweeps: list[dict[str, Any]] = []
+            for index in range(confirmation_index + 1, len(candles)):
+                candle = candles[index]
+                if pivot_type == "high":
+                    swept = (
+                        candle["high"] > level + sweep_buffer_price
+                        and candle["close"] < level
+                    )
+                    direction = "buy_side"
+                else:
+                    swept = (
+                        candle["low"] < level - sweep_buffer_price
+                        and candle["close"] > level
+                    )
+                    direction = "sell_side"
+                if not swept:
+                    continue
+                sweep = {
+                    "pool_id": pool_id,
+                    "liquidity_side": direction,
+                    "sweep_index": index,
+                    "sweep_timestamp": candle["timestamp"],
+                    "pool_level": level,
+                    "wick_extreme": candle["high"] if pivot_type == "high" else candle["low"],
+                    "rejection_close": candle["close"],
+                    "status": "wick_through_rejection_close",
+                    "interpretation_status": "ohlc_derived_unverified",
+                }
+                pool_sweeps.append(sweep)
+                sweeps.append(sweep)
+
+            pools.append(
+                {
+                    "pool_id": pool_id,
+                    "liquidity_side": "buy_side" if pivot_type == "high" else "sell_side",
+                    "pivot_type": pivot_type,
+                    "level": level,
+                    "tolerance_price": equal_tolerance_price,
+                    "pivot_count": len(cluster),
+                    "pivot_indices": [item["pivot_index"] for item in cluster],
+                    "pivot_timestamps": [item["pivot_timestamp"] for item in cluster],
+                    "confirmation_index": confirmation_index,
+                    "confirmation_timestamp": candles[confirmation_index]["timestamp"],
+                    "status_as_of_last_candle": "swept" if pool_sweeps else "unswept",
+                    "sweep_count": len(pool_sweeps),
+                    "first_sweep_index": pool_sweeps[0]["sweep_index"] if pool_sweeps else None,
+                    "first_sweep_timestamp": (
+                        pool_sweeps[0]["sweep_timestamp"] if pool_sweeps else None
+                    ),
+                    "interpretation_status": "ohlc_derived_unverified",
+                }
+            )
+
+    return pools, sweeps
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,
@@ -277,6 +368,7 @@ def analyze_market_structure(
     right_bars: int = 2,
     equal_tolerance_price: float = 0.0,
     min_fvg_gap_price: float = 0.0,
+    liquidity_sweep_buffer_price: float = 0.0,
 ) -> dict[str, Any]:
     """Find confirmed fractal pivots and classify HH/HL/LH/LL without look-ahead leakage.
 
@@ -294,6 +386,8 @@ def analyze_market_structure(
         raise ValueError("equal_tolerance_price must be a finite non-negative number.")
     if not isfinite(min_fvg_gap_price) or min_fvg_gap_price < 0:
         raise ValueError("min_fvg_gap_price must be a finite non-negative number.")
+    if not isfinite(liquidity_sweep_buffer_price) or liquidity_sweep_buffer_price < 0:
+        raise ValueError("liquidity_sweep_buffer_price must be a finite non-negative number.")
 
     normalized: list[dict[str, Any]] = []
     previous_timestamp: datetime | None = None
@@ -391,18 +485,27 @@ def analyze_market_structure(
     structure_breaks = _detect_structure_breaks(normalized, pivots)
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
     order_blocks = _detect_order_blocks(normalized, structure_breaks)
+    liquidity_pools, liquidity_sweeps = _detect_liquidity_pools_and_sweeps(
+        normalized,
+        pivots,
+        equal_tolerance_price=equal_tolerance_price,
+        sweep_buffer_price=liquidity_sweep_buffer_price,
+    )
 
     return {
         "detector": "confirmed_fractal_market_structure_v2",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
         "order_blocks": order_blocks,
+        "liquidity_pools": liquidity_pools,
+        "liquidity_sweeps": liquidity_sweeps,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
             "right_bars": right_bars,
             "equal_tolerance_price": equal_tolerance_price,
             "min_fvg_gap_price": min_fvg_gap_price,
+            "liquidity_sweep_buffer_price": liquidity_sweep_buffer_price,
         },
         "pivots": pivots,
         "summary": {
@@ -430,6 +533,14 @@ def analyze_market_structure(
             "bearish_order_block_count": sum(
                 item["direction"] == "bearish" for item in order_blocks
             ),
+            "liquidity_pool_count": len(liquidity_pools),
+            "buy_side_liquidity_pool_count": sum(
+                item["liquidity_side"] == "buy_side" for item in liquidity_pools
+            ),
+            "sell_side_liquidity_pool_count": sum(
+                item["liquidity_side"] == "sell_side" for item in liquidity_pools
+            ),
+            "liquidity_sweep_count": len(liquidity_sweeps),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
         "interpretation_status": "ohlc_derived_confirmed_pivots",
@@ -453,5 +564,11 @@ def analyze_market_structure(
                 "Order blocks are last-opposing-candle candidates before a confirmed "
                 "structure break; mitigation and invalidation use later supplied candles."
             ),
+            (
+                "Liquidity pools require at least two confirmed same-side pivots within "
+                "equal_tolerance_price; sweeps require a wick beyond the pool and a close "
+                "back across it, strictly after all pool pivots are confirmed."
+            ),
+            "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
         ],
     }

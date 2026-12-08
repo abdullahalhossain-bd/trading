@@ -189,31 +189,67 @@ def calibrate_chart_price_axis(
 
     fit = _fit_axis(unique_ticks, region_height)
     candidates = []
+    rejected_geometry_count = 0
     mapping = fit.get("mapping")
     if mapping:
         slope = mapping["price_per_pixel_y"]
         intercept = mapping["price_at_y_zero"]
+        chart_x_min = x0
+        chart_x_max = x0 + region_width
+        chart_y_min = y0
+        chart_y_max = y0 + region_height
         for candle in chart_structure.get("candle_geometry_candidates", [])[:1000]:
             if not isinstance(candle, dict):
+                rejected_geometry_count += 1
+                continue
+            if candle.get("geometry_quality") != "medium_heuristic":
+                rejected_geometry_count += 1
                 continue
             body = candle.get("body") or {}
             upper = candle.get("upper_wick") or {}
             lower = candle.get("lower_wick") or {}
             try:
+                body_x = float(body["x"])
+                body_width = float(body["width"])
                 body_top = float(body["y"])
                 body_bottom = body_top + float(body["height"])
                 upper_y = float(upper["y"])
                 lower_y = float(lower["y"])
             except (KeyError, TypeError, ValueError):
+                rejected_geometry_count += 1
+                continue
+            candle_x = body_x + body_width / 2
+            if (
+                body_width <= 0
+                or not chart_x_min <= candle_x <= chart_x_max
+                or not chart_y_min <= upper_y <= body_top <= body_bottom <= lower_y <= chart_y_max
+            ):
+                rejected_geometry_count += 1
+                continue
+
+            high_price = round(slope * upper_y + intercept, 8)
+            low_price = round(slope * lower_y + intercept, 8)
+            body_top_price = round(slope * body_top + intercept, 8)
+            body_bottom_price = round(slope * body_bottom + intercept, 8)
+            if not high_price >= body_top_price >= body_bottom_price >= low_price:
+                rejected_geometry_count += 1
                 continue
             candidates.append(
                 {
+                    "candle_index": len(candidates),
+                    "candle_x_px": round(candle_x, 2),
                     "color_class": candle.get("color_class"),
                     "geometry_quality": candle.get("geometry_quality"),
-                    "high_price_candidate": round(slope * upper_y + intercept, 8),
-                    "low_price_candidate": round(slope * lower_y + intercept, 8),
-                    "body_top_price_candidate": round(slope * body_top + intercept, 8),
-                    "body_bottom_price_candidate": round(slope * body_bottom + intercept, 8),
+                    "high_price_candidate": high_price,
+                    "low_price_candidate": low_price,
+                    "body_top_price_candidate": body_top_price,
+                    "body_bottom_price_candidate": body_bottom_price,
+                    "partial_ohlc_candidate": {
+                        "open": None,
+                        "high": high_price,
+                        "low": low_price,
+                        "close": None,
+                    },
                     "source_pixel_y": {
                         "high": upper_y,
                         "low": lower_y,
@@ -221,9 +257,13 @@ def calibrate_chart_price_axis(
                         "body_bottom": body_bottom,
                     },
                     "interpretation_status": "unverified_pixel_to_price_candidate",
-                    "ohlc_status": "open_close_not_inferred",
+                    "ohlc_status": "partial_high_low_only_open_close_unknown",
                 }
             )
+
+        candidates.sort(key=lambda item: item["candle_x_px"])
+        for index, candidate in enumerate(candidates):
+            candidate["candle_index"] = index
 
     return {
         "detector": DETECTOR_VERSION,
@@ -236,6 +276,7 @@ def calibrate_chart_price_axis(
         },
         "ticks": unique_ticks,
         "price_candidates": candidates,
+        "rejected_geometry_candidate_count": rejected_geometry_count,
         "interpretation_status": "unverified_pixel_to_price_mapping",
         "limitations": [
             "Only high-confidence numeric OCR words near the right edge of the plot are axis ticks.",

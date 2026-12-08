@@ -27,10 +27,19 @@
 - [ ] Add pagination, filtering and authentication before any network exposure
 - [ ] Add repository/service separation and stricter database-level audit protections
 
-## Milestone 3 — Historical video ingestion
-- Upload pipeline, metadata, checksums and local storage abstraction.
-- Frame/audio extraction and timestamped event records.
-- No trading actions.
+## Milestone 3 — Historical video ingestion (implementation in progress)
+- [x] Local MP4/MOV/M4V/MKV/WebM upload API
+- [x] Configurable local storage and upload-size limit
+- [x] SHA-256 checksum and generated safe filenames
+- [x] FFprobe metadata extraction adapter
+- [x] FFmpeg timestamp-sampled JPEG frame extraction adapter
+- [x] Upload/probe/frame-extraction audit events
+- [x] Unit tests for local storage and FFmpeg adapter
+- [ ] Run integration tests on the target Windows machine with a real sample video
+- [ ] Add audio extraction and timestamp-aligned audio segment records
+- [ ] Add OpenCV chart/frame analysis and OCR integration
+- [ ] Add Whisper speech transcription with local model inference
+- No trading actions in this milestone.
 
 ## Milestone 4 — XAUUSD reconstruction
 - Historical MT5 data ingestion.

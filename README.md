@@ -77,6 +77,8 @@ and can be changed with `MAX_VIDEO_UPLOAD_MB`. Video files are stored under
 
 After upload, call `POST /api/v1/videos/{id}/probe` to read duration/stream metadata,
 then `POST /api/v1/videos/{id}/extract-frames` to extract timestamp-sampled frames.
+Optionally install OpenCV with `pip install -e ".[video]"` and call
+`POST /api/v1/videos/{id}/inspect-frames` for basic frame-quality measurements.
 These endpoints run locally and do not call a paid API.
 
 ## Run tests and checks

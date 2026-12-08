@@ -1,6 +1,4 @@
 import sys
-from types import SimpleNamespace
-
 import pytest
 
 from trading_intelligence.video import chart_vision

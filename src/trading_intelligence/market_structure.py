@@ -361,6 +361,124 @@ def _detect_liquidity_pools_and_sweeps(
 
     return pools, sweeps
 
+
+def _detect_displacement_candles(
+    candles: list[dict[str, Any]],
+    *,
+    atr_period: int,
+    atr_multiplier: float,
+    min_body_ratio: float,
+    close_location_threshold: float,
+) -> list[dict[str, Any]]:
+    """Find large directional candles relative to prior-only ATR."""
+    true_ranges: list[float] = []
+    previous_close: float | None = None
+    for candle in candles:
+        true_range = candle["high"] - candle["low"]
+        if previous_close is not None:
+            true_range = max(
+                true_range,
+                abs(candle["high"] - previous_close),
+                abs(candle["low"] - previous_close),
+            )
+        true_ranges.append(true_range)
+        previous_close = candle["close"]
+
+    events: list[dict[str, Any]] = []
+    for index, candle in enumerate(candles):
+        if index < atr_period:
+            continue
+        atr = sum(true_ranges[index - atr_period : index]) / atr_period
+        candle_range = candle["high"] - candle["low"]
+        if atr <= 0 or candle_range <= 0 or candle_range < atr * atr_multiplier:
+            continue
+        body_ratio = abs(candle["close"] - candle["open"]) / candle_range
+        if body_ratio < min_body_ratio:
+            continue
+        if candle["close"] > candle["open"]:
+            direction = "bullish"
+            close_location = (candle["close"] - candle["low"]) / candle_range
+            qualifies = close_location >= close_location_threshold
+        elif candle["close"] < candle["open"]:
+            direction = "bearish"
+            close_location = (candle["high"] - candle["close"]) / candle_range
+            qualifies = close_location >= close_location_threshold
+        else:
+            continue
+        if not qualifies:
+            continue
+        events.append(
+            {
+                "direction": direction,
+                "index": index,
+                "timestamp": candle["timestamp"],
+                "open": candle["open"],
+                "high": candle["high"],
+                "low": candle["low"],
+                "close": candle["close"],
+                "true_range": candle_range,
+                "atr": atr,
+                "range_atr_multiple": candle_range / atr,
+                "body_ratio": body_ratio,
+                "close_location_strength": close_location,
+                "status": "ohlc_displacement_candidate",
+                "interpretation_status": "ohlc_derived_unverified",
+            }
+        )
+    return events
+
+
+def _detect_inducement_sequences(
+    liquidity_sweeps: list[dict[str, Any]],
+    structure_breaks: list[dict[str, Any]],
+    displacement_candles: list[dict[str, Any]],
+    *,
+    max_bars: int,
+) -> list[dict[str, Any]]:
+    """Link an opposing-side liquidity rejection to later displacement and structure break."""
+    sequences: list[dict[str, Any]] = []
+    for sweep in liquidity_sweeps:
+        expected_direction = (
+            "bearish" if sweep["liquidity_side"] == "buy_side" else "bullish"
+        )
+        for event in structure_breaks:
+            if event["direction"] != expected_direction:
+                continue
+            sweep_index = sweep["sweep_index"]
+            break_index = event["break_index"]
+            if not sweep_index < break_index <= sweep_index + max_bars:
+                continue
+            matching_displacement = next(
+                (
+                    item
+                    for item in displacement_candles
+                    if item["direction"] == expected_direction
+                    and sweep_index < item["index"] <= break_index
+                ),
+                None,
+            )
+            if matching_displacement is None:
+                continue
+            sequences.append(
+                {
+                    "sequence_type": "sweep_displacement_structure_break",
+                    "inducement_side": sweep["liquidity_side"],
+                    "direction": expected_direction,
+                    "sweep_pool_id": sweep["pool_id"],
+                    "sweep_index": sweep_index,
+                    "sweep_timestamp": sweep["sweep_timestamp"],
+                    "displacement_index": matching_displacement["index"],
+                    "displacement_timestamp": matching_displacement["timestamp"],
+                    "structure_event_type": event["event_type"],
+                    "structure_break_index": break_index,
+                    "structure_break_timestamp": event["break_timestamp"],
+                    "bars_from_sweep_to_break": break_index - sweep_index,
+                    "status": "candidate_sequence",
+                    "interpretation_status": "ohlc_derived_unverified",
+                }
+            )
+    return sequences
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,
@@ -369,6 +487,11 @@ def analyze_market_structure(
     equal_tolerance_price: float = 0.0,
     min_fvg_gap_price: float = 0.0,
     liquidity_sweep_buffer_price: float = 0.0,
+    displacement_atr_period: int = 14,
+    displacement_atr_multiplier: float = 1.5,
+    displacement_min_body_ratio: float = 0.65,
+    displacement_close_location_threshold: float = 0.75,
+    inducement_max_bars: int = 20,
 ) -> dict[str, Any]:
     """Find confirmed fractal pivots and classify HH/HL/LH/LL without look-ahead leakage.
 
@@ -388,6 +511,16 @@ def analyze_market_structure(
         raise ValueError("min_fvg_gap_price must be a finite non-negative number.")
     if not isfinite(liquidity_sweep_buffer_price) or liquidity_sweep_buffer_price < 0:
         raise ValueError("liquidity_sweep_buffer_price must be a finite non-negative number.")
+    if not 1 <= displacement_atr_period <= 200:
+        raise ValueError("displacement_atr_period must be between 1 and 200.")
+    if not isfinite(displacement_atr_multiplier) or displacement_atr_multiplier <= 0:
+        raise ValueError("displacement_atr_multiplier must be a finite positive number.")
+    if not 0 < displacement_min_body_ratio <= 1:
+        raise ValueError("displacement_min_body_ratio must be between 0 and 1.")
+    if not 0.5 <= displacement_close_location_threshold <= 1:
+        raise ValueError("displacement_close_location_threshold must be between 0.5 and 1.")
+    if not 1 <= inducement_max_bars <= 500:
+        raise ValueError("inducement_max_bars must be between 1 and 500.")
 
     normalized: list[dict[str, Any]] = []
     previous_timestamp: datetime | None = None
@@ -491,6 +624,19 @@ def analyze_market_structure(
         equal_tolerance_price=equal_tolerance_price,
         sweep_buffer_price=liquidity_sweep_buffer_price,
     )
+    displacement_candles = _detect_displacement_candles(
+        normalized,
+        atr_period=displacement_atr_period,
+        atr_multiplier=displacement_atr_multiplier,
+        min_body_ratio=displacement_min_body_ratio,
+        close_location_threshold=displacement_close_location_threshold,
+    )
+    inducement_sequences = _detect_inducement_sequences(
+        liquidity_sweeps,
+        structure_breaks,
+        displacement_candles,
+        max_bars=inducement_max_bars,
+    )
 
     return {
         "detector": "confirmed_fractal_market_structure_v2",
@@ -499,6 +645,8 @@ def analyze_market_structure(
         "order_blocks": order_blocks,
         "liquidity_pools": liquidity_pools,
         "liquidity_sweeps": liquidity_sweeps,
+        "displacement_candles": displacement_candles,
+        "inducement_sequences": inducement_sequences,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
@@ -506,6 +654,11 @@ def analyze_market_structure(
             "equal_tolerance_price": equal_tolerance_price,
             "min_fvg_gap_price": min_fvg_gap_price,
             "liquidity_sweep_buffer_price": liquidity_sweep_buffer_price,
+            "displacement_atr_period": displacement_atr_period,
+            "displacement_atr_multiplier": displacement_atr_multiplier,
+            "displacement_min_body_ratio": displacement_min_body_ratio,
+            "displacement_close_location_threshold": displacement_close_location_threshold,
+            "inducement_max_bars": inducement_max_bars,
         },
         "pivots": pivots,
         "summary": {
@@ -541,6 +694,10 @@ def analyze_market_structure(
                 item["liquidity_side"] == "sell_side" for item in liquidity_pools
             ),
             "liquidity_sweep_count": len(liquidity_sweeps),
+            "displacement_candle_count": len(displacement_candles),
+            "bullish_displacement_count": sum(item["direction"] == "bullish" for item in displacement_candles),
+            "bearish_displacement_count": sum(item["direction"] == "bearish" for item in displacement_candles),
+            "inducement_sequence_count": len(inducement_sequences),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
         "interpretation_status": "ohlc_derived_confirmed_pivots",
@@ -570,5 +727,7 @@ def analyze_market_structure(
                 "back across it, strictly after all pool pivots are confirmed."
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
+            "Displacement is a candle-range/body heuristic measured against prior-only ATR; it is not order-flow evidence.",
+            "Inducement is a candidate sequence linking a liquidity sweep, same-direction displacement and a later opposite-direction structure break; it does not prove intent or trap behavior.",
         ],
     }

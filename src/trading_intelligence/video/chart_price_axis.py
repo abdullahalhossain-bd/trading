@@ -4,7 +4,6 @@ import re
 from itertools import combinations
 from typing import Any
 
-
 DETECTOR_VERSION = "ocr_price_axis_robust_linear_v1"
 _NUMBER = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")
 

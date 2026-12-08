@@ -16,7 +16,7 @@ The endpoint runs local Tesseract OCR and OpenCV chart-structure analysis on the
 - Rejects missing, ambiguous, duplicate, or inconsistent tick observations rather than inventing a scale.
 - The fit and all mapped prices remain explicitly unverified.
 
-When a mapping is available, the response includes candidate prices for candle upper/lower wick endpoints and body top/bottom edges. It deliberately does not infer open/close because candle color conventions and body direction have not been independently established.
+When a mapping is available, medium-quality candle geometry inside the detected plot region is converted into X-ordered partial OHLC candidates. High and low come from wick endpoints; body top and bottom are retained as separate observations. Open and close remain null because candle direction and chart color conventions have not been independently established. Low-quality or geometrically inconsistent candidates are rejected.
 
 ## Important limitations
 
@@ -27,3 +27,16 @@ When a mapping is available, the response includes candidate prices for candle u
 - Real XAUUSD and BTCUSD chart-frame validation is still required before using these candidates in reconstruction or strategy evaluation.
 
 The event is persisted as `chart_price_axis_calibration` and can be inspected through the video events/timeline APIs.
+
+
+## Partial candle price candidates
+
+Each accepted candle candidate includes:
+
+- `candle_index` and `candle_x_px` for left-to-right ordering
+- `high_price_candidate` and `low_price_candidate`
+- `body_top_price_candidate` and `body_bottom_price_candidate`
+- `partial_ohlc_candidate` with `open=null` and `close=null`
+- source pixel coordinates and an unverified interpretation status
+
+Only `medium_heuristic` geometry is accepted in this stage. Geometry outside the detected chart region, inverted wick/body ordering, and invalid body dimensions are rejected and counted. This is a partial visual reconstruction, not verified OHLC data.

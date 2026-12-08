@@ -624,7 +624,9 @@ def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dic
             try:
                 transcript_data = json.loads(transcript_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as exc:
-                raise HTTPException(status_code=422, detail="Transcript file is unreadable.") from exc
+                raise HTTPException(
+                    status_code=422, detail="Transcript file is unreadable."
+                ) from exc
             raw_segments = transcript_data.get("segments", [])
             if not isinstance(raw_segments, list):
                 raise HTTPException(status_code=422, detail="Transcript segments must be a list.")
@@ -701,7 +703,9 @@ def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dic
         key=lambda item: (
             item["timestamp_ms"],
             0 if item["source_kind"] == "visual" else 1,
-            item["source_reference"].get("video_event_id", item["source_reference"].get("segment_index", 0)),
+            item["source_reference"].get(
+                "video_event_id", item["source_reference"].get("segment_index", 0)
+            ),
         )
     )
 

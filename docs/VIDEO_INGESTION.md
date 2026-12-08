@@ -1,18 +1,25 @@
-# Historical video ingestion
+# Historical video and speech ingestion
 
-This milestone provides local video upload, file integrity checks, media probing and frame
-sampling. It does not execute trades or infer a trading strategy.
+This milestone provides local video upload, media probing, frame sampling, audio extraction
+and multilingual timestamped speech transcription. It does not infer a trading strategy or
+execute trades.
 
 ## Free/open-source components
 
-- FFmpeg/ffprobe: video container probing and timestamp-based frame extraction.
+- FFmpeg/ffprobe: media probing, frame sampling and WAV audio extraction.
   Upstream: https://github.com/FFmpeg/FFmpeg
 - OpenCV: optional frame decoding and basic image-quality measurements.
   Upstream: https://github.com/opencv/opencv
+- faster-whisper: local inference using Whisper models with CTranslate2.
+  Upstream: https://github.com/SYSTRAN/faster-whisper
+- Whisper model family: multilingual speech recognition.
+  Upstream: https://github.com/openai/whisper
 
-No cloud processing or paid API is used.
+The application calls local tools and model weights; it does not call a paid API. The first
+transcription downloads the selected model from its model repository, so internet access is
+needed once unless the model is already cached. Subsequent inference can run offline.
 
-## Install FFmpeg on Windows
+## Install on Windows
 
 Install a free FFmpeg distribution from a trusted source, add its `bin` directory to PATH,
 then open a new PowerShell window and verify:
@@ -22,21 +29,18 @@ ffmpeg -version
 ffprobe -version
 ```
 
-FFmpeg is an external executable, not a Python package dependency. Its license depends on
-the build configuration: upstream is generally LGPL, while enabling optional GPL components
-changes the applicable terms. Do not redistribute a bundled FFmpeg binary without reviewing
-that build's exact configuration and notices.
-
-## Install Python dependencies
+Create/activate the project virtual environment, then install:
 
 ```powershell
-pip install -e ".[dev,video]"
+pip install -e ".[dev,video,speech]"
 ```
 
-OpenCV is optional for this ingestion stage. FFmpeg command-line tools are required for
-probing and frame extraction.
+The `speech` extra installs faster-whisper. Its first model run downloads model weights.
+The default model is `base` and runs on CPU using INT8. Larger models may improve recognition
+but require more RAM and processing time. The model size can be selected per API request.
+GPU use is not enabled by default.
 
-## Upload a video
+## Video workflow
 
 Start the local API:
 
@@ -48,26 +52,35 @@ Open `http://127.0.0.1:8000/docs` and use:
 
 1. `POST /api/v1/videos/upload` — upload an MP4/MOV/M4V/MKV/WebM file.
 2. `POST /api/v1/videos/{video_id}/probe` — read duration, container and stream metadata.
-3. `POST /api/v1/videos/{video_id}/extract-frames` — sample frames at a chosen FPS.
-4. Optionally install OpenCV with `pip install -e ".[video]"` and call
-   `POST /api/v1/videos/{video_id}/inspect-frames` for basic image-quality measurements.
+3. `POST /api/v1/videos/{video_id}/extract-frames` — sample visual frames.
+4. Optionally `POST /api/v1/videos/{video_id}/inspect-frames` — inspect image quality.
+5. `POST /api/v1/videos/{video_id}/transcribe` — extract audio as mono 16 kHz PCM WAV,
+   run local Whisper transcription and return timestamped speech segments.
+
+The transcription endpoint accepts:
+- `model_size`: `tiny`, `base` (default), `small`, `medium`, or `large-v3`.
+- `language`: optional language code such as `hi` or `en`; leave empty for automatic detection.
+
+Audio is saved under `data/videos/processed/video_<id>/audio/`. The transcript JSON is saved
+beside it and its path, detected language, model and segment count are recorded in the video's
+metadata and audit log. Segment start/end times are milliseconds from the start of the source
+video/audio. The API returns segment text and timestamps.
+
+## Data integrity and limitations
+
+The uploaded file receives a generated storage filename and SHA-256 digest. Extracted frames
+are written under `data/videos/processed/video_<id>/frames`. The current frame sampling
+timestamp is derived from the requested constant sampling rate; exact source PTS mapping for
+variable-frame-rate video remains a later synchronization task.
+
+Speech transcription is evidence, not verified trading intent. Recognition can mishear numbers,
+prices, symbols, accents and code-switching. Do not convert transcript text directly into orders.
+A later stage must align speech with chart visuals and broker data, then mark uncertain claims
+as unverified. The first API implementation is synchronous; long recordings can keep the
+request open for several minutes.
 
 The default maximum upload size is 2048 MiB. Set `MAX_VIDEO_UPLOAD_MB` to change it.
-Set `VIDEO_STORAGE_DIR` to change the local storage directory. Keep the API bound to
-localhost; authentication is not yet implemented.
+Set `VIDEO_STORAGE_DIR` to change local storage. Keep the API bound to localhost;
+authentication is not yet implemented.
 
-## Data integrity and timestamps
-
-The uploaded file receives a generated storage filename and SHA-256 digest. The original
-filename is metadata only and is never used as a filesystem path. Extracted frames are
-written under `data/videos/processed/video_<id>/frames`. The current frame sampling
-timestamp is derived from the requested constant sampling rate; exact source PTS mapping
-for variable-frame-rate video is a later synchronization task.
-
-## Current limitations
-
-- Audio extraction and speech transcription are not included yet.
-- OCR and full chart understanding are not included yet.
-- Frame quality metrics are not trading signals.
-- Uploaded files are not trusted until the media probe succeeds.
-- No broker connection or trade execution is part of this module.
+No OCR/chart understanding, broker connection or trade execution is included in this milestone.

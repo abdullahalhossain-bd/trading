@@ -93,7 +93,7 @@ def test_data_api_persists_records_and_appends_audit_chain() -> None:
             audit_rows = list(
                 session.scalars(select(AuditLog).order_by(AuditLog.id)).all()
             )
-            assert len(audit_rows) == 5
+            assert len(audit_rows) == 6
             assert audit_rows[0].previous_hash is None
             for previous, current in zip(audit_rows, audit_rows[1:]):
                 assert current.previous_hash == previous.record_hash

@@ -1,6 +1,4 @@
 import re
-from collections import Counter
-from typing import Any
 
 # These are recognition hints only. They preserve the original transcript and do
 # not infer that a mentioned action was actually executed by the trader.
@@ -46,7 +44,7 @@ COMPILED_TERMINOLOGY = {
 }
 NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])\d{1,6}(?:[.,]\d{1,6})?(?![A-Za-z])")
 
-def _quality_flag(segment: dict[str, Any]) -> str:
+def _quality_flag(segment: dict[str, object]) -> str:
     logprob = segment.get("avg_logprob")
     no_speech = segment.get("no_speech_prob")
     if isinstance(logprob, (int, float)) and isinstance(no_speech, (int, float)):
@@ -56,7 +54,7 @@ def _quality_flag(segment: dict[str, Any]) -> str:
             return "low_confidence"
     return "unscored_or_acceptable"
 
-def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _build_trade_event_candidates(segments: list[dict[str, object]]) -> list[dict[str, object]]:
     """Group nearby trading mentions into reviewable, non-executable candidates."""
     relevant = {
         "instrument",
@@ -71,7 +69,7 @@ def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[s
         if any(match["category"] in relevant for match in item["terminology_candidates"])
         or item["numeric_candidates"]
     ]
-    clusters: list[list[dict[str, Any]]] = []
+    clusters: list[list[dict[str, object]]] = []
     for item in evidence:
         if not clusters:
             clusters.append([item])
@@ -84,7 +82,7 @@ def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[s
         else:
             clusters.append([item])
 
-    candidates: list[dict[str, Any]] = []
+    candidates: list[dict[str, object]] = []
     for cluster in clusters:
         categories = sorted({
             match["category"]
@@ -117,15 +115,15 @@ def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[s
         })
     return candidates
 
-def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
+def analyze_transcript(segments: list[dict[str, object]]) -> dict[str, object]:
     """Extract timestamped trading vocabulary candidates without rewriting speech."""
     if not isinstance(segments, list):
         raise ValueError("segments must be a list.")
     if len(segments) > 100000:
         raise ValueError("At most 100000 transcript segments can be analyzed.")
 
-    analyzed: list[dict[str, Any]] = []
-    category_counts: Counter[str] = Counter()
+    analyzed: list[dict[str, object]] = []
+    category_counts: dict[str, int] = {}
     review_count = 0
     for index, segment in enumerate(segments):
         if not isinstance(segment, dict):
@@ -143,7 +141,7 @@ def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
         ):
             continue
 
-        matches: list[dict[str, Any]] = []
+        matches: list[dict[str, object]] = []
         for category, patterns in COMPILED_TERMINOLOGY.items():
             for pattern in patterns:
                 for match in pattern.finditer(text):
@@ -156,7 +154,7 @@ def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
                             "source": "exact_transcript_match",
                         }
                     )
-                    category_counts[category] += 1
+                    category_counts[category] = category_counts.get(category, 0) + 1
 
         numeric_candidates = [
             {

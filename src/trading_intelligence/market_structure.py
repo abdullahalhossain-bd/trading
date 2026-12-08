@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
@@ -11,7 +11,7 @@ def _parse_timestamp(value: Any, index: int) -> datetime:
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
+            return parsed.replace(tzinfo=UTC)
         return parsed.astimezone(timezone.utc)
     except ValueError as exc:
         raise ValueError(f"candles[{index}].timestamp must be ISO-8601.") from exc

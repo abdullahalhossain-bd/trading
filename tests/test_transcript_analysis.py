@@ -14,7 +14,10 @@ def test_analyzer_extracts_trading_terms_and_preserves_original_text():
     ]
     result = analyze_transcript(source)
     segment = result["segments"][0]
-    matched = {(item["category"], item["matched_text"].lower()) for item in segment["terminology_candidates"]}
+    matched = {
+        (item["category"], item["matched_text"].lower())
+        for item in segment["terminology_candidates"]
+    }
 
     assert ("trade_direction", "buy") in matched
     assert ("instrument", "gold") in matched
@@ -47,7 +50,10 @@ def test_analyzer_handles_hindi_and_english_terms():
     result = analyze_transcript(
         [{"start_ms": 10, "end_ms": 1000, "text": "सोना buy करो, stop loss लगाओ"}]
     )
-    matched = {item["matched_text"].lower() for item in result["segments"][0]["terminology_candidates"]}
+    matched = {
+        item["matched_text"].lower()
+        for item in result["segments"][0]["terminology_candidates"]
+    }
     assert "सोना" in matched
     assert "buy" in matched
     assert "stop loss" in matched

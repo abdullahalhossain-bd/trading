@@ -949,7 +949,10 @@ def analyze_stored_transcript(video_id: int, session: Session = Depends(get_db))
     transcription_meta = (video.metadata_json or {}).get("transcription") or {}
     relative_path = transcription_meta.get("transcript_path")
     if not relative_path:
-        raise HTTPException(status_code=409, detail="Transcribe the video before transcript analysis.")
+        raise HTTPException(
+            status_code=409,
+            detail="Transcribe the video before transcript analysis.",
+        )
 
     storage = VideoStorage()
     transcript_path = (storage.root / relative_path).resolve()

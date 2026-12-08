@@ -88,7 +88,6 @@ def get_transcript_analysis(
     return response
 
 
-
 @router.get("/videos/{video_id}/trade-evidence-timeline")
 def get_trade_evidence_timeline(
     video_id: int,

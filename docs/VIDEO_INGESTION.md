@@ -175,3 +175,27 @@ Labels are HH/LH/EH for highs and HL/LL/EL for lows. The first pivot of each typ
 The OHLC endpoint validates timestamp ordering and candle price consistency. It does not
 fetch MT5 data, infer BOS/CHoCH, or generate trade signals. The caller must ensure that all
 candles belong to the same symbol/timeframe and are closed before analysis.
+
+
+## Trading-aware speech recognition and transcript analysis
+
+The local faster-whisper adapter supplies a trading-domain vocabulary prompt (XAUUSD/gold,
+BTCUSD/Bitcoin, entry, SL, TP, break-even, market structure, common timeframes and indicators)
+to improve recognition of domain terms. It disables cross-chunk text conditioning to reduce
+repetition/continuation artifacts between independent five-minute chunks. When language is
+not forced by the caller, each chunk is independently language-detected and its language and
+probability are recorded on segments and in `chunk_languages`. This supports Hindi/English
+code-switching analysis but does not guarantee perfect transcription.
+
+For an already completed transcript, call
+`POST /api/v1/videos/{video_id}/analyze-transcript`. This does not run Whisper again.
+It reads the original `transcript.json`, preserves it unchanged, and writes
+`transcript_analysis.json` alongside it. The analysis identifies exact matched trading
+vocabulary, timestamps, numeric mentions (without guessing whether a number is entry/SL/TP),
+and low-confidence segments that need human review. It does not translate or rewrite the
+original transcript and does not claim that a mentioned action was executed.
+
+For improved future recognition, rerun transcription only if needed, using the
+`small` or `medium` model when local memory and processing time permit. Larger models
+can improve accuracy but are slower and more memory-intensive; compare a short known excerpt
+before retranscribing a full long video. The completed original transcript remains available.

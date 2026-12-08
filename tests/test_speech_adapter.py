@@ -22,6 +22,8 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["vad_filter"] is True
+            assert "XAUUSD" in kwargs["initial_prompt"]
+            assert kwargs["condition_on_previous_text"] is False
             return iter([FakeSegment()]), SimpleNamespace(
                 language="hi",
                 language_probability=0.96,
@@ -40,6 +42,9 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][0]["text"] == "Buy gold"
     assert result["segments"][1]["start_ms"] == 301250
     assert result["segments"][1]["end_ms"] == 302750
+    assert result["segments"][1]["language"] == "hi"
+    assert result["segments"][1]["chunk_index"] == 1
+    assert len(result["chunk_languages"]) == 2
 
 
 def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_path: Path) -> None:

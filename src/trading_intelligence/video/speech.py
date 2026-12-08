@@ -15,6 +15,14 @@ class SpeechRecognitionError(RuntimeError):
 
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
+TRADING_TERMINOLOGY_PROMPT = (
+    "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
+    "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
+    "break even, BE, trailing stop, risk reward, lot size, leverage, support, "
+    "resistance, liquidity, order block, fair value gap, BOS, CHoCH, market structure, "
+    "swing high, swing low, higher high, higher low, lower high, lower low, "
+    "bullish, bearish, timeframe, M1, M5, M15, M30, H1, H4, daily."
+)
 
 
 def _split_audio(audio_path: Path, output_dir: Path, chunk_seconds: int) -> list[Path]:
@@ -95,6 +103,7 @@ def transcribe_audio(
             all_segments: list[dict[str, Any]] = []
             detected_language = language
             language_probability = 0.0
+            language_observations: list[dict[str, Any]] = []
 
             for chunk_index, chunk_path in enumerate(chunks):
                 segments_iter, info = model.transcribe(
@@ -103,6 +112,15 @@ def transcribe_audio(
                     beam_size=5,
                     vad_filter=True,
                     word_timestamps=False,
+                    initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+                    condition_on_previous_text=False,
+                )
+                language_observations.append(
+                    {
+                        "chunk_index": chunk_index,
+                        "language": info.language,
+                        "language_probability": info.language_probability,
+                    }
                 )
                 if chunk_index == 0 or detected_language is None:
                     detected_language = info.language
@@ -114,6 +132,9 @@ def transcribe_audio(
                             "start_ms": max(0, offset_ms + round(segment.start * 1000)),
                             "end_ms": max(0, offset_ms + round(segment.end * 1000)),
                             "text": segment.text.strip(),
+                            "chunk_index": chunk_index,
+                            "language": info.language,
+                            "language_probability": info.language_probability,
                             "avg_logprob": segment.avg_logprob,
                             "no_speech_prob": segment.no_speech_prob,
                         }
@@ -124,5 +145,7 @@ def transcribe_audio(
     return {
         "language": detected_language or "unknown",
         "language_probability": language_probability,
+        "chunk_languages": language_observations,
+        "recognition_guidance": "trading_terminology_prompt_v1",
         "segments": all_segments,
     }

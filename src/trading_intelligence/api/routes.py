@@ -55,6 +55,7 @@ from trading_intelligence.video.opencv import (
     inspect_frame,
 )
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
@@ -934,3 +935,70 @@ def transcribe_stored_video(
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "segments": result["segments"],
     }
+
+
+@router.post("/videos/{video_id}/analyze-transcript")
+def analyze_stored_transcript(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Extract trading-term candidates from an existing transcript without rerunning Whisper."""
+    import json
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    transcription_meta = (video.metadata_json or {}).get("transcription") or {}
+    relative_path = transcription_meta.get("transcript_path")
+    if not relative_path:
+        raise HTTPException(status_code=409, detail="Transcribe the video before transcript analysis.")
+
+    storage = VideoStorage()
+    transcript_path = (storage.root / relative_path).resolve()
+    if storage.root not in transcript_path.parents or transcript_path == storage.root:
+        raise HTTPException(status_code=422, detail="Invalid transcript path metadata.")
+    if not transcript_path.is_file():
+        raise HTTPException(status_code=404, detail="Transcript file was not found.")
+
+    try:
+        transcript_data = json.loads(transcript_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Transcript file is unreadable.") from exc
+    raw_segments = transcript_data.get("segments")
+    if not isinstance(raw_segments, list):
+        raise HTTPException(status_code=422, detail="Transcript segments must be a list.")
+
+    result = analyze_transcript(raw_segments)
+    result["video_id"] = video.id
+    result["source_transcript_path"] = relative_path
+    result["source_language"] = transcript_data.get("language", video.language)
+
+    analysis_path = transcript_path.parent / "transcript_analysis.json"
+    temporary_path = analysis_path.with_suffix(".json.tmp")
+    temporary_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary_path.replace(analysis_path)
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["transcript_analysis"] = {
+        "status": "completed",
+        "analyzer": result["analyzer"],
+        "segment_count": result["segment_count"],
+        "review_required_segment_count": result["review_required_segment_count"],
+        "analysis_path": analysis_path.relative_to(storage.root).as_posix(),
+    }
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.transcript_analyzed",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "segment_count": result["segment_count"],
+            "review_required_segment_count": result["review_required_segment_count"],
+            "terminology_counts": result["terminology_counts"],
+        },
+    )
+    _commit(session)
+    return result

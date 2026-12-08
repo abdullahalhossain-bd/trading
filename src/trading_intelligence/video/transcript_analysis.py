@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Any
+
+
+# These are recognition hints only. They preserve the original transcript and do
+# not infer that a mentioned action was actually executed by the trader.
+TERMINOLOGY: dict[str, tuple[str, ...]] = {
+    "instrument": (
+        r"\bxauusd\b", r"\bgold\b", r"\bbtcusd\b", r"\bbitcoin\b",
+        r"\bus\s?oil\b", r"\bwti\b", r"\bforex\b",
+        r"सोना", r"गोल्ड", r"बिटकॉइन",
+    ),
+    "trade_direction": (
+        r"\bbuy\b", r"\bsell\b", r"\blong\b", r"\bshort\b",
+        r"खरीद", r"बेच", r"लॉन्ग", r"शॉर्ट",
+    ),
+    "entry_exit": (
+        r"\bentry\b", r"\bexit\b", r"\benter\b", r"\bclose\s?(?:the\s)?trade\b",
+        r"एंट्री", r"एग्जिट",
+    ),
+    "risk_management": (
+        r"\bstop\s?loss\b", r"\bsl\b", r"\btake\s?profit\b", r"\btp\b",
+        r"\bbreak\s?even\b", r"\bbe\b", r"\btrailing\s?stop\b",
+        r"\brisk\s?reward\b", r"\blot\s?size\b", r"स्टॉप लॉस", r"टेक प्रॉफिट",
+    ),
+    "market_structure": (
+        r"\bswing\s?high\b", r"\bswing\s?low\b", r"\bhigher\s?high\b",
+        r"\bhigher\s?low\b", r"\blower\s?high\b", r"\blower\s?low\b",
+        r"\bbos\b", r"\bchoch\b", r"\bliquidity\b", r"\border\s?block\b",
+        r"\bfair\s?value\s?gap\b", r"\bsupport\b", r"\bresistance\b",
+    ),
+    "timeframe": (
+        r"\b(?:m1|m5|m15|m30|h1|h4|d1|w1)\b",
+        r"\b(?:one|five|fifteen|thirty)\s?(?:minute|minutes)\b",
+        r"\b(?:one|four)\s?hour\b",
+    ),
+    "indicator": (
+        r"\brsi\b", r"\bmacd\b", r"\bema\b", r"\bsma\b",
+        r"\bvwap\b", r"\batr\b", r"\bbollinger\b",
+    ),
+}
+
+COMPILED_TERMINOLOGY = {
+    category: tuple(re.compile(pattern, re.IGNORECASE) for pattern in patterns)
+    for category, patterns in TERMINOLOGY.items()
+}
+NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])\d{1,6}(?:[.,]\d{1,6})?(?![A-Za-z])")
+
+
+def _quality_flag(segment: dict[str, Any]) -> str:
+    logprob = segment.get("avg_logprob")
+    no_speech = segment.get("no_speech_prob")
+    if isinstance(logprob, (int, float)) and isinstance(no_speech, (int, float)):
+        if logprob < -1.0 or no_speech >= 0.5:
+            return "review_required"
+        if logprob < -0.6 or no_speech >= 0.25:
+            return "low_confidence"
+    return "unscored_or_acceptable"
+
+
+def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
+    """Extract timestamped trading vocabulary candidates without rewriting speech."""
+    if not isinstance(segments, list):
+        raise ValueError("segments must be a list.")
+    if len(segments) > 100000:
+        raise ValueError("At most 100000 transcript segments can be analyzed.")
+
+    analyzed: list[dict[str, Any]] = []
+    category_counts: Counter[str] = Counter()
+    review_count = 0
+    for index, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            continue
+        text = segment.get("text")
+        start_ms = segment.get("start_ms")
+        end_ms = segment.get("end_ms")
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or not isinstance(start_ms, int)
+            or not isinstance(end_ms, int)
+            or start_ms < 0
+            or end_ms < start_ms
+        ):
+            continue
+
+        matches: list[dict[str, Any]] = []
+        for category, patterns in COMPILED_TERMINOLOGY.items():
+            for pattern in patterns:
+                for match in pattern.finditer(text):
+                    matches.append(
+                        {
+                            "category": category,
+                            "matched_text": match.group(0),
+                            "start_char": match.start(),
+                            "end_char": match.end(),
+                            "source": "exact_transcript_match",
+                        }
+                    )
+                    category_counts[category] += 1
+
+        numeric_candidates = [
+            {
+                "text": match.group(0),
+                "start_char": match.start(),
+                "end_char": match.end(),
+                "role": "unknown_numeric_mention",
+            }
+            for match in NUMBER_PATTERN.finditer(text)
+        ]
+        quality = _quality_flag(segment)
+        review_count += quality == "review_required"
+        analyzed.append(
+            {
+                "segment_index": index,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "original_text": text,
+                "language": segment.get("language"),
+                "chunk_index": segment.get("chunk_index"),
+                "recognition_quality": quality,
+                "terminology_candidates": matches,
+                "numeric_candidates": numeric_candidates,
+                "interpretation_status": "unverified_transcript_evidence",
+            }
+        )
+
+    return {
+        "analyzer": "trading_transcript_lexicon_v1",
+        "source_preserved": True,
+        "segment_count": len(analyzed),
+        "review_required_segment_count": review_count,
+        "terminology_counts": dict(sorted(category_counts.items())),
+        "segments": analyzed,
+        "limitations": [
+            "Matched terms are mentions in recognized speech, not verified trade actions.",
+            "Numbers are not assigned to price, entry, stop-loss, take-profit, or lot-size roles.",
+            "Speech recognition errors and code-switching can cause missed or incorrect matches.",
+            "Visual chart evidence and broker records are required to verify trading events.",
+        ],
+    }

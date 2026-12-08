@@ -166,6 +166,110 @@ def _detect_fair_value_gaps(
     return gaps
 
 
+
+def _detect_order_blocks(
+    candles: list[dict[str, Any]], structure_breaks: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Derive last-opposing-candle order-block candidates from confirmed breaks."""
+    blocks: list[dict[str, Any]] = []
+    seen_origins: set[tuple[int, str]] = set()
+
+    for event in structure_breaks:
+        direction = event["direction"]
+        if direction not in {"bullish", "bearish"}:
+            continue
+        start_index = event["pivot_index"] + 1
+        end_index = event["break_index"]
+        origin_index = None
+        for index in range(end_index - 1, start_index - 1, -1):
+            candle = candles[index]
+            is_opposing = (
+                candle["close"] < candle["open"]
+                if direction == "bullish"
+                else candle["close"] > candle["open"]
+            )
+            if is_opposing:
+                origin_index = index
+                break
+
+        if origin_index is None or (origin_index, direction) in seen_origins:
+            continue
+        seen_origins.add((origin_index, direction))
+        origin = candles[origin_index]
+        lower = origin["low"]
+        upper = origin["high"]
+        first_touch_index = None
+        mitigation_index = None
+        invalidation_index = None
+
+        for later_index in range(end_index + 1, len(candles)):
+            later = candles[later_index]
+            overlaps = later["low"] <= upper and later["high"] >= lower
+            if overlaps and first_touch_index is None:
+                first_touch_index = later_index
+
+            invalidated = (
+                later["close"] < lower
+                if direction == "bullish"
+                else later["close"] > upper
+            )
+            fully_traversed = (
+                later["low"] <= lower
+                if direction == "bullish"
+                else later["high"] >= upper
+            )
+            if invalidated:
+                invalidation_index = later_index
+                break
+            if fully_traversed:
+                mitigation_index = later_index
+                break
+
+        if invalidation_index is not None:
+            status = "invalidated"
+        elif mitigation_index is not None:
+            status = "fully_mitigated"
+        elif first_touch_index is not None:
+            status = "partially_mitigated"
+        else:
+            status = "unmitigated"
+
+        blocks.append(
+            {
+                "direction": direction,
+                "source_break_type": event["event_type"],
+                "break_index": end_index,
+                "break_timestamp": event["break_timestamp"],
+                "origin_index": origin_index,
+                "origin_timestamp": origin["timestamp"],
+                "lower_bound": lower,
+                "upper_bound": upper,
+                "status_as_of_last_candle": status,
+                "first_touch_index": first_touch_index,
+                "first_touch_timestamp": (
+                    candles[first_touch_index]["timestamp"]
+                    if first_touch_index is not None
+                    else None
+                ),
+                "mitigation_index": mitigation_index,
+                "mitigation_timestamp": (
+                    candles[mitigation_index]["timestamp"]
+                    if mitigation_index is not None
+                    else None
+                ),
+                "invalidation_index": invalidation_index,
+                "invalidation_timestamp": (
+                    candles[invalidation_index]["timestamp"]
+                    if invalidation_index is not None
+                    else None
+                ),
+                "interpretation_status": "ohlc_derived_unverified",
+            }
+        )
+
+    return blocks
+
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,
@@ -286,11 +390,13 @@ def analyze_market_structure(
 
     structure_breaks = _detect_structure_breaks(normalized, pivots)
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
+    order_blocks = _detect_order_blocks(normalized, structure_breaks)
 
     return {
         "detector": "confirmed_fractal_market_structure_v2",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
+        "order_blocks": order_blocks,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
@@ -317,6 +423,13 @@ def analyze_market_structure(
             "bearish_fvg_count": sum(
                 item["direction"] == "bearish" for item in fair_value_gaps
             ),
+            "order_block_count": len(order_blocks),
+            "bullish_order_block_count": sum(
+                item["direction"] == "bullish" for item in order_blocks
+            ),
+            "bearish_order_block_count": sum(
+                item["direction"] == "bearish" for item in order_blocks
+            ),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
         "interpretation_status": "ohlc_derived_confirmed_pivots",
@@ -335,6 +448,10 @@ def analyze_market_structure(
             (
                 "FVG mitigation status is evaluated using later supplied candles and "
                 "must not be treated as known at formation time."
+            ),
+            (
+                "Order blocks are last-opposing-candle candidates before a confirmed "
+                "structure break; mitigation and invalidation use later supplied candles."
             ),
         ],
     }

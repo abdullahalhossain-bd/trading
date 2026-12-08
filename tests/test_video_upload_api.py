@@ -4,6 +4,7 @@ from hashlib import sha256
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api import routes as api_routes
 from trading_intelligence.api.main import app
@@ -15,7 +16,11 @@ from trading_intelligence.video.storage import VideoStorage
 
 
 def test_video_upload_api_persists_file_and_checksum(monkeypatch, tmp_path) -> None:
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
 
     def override_get_db() -> Generator[Session, None, None]:

@@ -110,8 +110,8 @@ An inducement candidate is emitted only when the supplied history contains this 
 sequence within `inducement_max_bars`:
 
 1. A confirmed buy-side or sell-side liquidity wick-through/rejection sweep.
-2. A later displacement candle in the opposite direction.
-3. A later same-direction BOS or CHoCH close break.
+2. A displacement candle in the opposite direction after the sweep.
+3. A same-direction BOS or CHoCH close break at or after that displacement candle.
 
 For example, a buy-side sweep followed by bearish displacement and a bearish structure
 break is labelled a bearish inducement-side candidate. The inverse sequence is bullish.

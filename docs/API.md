@@ -25,6 +25,7 @@ All data endpoints are prefixed with `/api/v1`.
 | GET | `/strategies/{id}/versions` | List strategy versions |
 | POST | `/strategies/{id}/versions` | Create a new immutable-by-API version |
 | GET | `/audit-logs` | Read the latest 500 audit records |
+| GET | `/audit-logs/verify` | Recompute and verify the complete hash chain |
 
 ## Integrity and safety
 

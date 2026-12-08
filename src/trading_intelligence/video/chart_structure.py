@@ -188,7 +188,10 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             upper_length = max(upper_length, upper_run)
             lower_length = max(lower_length, lower_run)
 
-        body_region = local[body_top_local : body_bottom_local + 1, body_left_local:body_right_local]
+        body_region = local[
+            body_top_local : body_bottom_local + 1,
+            body_left_local:body_right_local,
+        ]
         body_area = max(1, body_region.size)
         body_fill_ratio = float(np.count_nonzero(body_region) / body_area)
         body_width = body_x1 - body_x0

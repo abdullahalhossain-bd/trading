@@ -82,8 +82,11 @@ def create_trader(payload: TraderCreate, session: Session = Depends(get_db)) -> 
     session.add(trader)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="trader.created",
-        entity_type="trader", entity_id=trader.id,
+        session,
+        actor="local-user",
+        action="trader.created",
+        entity_type="trader",
+        entity_id=trader.id,
         details={"display_name": trader.display_name},
     )
     _commit(session)
@@ -110,8 +113,11 @@ def update_trader(
     for key, value in changes.items():
         setattr(trader, key, value)
     append_audit(
-        session, actor="local-user", action="trader.updated",
-        entity_type="trader", entity_id=trader.id,
+        session,
+        actor="local-user",
+        action="trader.updated",
+        entity_type="trader",
+        entity_id=trader.id,
         details={"changed_fields": sorted(changes)},
     )
     _commit(session)
@@ -124,9 +130,7 @@ def list_video_sources(session: Session = Depends(get_db)) -> list[VideoSource]:
     return list(session.scalars(select(VideoSource).order_by(VideoSource.id.desc())).all())
 
 
-@router.post(
-    "/video-sources", response_model=VideoSourceRead, status_code=status.HTTP_201_CREATED
-)
+@router.post("/video-sources", response_model=VideoSourceRead, status_code=status.HTTP_201_CREATED)
 def create_video_source(
     payload: VideoSourceCreate, session: Session = Depends(get_db)
 ) -> VideoSource:
@@ -139,8 +143,11 @@ def create_video_source(
     session.add(source)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="video_source.registered",
-        entity_type="video_source", entity_id=source.id,
+        session,
+        actor="local-user",
+        action="video_source.registered",
+        entity_type="video_source",
+        entity_id=source.id,
         details={"source_type": source.source_type},
     )
     _commit(session)
@@ -162,8 +169,11 @@ def create_video(payload: VideoCreate, session: Session = Depends(get_db)) -> Vi
     session.add(video)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="video.registered",
-        entity_type="video", entity_id=video.id,
+        session,
+        actor="local-user",
+        action="video.registered",
+        entity_type="video",
+        entity_id=video.id,
         details={"title": video.title, "source_id": video.source_id},
     )
     _commit(session)
@@ -177,15 +187,16 @@ def list_evidence(session: Session = Depends(get_db)) -> list[Evidence]:
 
 
 @router.post("/evidence", response_model=EvidenceRead, status_code=status.HTTP_201_CREATED)
-def create_evidence(
-    payload: EvidenceCreate, session: Session = Depends(get_db)
-) -> Evidence:
+def create_evidence(payload: EvidenceCreate, session: Session = Depends(get_db)) -> Evidence:
     evidence = Evidence(**payload.model_dump())
     session.add(evidence)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="evidence.created",
-        entity_type="evidence", entity_id=evidence.id,
+        session,
+        actor="local-user",
+        action="evidence.created",
+        entity_type="evidence",
+        entity_id=evidence.id,
         details={
             "video_id": evidence.video_id,
             "evidence_type": evidence.evidence_type,
@@ -203,15 +214,16 @@ def list_strategies(session: Session = Depends(get_db)) -> list[Strategy]:
 
 
 @router.post("/strategies", response_model=StrategyRead, status_code=status.HTTP_201_CREATED)
-def create_strategy(
-    payload: StrategyCreate, session: Session = Depends(get_db)
-) -> Strategy:
+def create_strategy(payload: StrategyCreate, session: Session = Depends(get_db)) -> Strategy:
     strategy = Strategy(**payload.model_dump())
     session.add(strategy)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="strategy.created",
-        entity_type="strategy", entity_id=strategy.id,
+        session,
+        actor="local-user",
+        action="strategy.created",
+        entity_type="strategy",
+        entity_id=strategy.id,
         details={"name": strategy.name, "market": strategy.market},
     )
     _commit(session)
@@ -219,9 +231,7 @@ def create_strategy(
     return strategy
 
 
-@router.get(
-    "/strategies/{strategy_id}/versions", response_model=list[StrategyVersionRead]
-)
+@router.get("/strategies/{strategy_id}/versions", response_model=list[StrategyVersionRead])
 def list_strategy_versions(
     strategy_id: int, session: Session = Depends(get_db)
 ) -> list[StrategyVersion]:
@@ -251,8 +261,11 @@ def create_strategy_version(
     session.add(version)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="strategy_version.created",
-        entity_type="strategy_version", entity_id=version.id,
+        session,
+        actor="local-user",
+        action="strategy_version.created",
+        entity_type="strategy_version",
+        entity_id=version.id,
         details={
             "strategy_id": strategy_id,
             "version_number": version.version_number,
@@ -269,18 +282,17 @@ def list_video_events(session: Session = Depends(get_db)) -> list[VideoEvent]:
     return list(session.scalars(select(VideoEvent).order_by(VideoEvent.id.desc())).all())
 
 
-@router.post(
-    "/video-events", response_model=VideoEventRead, status_code=status.HTTP_201_CREATED
-)
-def create_video_event(
-    payload: VideoEventCreate, session: Session = Depends(get_db)
-) -> VideoEvent:
+@router.post("/video-events", response_model=VideoEventRead, status_code=status.HTTP_201_CREATED)
+def create_video_event(payload: VideoEventCreate, session: Session = Depends(get_db)) -> VideoEvent:
     event = VideoEvent(**payload.model_dump())
     session.add(event)
     _flush(session)
     append_audit(
-        session, actor="local-user", action="video_event.detected",
-        entity_type="video_event", entity_id=event.id,
+        session,
+        actor="local-user",
+        action="video_event.detected",
+        entity_type="video_event",
+        entity_id=event.id,
         details={"video_id": event.video_id, "event_type": event.event_type},
     )
     _commit(session)
@@ -290,9 +302,7 @@ def create_video_event(
 
 @router.get("/audit-logs", response_model=list[AuditLogRead])
 def list_audit_logs(session: Session = Depends(get_db)) -> list[AuditLog]:
-    return list(
-        session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all()
-    )
+    return list(session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all())
 
 
 
@@ -311,9 +321,7 @@ def upload_video(
     stored = None
     try:
         stored = storage.save_stream(file.file, file.filename)
-        clean_name = (
-            (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
-        )
+        clean_name = (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
         source = VideoSource(
             source_type="upload",
             source_uri=stored.uri,
@@ -417,9 +425,7 @@ def extract_video_frames(
     try:
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "frames"
-        frame_paths = extract_frames(
-            source_path, output_dir, fps=fps, max_frames=max_frames
-        )
+        frame_paths = extract_frames(source_path, output_dir, fps=fps, max_frames=max_frames)
     except FFmpegUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except FileNotFoundError as exc:

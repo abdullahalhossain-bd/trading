@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/trading_intelligence.db"
     video_storage_dir: str = "data/videos"
     max_video_upload_mb: int = Field(default=2048, ge=1, le=20480)
+    speech_model_size: str = "base"
+    speech_device: str = "cpu"
+    speech_compute_type: str = "int8"
 
     @property
     def is_development(self) -> bool:

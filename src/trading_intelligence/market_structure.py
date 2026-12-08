@@ -246,9 +246,7 @@ def _detect_order_blocks(
                 ),
                 "mitigation_index": mitigation_index,
                 "mitigation_timestamp": (
-                    candles[mitigation_index]["timestamp"]
-                    if mitigation_index is not None
-                    else None
+                    candles[mitigation_index]["timestamp"] if mitigation_index is not None else None
                 ),
                 "invalidation_index": invalidation_index,
                 "invalidation_timestamp": (

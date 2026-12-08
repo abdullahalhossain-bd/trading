@@ -37,6 +37,8 @@
 - [x] Unit tests for local storage and FFmpeg adapter
 - [x] Optional OpenCV frame-quality adapter
 - [x] Local upload API integration test added
+- [x] SQLite integration tests configured to share in-memory DB across API worker threads
+- [x] Free GitHub Actions workflow for pytest and Ruff
 - [ ] Run the new video tests and Ruff on the target Windows machine
 - [ ] Run integration tests on the target Windows machine with a real sample video
 - [ ] Add audio extraction and timestamp-aligned audio segment records

@@ -1,7 +1,7 @@
 """Create initial trader, video, evidence, strategy, trade and audit tables."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_initial_schema"
 down_revision = None
@@ -80,7 +80,12 @@ def upgrade() -> None:
         sa.Column("artifact_uri", sa.String(2048)),
         sa.Column("sha256", sa.String(64)),
         sa.Column("confidence", sa.Float()),
-        sa.Column("verification_status", sa.String(32), nullable=False, server_default="unverified"),
+        sa.Column(
+            "verification_status",
+            sa.String(32),
+            nullable=False,
+            server_default="unverified",
+        ),
         sa.Column("provenance", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),

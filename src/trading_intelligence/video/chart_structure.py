@@ -167,30 +167,61 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         if body_x1 - body_x0 < 2:
             continue
 
-        upper_length = max(0, body_y0 - y0)
-        lower_length = max(0, y1 - body_y1)
+        # A wick is counted only when pixels connect continuously to the body
+        # along a column inside the detected body width. This rejects many
+        # disconnected chart overlays that merely extend the component bbox.
+        body_left_local = max(0, body_x0 - x0)
+        body_right_local = min(local.shape[1], body_x1 - x0)
+        upper_length = 0
+        lower_length = 0
+        for column in range(body_left_local, body_right_local):
+            upper_run = 0
+            for row in range(body_top_local - 1, -1, -1):
+                if local[row, column] == 0:
+                    break
+                upper_run += 1
+            lower_run = 0
+            for row in range(body_bottom_local + 1, local.shape[0]):
+                if local[row, column] == 0:
+                    break
+                lower_run += 1
+            upper_length = max(upper_length, upper_run)
+            lower_length = max(lower_length, lower_run)
+
+        body_region = local[body_top_local : body_bottom_local + 1, body_left_local:body_right_local]
+        body_area = max(1, body_region.size)
+        body_fill_ratio = float(np.count_nonzero(body_region) / body_area)
+        body_width = body_x1 - body_x0
+        body_height = body_y1 - body_y0
+        geometry_quality = (
+            "medium_heuristic"
+            if body_width <= 18 and body_height >= 3 and body_fill_ratio >= 0.55
+            else "low_heuristic"
+        )
         candle_geometry.append(
             {
                 "color_class": component["color_class"],
                 "body": {
                     "x": body_x0,
                     "y": body_y0,
-                    "width": body_x1 - body_x0,
-                    "height": body_y1 - body_y0,
+                    "width": body_width,
+                    "height": body_height,
+                    "fill_ratio": round(body_fill_ratio, 3),
                 },
                 "upper_wick": {
-                    "x": round((x0 + x1 - 1) / 2, 2),
-                    "y": y0,
+                    "x": round((body_x0 + body_x1 - 1) / 2, 2),
+                    "y": body_y0 - upper_length,
                     "length_px": upper_length,
                 },
                 "lower_wick": {
-                    "x": round((x0 + x1 - 1) / 2, 2),
+                    "x": round((body_x0 + body_x1 - 1) / 2, 2),
                     "y": body_y1,
                     "length_px": lower_length,
                 },
                 "full_candle_bbox": box,
+                "geometry_quality": geometry_quality,
                 "separation_status": (
-                    "heuristic_body_and_wicks"
+                    "body_and_connected_wick_candidates"
                     if upper_length or lower_length
                     else "body_candidate_wick_not_visible"
                 ),
@@ -202,7 +233,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         "frame": frame_path.name,
         "image_width": width,
         "image_height": height,
-        "detector": "opencv_color_components_hough_v2",
+        "detector": "opencv_connected_wick_geometry_v3",
         "chart_region_candidate": chart_region,
         "candle_search_scope": (
             "chart_region_candidate" if chart_region else "full_frame_fallback"

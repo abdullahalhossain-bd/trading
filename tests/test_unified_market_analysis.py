@@ -1,5 +1,3 @@
-import json
-
 from fastapi.testclient import TestClient
 
 from trading_intelligence.api.main import app
@@ -106,11 +104,10 @@ def test_unified_market_analysis_api_rejects_insufficient_candles():
 
 def test_unified_market_analysis_api_rejects_non_finite_candle_prices():
     candles = _history()
-    candles[2]["close"] = float("nan")
+    candles[2]["close"] = "NaN"
     response = TestClient(app).post(
         "/api/v1/market-analysis/analyze",
-        content=json.dumps({"candles": candles}),
-        headers={"content-type": "application/json"},
+        json={"candles": candles},
     )
 
     assert response.status_code == 422
@@ -119,10 +116,7 @@ def test_unified_market_analysis_api_rejects_non_finite_candle_prices():
 def test_unified_market_analysis_api_rejects_non_finite_detector_parameters():
     response = TestClient(app).post(
         "/api/v1/market-analysis/analyze",
-        content=json.dumps(
-            {"candles": _history(), "displacement_atr_multiplier": float("inf")}
-        ),
-        headers={"content-type": "application/json"},
+        json={"candles": _history(), "displacement_atr_multiplier": "Infinity"},
     )
 
     assert response.status_code == 422

@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/v1", tags=["transcript-analysis"])
 def get_transcript_analysis(
     video_id: int,
     include_segments: bool = Query(default=False),
+    include_trade_events: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=100),
     session: Session = Depends(get_db),
@@ -55,9 +56,13 @@ def get_transcript_analysis(
         "segment_count": result.get("segment_count", total),
         "review_required_segment_count": result.get("review_required_segment_count", 0),
         "terminology_counts": result.get("terminology_counts", {}),
+        "trade_event_candidate_count": result.get("trade_event_candidate_count", 0),
         "limitations": result.get("limitations", []),
         "segments_included": False,
     }
+
+    if include_trade_events:
+        response["trade_event_candidates"] = result.get("trade_event_candidates", [])
 
     if include_segments:
         start = (page - 1) * page_size

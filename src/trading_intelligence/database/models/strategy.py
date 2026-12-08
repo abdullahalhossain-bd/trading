@@ -1,8 +1,14 @@
-from sqlalchemy import ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from typing import TYPE_CHECKING
+
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.mixins import TimestampMixin
+
+if TYPE_CHECKING:
+    from trading_intelligence.database.models.trade import Trade
+    from trading_intelligence.database.models.trader import Trader
 
 
 class Strategy(TimestampMixin, Base):

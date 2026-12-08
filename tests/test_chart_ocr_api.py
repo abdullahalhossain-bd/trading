@@ -81,9 +81,7 @@ def test_chart_frame_ocr_endpoint_persists_unverified_observation(monkeypatch, t
             session.commit()
             video_id = video.id
 
-        response = TestClient(app).post(
-            f"/api/v1/videos/{video_id}/analyze-chart-frame/2"
-        )
+        response = TestClient(app).post(f"/api/v1/videos/{video_id}/analyze-chart-frame/2")
         assert response.status_code == 200
         body = response.json()
         assert body["timestamp_ms"] == 5000

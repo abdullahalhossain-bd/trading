@@ -84,8 +84,6 @@ COMPILED_TERMINOLOGY = {
 NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])\d{1,6}(?:[.,]\d{1,6})?(?![A-Za-z])")
 
 
-
-
 def _quality_flag(segment: dict[str, object]) -> str:
     logprob = segment.get("avg_logprob")
     no_speech = segment.get("no_speech_prob")
@@ -95,8 +93,6 @@ def _quality_flag(segment: dict[str, object]) -> str:
         if logprob < -0.6 or no_speech >= 0.25:
             return "low_confidence"
     return "unscored_or_acceptable"
-
-
 
 
 def _build_trade_event_candidates(
@@ -166,8 +162,6 @@ def _build_trade_event_candidates(
             }
         )
     return candidates
-
-
 
 
 def analyze_transcript(segments: list[dict[str, object]]) -> dict[str, object]:

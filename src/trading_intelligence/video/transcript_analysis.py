@@ -184,12 +184,16 @@ def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
             }
         )
 
+    trade_event_candidates = _build_trade_event_candidates(analyzed)
+
     return {
-        "analyzer": "trading_transcript_lexicon_v1",
+        "analyzer": "trading_transcript_lexicon_v2",
         "source_preserved": True,
         "segment_count": len(analyzed),
         "review_required_segment_count": review_count,
         "terminology_counts": dict(sorted(category_counts.items())),
+        "trade_event_candidate_count": len(trade_event_candidates),
+        "trade_event_candidates": trade_event_candidates,
         "segments": analyzed,
         "limitations": [
             "Matched terms are mentions in recognized speech, not verified trade actions.",

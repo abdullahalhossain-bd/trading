@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import re
 from itertools import combinations
+import re
 from typing import Any
 
 
@@ -221,6 +221,7 @@ def calibrate_chart_price_axis(
             candle_x = body_x + body_width / 2
             if (
                 body_width <= 0
+                or not chart_x_min <= body_x <= body_x + body_width <= chart_x_max
                 or not chart_x_min <= candle_x <= chart_x_max
                 or not chart_y_min <= upper_y <= body_top <= body_bottom <= lower_y <= chart_y_max
             ):

@@ -461,6 +461,7 @@ def _detect_inducement_sequences(
             )
     return sequences
 
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,

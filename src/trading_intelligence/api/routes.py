@@ -600,6 +600,138 @@ def detect_video_events(
     return {"video_id": video.id, **result}
 
 
+@router.get("/videos/{video_id}/timeline")
+def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Merge visual video events and timestamped speech into one source-relative timeline."""
+    import json
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    metadata = video.metadata_json or {}
+    storage = VideoStorage()
+    transcript_meta = metadata.get("transcription") or {}
+    transcript_relative_path = transcript_meta.get("transcript_path")
+    transcript_status = transcript_meta.get("status", "not_started")
+    speech_segments: list[dict] = []
+
+    if transcript_relative_path:
+        transcript_path = (storage.root / transcript_relative_path).resolve()
+        if storage.root not in transcript_path.parents or transcript_path == storage.root:
+            raise HTTPException(status_code=422, detail="Invalid transcript path metadata.")
+        if transcript_path.is_file():
+            try:
+                transcript_data = json.loads(transcript_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HTTPException(status_code=422, detail="Transcript file is unreadable.") from exc
+            raw_segments = transcript_data.get("segments", [])
+            if not isinstance(raw_segments, list):
+                raise HTTPException(status_code=422, detail="Transcript segments must be a list.")
+            for index, segment in enumerate(raw_segments):
+                if not isinstance(segment, dict):
+                    continue
+                start_ms = segment.get("start_ms")
+                end_ms = segment.get("end_ms")
+                text_value = segment.get("text")
+                if (
+                    not isinstance(start_ms, int)
+                    or not isinstance(end_ms, int)
+                    or start_ms < 0
+                    or end_ms < start_ms
+                    or not isinstance(text_value, str)
+                    or not text_value.strip()
+                ):
+                    continue
+                speech_segments.append(
+                    {
+                        "source_kind": "speech",
+                        "event_type": "speech_segment",
+                        "timestamp_ms": start_ms,
+                        "end_timestamp_ms": end_ms,
+                        "text": text_value.strip(),
+                        "evidence_status": "unverified",
+                        "confidence": None,
+                        "source_reference": {
+                            "transcript_path": transcript_relative_path,
+                            "segment_index": index,
+                            "language": transcript_data.get("language", video.language),
+                        },
+                        "payload": {
+                            "avg_logprob": segment.get("avg_logprob"),
+                            "no_speech_prob": segment.get("no_speech_prob"),
+                        },
+                    }
+                )
+            transcript_status = "completed"
+
+    visual_events = list(
+        session.scalars(
+            select(VideoEvent)
+            .where(VideoEvent.video_id == video.id)
+            .order_by(VideoEvent.timestamp_ms, VideoEvent.id)
+        ).all()
+    )
+    timeline_items = speech_segments + [
+        {
+            "source_kind": "visual",
+            "event_type": event.event_type,
+            "timestamp_ms": event.timestamp_ms,
+            "end_timestamp_ms": event.end_timestamp_ms,
+            "text": event.description,
+            "evidence_status": (
+                "unverified"
+                if (event.payload or {}).get("trading_interpretation") == "unverified"
+                else "recorded"
+            ),
+            "confidence": event.confidence,
+            "source_reference": {
+                "video_event_id": event.id,
+                "video_id": video.id,
+            },
+            "payload": event.payload or {},
+        }
+        for event in visual_events
+    ]
+    timeline_items.sort(
+        key=lambda item: (
+            item["timestamp_ms"],
+            0 if item["source_kind"] == "visual" else 1,
+            item["source_reference"].get("video_event_id", item["source_reference"].get("segment_index", 0)),
+        )
+    )
+
+    return {
+        "video_id": video.id,
+        "title": video.title,
+        "duration_ms": video.duration_ms,
+        "timeline_status": (
+            "ready"
+            if transcript_status == "completed" and visual_events
+            else "partial"
+            if timeline_items or transcript_status == "completed"
+            else "waiting_for_sources"
+        ),
+        "sources": {
+            "speech": {
+                "status": transcript_status,
+                "segment_count": len(speech_segments),
+                "language": video.language,
+            },
+            "visual": {
+                "status": "available" if visual_events else "not_detected",
+                "event_count": len(visual_events),
+            },
+        },
+        "item_count": len(timeline_items),
+        "items": timeline_items,
+        "interpretation_note": (
+            "Speech and visual changes are raw evidence only. They are not verified trade "
+            "actions or trading signals until aligned with chart and broker-market data."
+        ),
+    }
+
+
 @router.post("/videos/{video_id}/transcribe")
 def transcribe_stored_video(
     video_id: int,

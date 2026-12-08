@@ -16,11 +16,11 @@ def _candle(index, open_price, high, low, close):
 
 def _history():
     return [
-        _candle(0, 8, 10, 6, 8),
-        _candle(1, 10, 12, 7, 11),
+        _candle(0, 10, 11, 7, 8),
+        _candle(1, 7, 13, 6, 12),
         _candle(2, 9, 11, 5, 8),
-        _candle(3, 11, 14, 8, 13),
-        _candle(4, 12, 13, 9, 12),
+        _candle(3, 11, 15, 8, 14),
+        _candle(4, 12, 14, 9, 12.5),
         _candle(5, 8, 12, 7, 11),
     ]
 

@@ -1,4 +1,5 @@
 import sys
+
 import pytest
 
 from trading_intelligence.video import chart_vision

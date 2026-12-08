@@ -24,6 +24,9 @@ video sources, videos, evidence, strategies, and append-only strategy versions.
 - Important writes append a SHA-256 hash-linked audit event in the same database transaction.
 - Strategy versions are create-only through the API; there is no update/delete endpoint.
 
+See [docs/FREE_ONLY_POLICY.md](docs/FREE_ONLY_POLICY.md) for the mandatory no-paid-services
+architecture policy.
+
 The API currently has no authentication and is intended for local development only.
 Keep it bound to `127.0.0.1`; do not expose it to the public internet.
 

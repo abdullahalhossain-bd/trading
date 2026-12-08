@@ -124,3 +124,47 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     ]
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
     assert result["structure_breaks"] == []
+
+
+
+def test_fair_value_gap_detection_and_mitigation_status():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 9, "high": 10, "low": 8, "close": 9},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 9, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 12, "high": 13, "low": 11, "close": 12},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 11, "high": 12, "low": 10.5, "close": 11},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 10, "high": 11, "low": 9, "close": 10},
+        {"timestamp": "2026-01-01T00:05:00Z", "open": 8, "high": 9, "low": 7, "close": 8},
+        {"timestamp": "2026-01-01T00:06:00Z", "open": 7, "high": 8, "low": 6, "close": 7},
+    ]
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    bullish = [gap for gap in result["fair_value_gaps"] if gap["direction"] == "bullish"]
+    bearish = [gap for gap in result["fair_value_gaps"] if gap["direction"] == "bearish"]
+
+    assert bullish[0]["lower_bound"] == 10
+    assert bullish[0]["upper_bound"] == 11
+    assert bullish[0]["status_as_of_last_candle"] == "fully_mitigated"
+    assert bullish[0]["first_touch_index"] == 3
+    assert bullish[0]["mitigation_index"] == 4
+    assert bearish
+    assert result["summary"]["fair_value_gap_count"] == len(result["fair_value_gaps"])
+
+
+def test_fair_value_gap_minimum_size_filter_and_no_future_mitigation():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 9, "high": 10, "low": 8, "close": 9},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 9, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 12, "high": 13, "low": 11, "close": 12},
+    ]
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1, min_fvg_gap_price=1.1)
+    assert result["fair_value_gaps"] == []
+
+    unfiltered = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    assert unfiltered["fair_value_gaps"][0]["status_as_of_last_candle"] == "unmitigated"
+    assert unfiltered["fair_value_gaps"][0]["mitigation_timestamp"] is None
+
+
+def test_fair_value_gap_rejects_invalid_minimum_size():
+    candles = _candles([10, 12, 11], [5, 6, 4])
+    with pytest.raises(ValueError, match="min_fvg_gap_price"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1, min_fvg_gap_price=-1)

@@ -13,6 +13,27 @@ Phase 1 establishes the software foundation only:
 
 The first research prototype will focus on XAUUSD (Gold). Other supported markets are BTCUSD, USOIL, and broker-available Forex pairs, with equal long-term priority.
 
+## Phase 2 API
+
+The local API now includes CRUD-style registration and retrieval endpoints for traders,
+video sources, videos, evidence, strategies, and append-only strategy versions.
+
+- API docs: `http://127.0.0.1:8000/docs`
+- API prefix: `/api/v1`
+- Database schema is managed by Alembic; run `alembic upgrade head` before using data endpoints.
+- Important writes append a SHA-256 hash-linked audit event in the same database transaction.
+- Strategy versions are create-only through the API; there is no update/delete endpoint.
+
+The API currently has no authentication and is intended for local development only.
+Keep it bound to `127.0.0.1`; do not expose it to the public internet.
+
+## Free-only requirement
+
+The project must not require paid APIs, subscriptions, hosted AI services, or paid cloud
+infrastructure. Prefer local processing and free/open-source components. Any optional
+external service must be clearly marked optional, with cost and free-tier limits disclosed
+before integration.
+
 ## Safety status
 
 This scaffold does **not** place trades. Live execution is intentionally absent.

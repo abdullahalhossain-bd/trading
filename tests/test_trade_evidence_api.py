@@ -138,9 +138,7 @@ def test_trade_evidence_timeline_requires_transcript_analysis():
             session.commit()
             video_id = video.id
 
-        response = TestClient(app).get(
-            f"/api/v1/videos/{video_id}/trade-evidence-timeline"
-        )
+        response = TestClient(app).get(f"/api/v1/videos/{video_id}/trade-evidence-timeline")
         assert response.status_code == 409
         assert response.json()["detail"] == (
             "Analyze the transcript before requesting trade evidence."

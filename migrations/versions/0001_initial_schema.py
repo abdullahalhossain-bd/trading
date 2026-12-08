@@ -134,7 +134,12 @@ def upgrade() -> None:
         sa.Column("timeframe", sa.String(16)),
         sa.Column("direction", sa.String(16)),
         sa.Column("status", sa.String(32), nullable=False, server_default="reconstructed"),
-        sa.Column("verification_status", sa.String(32), nullable=False, server_default="unverified"),
+        sa.Column(
+            "verification_status",
+            sa.String(32),
+            nullable=False,
+            server_default="unverified",
+        ),
         sa.Column("opened_at", sa.DateTime(timezone=True)),
         sa.Column("closed_at", sa.DateTime(timezone=True)),
         sa.Column("entry_price", sa.Numeric(20, 8)),

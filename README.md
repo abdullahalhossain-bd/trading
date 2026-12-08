@@ -8,7 +8,6 @@ Phase 1 establishes the software foundation only:
 - application configuration and structured logging
 - FastAPI health endpoint
 - database connection foundation
-- local video upload, SHA-256 integrity checks and FFmpeg metadata/frame extraction
 - independent risk-gate interface (safe default: deny execution)
 - test and quality tooling
 

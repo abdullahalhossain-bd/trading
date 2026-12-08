@@ -54,7 +54,6 @@ def append_audit(
     return entry
 
 
-
 def verify_audit_chain(session: Session) -> dict:
     """Recompute every record hash and previous-hash link in insertion order."""
     rows = list(session.scalars(select(AuditLog).order_by(AuditLog.id)).all())

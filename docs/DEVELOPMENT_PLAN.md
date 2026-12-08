@@ -50,6 +50,7 @@
 - [x] Add confirmed-pivot, close-based BOS/CHoCH detection with no look-ahead
 - [x] Add three-candle OHLC fair-value-gap candidates with explicit subsequent mitigation status
 - [x] Add last-opposing-candle order-block candidates from confirmed BOS/CHoCH events
+- [x] Add equal-high/low liquidity pools and post-confirmation wick-rejection sweep detection
 - [ ] Validate partial candle extraction on real XAUUSD/BTCUSD frames
 - [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards\n- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference

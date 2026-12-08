@@ -21,6 +21,16 @@ def test_chart_structure_returns_pixel_candidates_without_price_claims(tmp_path)
     assert result["counts"]["bullish_color_components"] >= 1
     assert result["counts"]["bearish_color_components"] >= 1
     assert result["interpretation_status"] == "unverified_pixel_geometry"
+    assert result["counts"]["candle_geometry_candidates"] >= 2
+    geometry = result["candle_geometry_candidates"]
+    assert all(item["geometry_quality"] in {"medium_heuristic", "low_heuristic"} for item in geometry)
+    assert all(item["body"]["fill_ratio"] > 0 for item in geometry)
+    assert any(
+        item["upper_wick"]["length_px"] > 0
+        and item["lower_wick"]["length_px"] > 0
+        and item["separation_status"] == "body_and_connected_wick_candidates"
+        for item in geometry
+    )
     assert "price_candidates" not in result
     assert result["line_candidates"]
     assert all("price" not in line for line in result["line_candidates"])

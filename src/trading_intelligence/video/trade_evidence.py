@@ -12,11 +12,11 @@ VISUAL_EVIDENCE_TYPES = {
 
 
 def build_trade_evidence_timeline(
-    candidates: list[dict[str, Any]],
-    events: list[Any],
+    candidates: list[dict[str, typing.Any]],
+    events: list[typing.Any],
     *,
     window_ms: int = 15_000,
-) -> dict[str, Any]:
+) -> dict[str, typing.Any]:
     """Attach nearby persisted visual observations to transcript trade candidates.
 
     This is timestamp-based evidence retrieval only. It does not verify trades,
@@ -27,7 +27,7 @@ def build_trade_evidence_timeline(
     if not isinstance(candidates, list):
         raise ValueError("candidates must be a list.")
 
-    timeline: list[dict[str, Any]] = []
+    timeline: list[dict[str, typing.Any]] = []
     for candidate in candidates:
         if not isinstance(candidate, dict):
             continue

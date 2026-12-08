@@ -27,9 +27,7 @@ def test_chart_structure_endpoint_persists_unverified_pixel_candidates(
         with Session(engine, expire_on_commit=False) as session:
             yield session
 
-    monkeypatch.setattr(
-        chart_structure_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path)
-    )
+    monkeypatch.setattr(chart_structure_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path))
     monkeypatch.setattr(
         chart_structure_routes,
         "analyze_chart_structure",
@@ -90,18 +88,14 @@ def test_chart_structure_endpoint_persists_unverified_pixel_candidates(
             video_id = video.id
 
         client = TestClient(app)
-        response = client.post(
-            f"/api/v1/videos/{video_id}/detect-chart-structure/3"
-        )
+        response = client.post(f"/api/v1/videos/{video_id}/detect-chart-structure/3")
         assert response.status_code == 200
         body = response.json()
         assert body["timestamp_ms"] == 10000
         assert body["evidence_status"] == "unverified"
         assert body["counts"]["bullish_color_components"] == 1
 
-        repeated = client.post(
-            f"/api/v1/videos/{video_id}/detect-chart-structure/3"
-        )
+        repeated = client.post(f"/api/v1/videos/{video_id}/detect-chart-structure/3")
         assert repeated.status_code == 200
 
         with Session(engine) as session:
@@ -153,9 +147,7 @@ def test_chart_structure_endpoint_rejects_missing_frame(monkeypatch, tmp_path) -
             session.commit()
             video_id = video.id
 
-        response = TestClient(app).post(
-            f"/api/v1/videos/{video_id}/detect-chart-structure/1"
-        )
+        response = TestClient(app).post(f"/api/v1/videos/{video_id}/detect-chart-structure/1")
         assert response.status_code == 404
     finally:
         app.dependency_overrides.clear()

@@ -102,7 +102,10 @@ def test_chart_price_axis_endpoint_persists_unverified_calibration(monkeypatch, 
         assert body["status"] == "calibrated_unverified"
         assert body["price_candidates"][0]["high_price_candidate"] == 4286.0
         assert body["rejected_geometry_candidate_count"] == 0
-        assert body["price_candidates"][0]["ohlc_status"] == "partial_high_low_only_open_close_unknown"
+        assert (
+            body["price_candidates"][0]["ohlc_status"]
+            == "partial_high_low_only_open_close_unknown"
+        )
 
         repeated = client.post(f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/3")
         assert repeated.status_code == 200

@@ -80,12 +80,20 @@ def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
                 "body": {"x": 200, "y": 120, "width": 8, "height": 20},
                 "upper_wick": {"y": 110},
                 "lower_wick": {"y": 140},
-            }
+            },
+            {
+                "color_class": "bearish_color_candidate",
+                "geometry_quality": "low_heuristic",
+                "body": {"x": 300, "y": 120, "width": 8, "height": 20},
+                "upper_wick": {"y": 110},
+                "lower_wick": {"y": 140},
+            },
         ],
     }
     result = calibrate_chart_price_axis(ocr, structure)
     assert result["status"] == "calibrated_unverified"
     assert len(result["price_candidates"]) == 1
+    assert result["rejected_geometry_candidate_count"] == 1
     candidate = result["price_candidates"][0]
     assert candidate["high_price_candidate"] == 4286.0
     assert candidate["low_price_candidate"] == 4256.0

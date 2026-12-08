@@ -305,11 +305,9 @@ def list_audit_logs(session: Session = Depends(get_db)) -> list[AuditLog]:
     return list(session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all())
 
 
-
 @router.get("/audit-logs/verify", tags=["audit"])
 def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
     return verify_audit_chain(session)
-
 
 
 @router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)

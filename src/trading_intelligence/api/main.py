@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from trading_intelligence.api.chart_structure_routes import router as chart_structure_router
+from trading_intelligence.api.market_structure_routes import router as market_structure_router
 from trading_intelligence.api.routes import router as platform_data_router
 from trading_intelligence.core.logging import configure_logging
 from trading_intelligence.core.settings import get_settings
@@ -15,6 +16,7 @@ app = FastAPI(
 )
 app.include_router(platform_data_router)
 app.include_router(chart_structure_router)
+app.include_router(market_structure_router)
 
 
 @app.get("/health", tags=["system"])

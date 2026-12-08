@@ -142,6 +142,62 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             )
     components.sort(key=lambda item: (item["center"]["x"], item["center"]["y"]))
 
+    # Separate dense candle bodies from thin upper/lower wick pixels within each
+    # connected color component. This is a geometry heuristic, not OHLC recovery.
+    candle_geometry = []
+    for component in components:
+        box = component["bbox"]
+        x0, y0 = box["x"], box["y"]
+        x1, y1 = x0 + box["width"], y0 + box["height"]
+        local = masks[component["color_class"]][y0:y1, x0:x1]
+        row_counts = np.count_nonzero(local, axis=1)
+        max_row = int(row_counts.max()) if row_counts.size else 0
+        body_threshold = max(2, int(np.ceil(max_row * 0.55)))
+        body_rows = np.flatnonzero(row_counts >= body_threshold)
+        if body_rows.size < 2:
+            continue
+        body_top_local, body_bottom_local = int(body_rows[0]), int(body_rows[-1])
+        body_pixels = np.argwhere(local[body_top_local : body_bottom_local + 1] > 0)
+        if body_pixels.size == 0:
+            continue
+        body_x0 = int(body_pixels[:, 1].min()) + x0
+        body_x1 = int(body_pixels[:, 1].max()) + x0 + 1
+        body_y0 = body_top_local + y0
+        body_y1 = body_bottom_local + y0 + 1
+        if body_x1 - body_x0 < 2:
+            continue
+
+        upper_length = max(0, body_y0 - y0)
+        lower_length = max(0, y1 - body_y1)
+        candle_geometry.append(
+            {
+                "color_class": component["color_class"],
+                "body": {
+                    "x": body_x0,
+                    "y": body_y0,
+                    "width": body_x1 - body_x0,
+                    "height": body_y1 - body_y0,
+                },
+                "upper_wick": {
+                    "x": round((x0 + x1 - 1) / 2, 2),
+                    "y": y0,
+                    "length_px": upper_length,
+                },
+                "lower_wick": {
+                    "x": round((x0 + x1 - 1) / 2, 2),
+                    "y": body_y1,
+                    "length_px": lower_length,
+                },
+                "full_candle_bbox": box,
+                "separation_status": (
+                    "heuristic_body_and_wicks"
+                    if upper_length or lower_length
+                    else "body_candidate_wick_not_visible"
+                ),
+                "interpretation_status": "unverified_pixel_geometry",
+            }
+        )
+
     return {
         "frame": frame_path.name,
         "image_width": width,
@@ -152,9 +208,13 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             "chart_region_candidate" if chart_region else "full_frame_fallback"
         ),
         "candle_component_candidates": components[:1000],
+        "candle_geometry_candidates": candle_geometry[:1000],
         "line_candidates": lines[:100],
         "counts": {
             "color_components": len(components),
+            "candle_geometry_candidates": len(candle_geometry),
+            "upper_wicks_detected": sum(c["upper_wick"]["length_px"] > 0 for c in candle_geometry),
+            "lower_wicks_detected": sum(c["lower_wick"]["length_px"] > 0 for c in candle_geometry),
             "bullish_color_components": sum(
                 c["color_class"] == "bullish_color_candidate" for c in components
             ),
@@ -166,7 +226,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         },
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Colored components are not confirmed candlesticks; chart UI and drawings may match.",
+            "Colored components and separated body/wick geometry are heuristic candidates, not confirmed candlesticks.",
+            "Body/wick separation uses row pixel density; thin bodies, hollow candles, and overlays may be misclassified.",
             "No OHLC prices are inferred; pixel coordinates require chart-axis calibration.",
             "No support, resistance, trendline, or pattern is confirmed by this detector.",
             "Chart region is heuristic and may include indicators, overlays, or drawing objects.",

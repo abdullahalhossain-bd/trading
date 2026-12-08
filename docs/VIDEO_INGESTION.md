@@ -151,3 +151,27 @@ wicks, classify named candle patterns, confirm support/resistance or trendlines,
 pixels to OHLC. Colored UI elements and overlays can create false positives. All outputs are
 unverified visual candidates; market prices require chart-axis calibration and timestamp-aligned
 MT5 data before validation.
+
+
+## Candle body/wick geometry and OHLC market structure
+
+The chart-structure endpoint now also returns `candle_geometry_candidates`. It estimates
+dense body rows and thin upper/lower wick extensions inside green/red connected components.
+This is a pixel-density heuristic; hollow candles, tiny bodies, nonstandard themes, overlays,
+and compression can cause misses or false positives. Pixel coordinates are not OHLC prices.
+
+For actual swing and HH/HL/LH/LL analysis, send closed, timestamp-ordered OHLC candles to
+`POST /api/v1/market-structure/analyze`. The request accepts optional `symbol` and
+`timeframe`, a `candles` array with ISO-8601 timestamps and open/high/low/close values,
+`left_bars`, `right_bars`, and `equal_tolerance_price`.
+
+A pivot is timestamped at the candle where its extreme occurred, but it is not emitted until
+the configured number of right-side candles is available. The response therefore includes
+both `pivot_timestamp` and `confirmation_timestamp`, plus the confirmation bar index.
+This avoids presenting a retrospectively identified pivot as if it were known in real time.
+Labels are HH/LH/EH for highs and HL/LL/EL for lows. The first pivot of each type is marked
+`initial_high` or `initial_low` because there is no previous same-side pivot to compare.
+
+The OHLC endpoint validates timestamp ordering and candle price consistency. It does not
+fetch MT5 data, infer BOS/CHoCH, or generate trade signals. The caller must ensure that all
+candles belong to the same symbol/timeframe and are closed before analysis.

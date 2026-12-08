@@ -1,0 +1,79 @@
+import pytest
+
+from trading_intelligence.market_structure import analyze_market_structure
+
+
+def _candles(highs, lows):
+    return [
+        {
+            "timestamp": f"2026-01-01T00:{index:02d}:00Z",
+            "open": (high + low) / 2,
+            "high": high,
+            "low": low,
+            "close": (high + low) / 2,
+        }
+        for index, (high, low) in enumerate(zip(highs, lows, strict=True))
+    ]
+
+
+def test_confirmed_fractal_pivots_have_later_confirmation_timestamp():
+    candles = _candles(
+        [10, 12, 11, 13, 12, 14, 13, 12, 11],
+        [5, 6, 4, 7, 5, 8, 6, 7, 8],
+    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    highs = [pivot for pivot in result["pivots"] if pivot["pivot_type"] == "high"]
+    lows = [pivot for pivot in result["pivots"] if pivot["pivot_type"] == "low"]
+
+    assert [pivot["label"] for pivot in highs] == ["initial_high", "HH", "HH"]
+    assert [pivot["label"] for pivot in lows] == ["initial_low", "HL", "HL"]
+    assert highs[0]["pivot_index"] == 1
+    assert highs[0]["confirmed_at_index"] == 2
+    assert highs[0]["confirmation_timestamp"] == candles[2]["timestamp"]
+    assert result["summary"]["structure_bias"] == "bullish_structure"
+
+
+def test_market_structure_classifies_lower_high_and_lower_low():
+    candles = _candles(
+        [10, 14, 12, 13, 11, 12, 10, 11, 9],
+        [5, 7, 4, 6, 3, 5, 2, 4, 1],
+    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    highs = [pivot["label"] for pivot in result["pivots"] if pivot["pivot_type"] == "high"]
+    lows = [pivot["label"] for pivot in result["pivots"] if pivot["pivot_type"] == "low"]
+
+    assert "LH" in highs
+    assert "LL" in lows
+    assert result["summary"]["structure_bias"] == "bearish_structure"
+
+
+def test_equal_high_and_low_use_explicit_price_tolerance():
+    candles = _candles(
+        [10, 12, 11, 12.05, 11, 13, 12],
+        [5, 6, 4, 5, 4.05, 6, 5],
+    )
+    result = analyze_market_structure(
+        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1
+    )
+    labels = {pivot["label"] for pivot in result["pivots"]}
+    assert "EH" in labels
+    assert "EL" in labels
+
+
+def test_market_structure_rejects_unsorted_timestamps():
+    candles = _candles([10, 12, 11], [5, 6, 4])
+    candles[2]["timestamp"] = candles[0]["timestamp"]
+    with pytest.raises(ValueError, match="strictly increasing"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+
+def test_market_structure_rejects_invalid_ohlc():
+    candles = _candles([10, 12, 11], [5, 6, 4])
+    candles[1]["high"] = 1
+    with pytest.raises(ValueError, match="inconsistent"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+
+def test_market_structure_rejects_insufficient_history():
+    with pytest.raises(ValueError, match="Not enough candles"):
+        analyze_market_structure(_candles([10, 12], [5, 6]), left_bars=1, right_bars=1)

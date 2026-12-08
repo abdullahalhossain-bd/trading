@@ -1,6 +1,6 @@
+import sys
 from pathlib import Path
 from types import SimpleNamespace
-import sys
 
 import pytest
 
@@ -60,7 +60,7 @@ def test_detect_visual_events_filters_duplicates_and_timestamps_candidates(
 
 def test_detect_visual_events_requires_frames(tmp_path, monkeypatch) -> None:
     install_fake_cv2(monkeypatch)
-    with pytest.raises(events.EventFrameReadError, match="No extracted frames"):
+    with pytest.raises(events.EventFrameReadError, match="No extracted frame"):
         events.detect_visual_events(tmp_path, fps=0.2)
 
 
@@ -73,5 +73,7 @@ def test_detect_visual_events_requires_frames(tmp_path, monkeypatch) -> None:
     ],
 )
 def test_detect_visual_events_validates_configuration(tmp_path, kwargs, message) -> None:
+    config = {"fps": 0.2}
+    config.update(kwargs)
     with pytest.raises(ValueError, match=message):
-        events.detect_visual_events(tmp_path, fps=0.2, **kwargs)
+        events.detect_visual_events(tmp_path, **config)

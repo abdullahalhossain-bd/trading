@@ -1,25 +1,33 @@
 # Development Plan
 
-## Milestone 1 — Foundation (current)
+## Milestone 1 — Foundation
 - [x] New clean-room repository scaffold
 - [x] Configuration and logging
 - [x] API health endpoint
 - [x] SQLAlchemy engine foundation
 - [x] Fail-closed risk gate
-- [x] Initial automated tests
-- [x] Define initial SQLAlchemy models and relationships
-- [x] Add initial Alembic migration
-- [x] Add database model tests
-- [ ] Run migrations and test suite on the target Windows machine
-- [ ] Review schema against actual ingestion requirements
+- [x] Initial SQLAlchemy models and relationships
+- [x] Initial Alembic migration
+- [x] Database model tests
+- [ ] Run migrations and full test suite on the target Windows machine
 
-## Milestone 2 — Persistence
-- Define schema and migrations for traders, videos, events, evidence, strategies and trades.
-- Add repository layer and database integration tests.
-- Add immutable audit records.
+## Milestone 2 — Persistence and API (implementation in progress)
+- [x] SQLAlchemy session dependency
+- [x] Pydantic request/response schemas
+- [x] Trader registration, listing, detail and update API
+- [x] Video source and video registration/listing API
+- [x] Timestamped video event API
+- [x] Evidence registration and listing API
+- [x] Strategy registration and immutable-by-API version creation/listing
+- [x] Append-only application audit events with SHA-256 hash links
+- [x] Audit log read endpoint
+- [x] API persistence and audit-chain integration test added
+- [ ] Run test suite and Ruff on the target Windows machine
+- [ ] Add pagination, filtering and authentication before any network exposure
+- [ ] Add repository/service separation and stricter database-level audit protections
 
 ## Milestone 3 — Historical video ingestion
-- Upload pipeline, metadata, checksums and storage abstraction.
+- Upload pipeline, metadata, checksums and local storage abstraction.
 - Frame/audio extraction and timestamped event records.
 - No trading actions.
 

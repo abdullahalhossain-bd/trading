@@ -5,6 +5,8 @@ from math import isfinite
 from typing import Any
 
 
+# fmt: off
+
 DETECTOR_VERSION = "ohlc_rule_based_candlesticks_v1"
 
 

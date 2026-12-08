@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 
-class GateStatus(str, Enum):
+class GateStatus(str, Enum):  # noqa: UP042 - retain string-enum compatibility
     APPROVED = "approved"
     DENIED = "denied"
 

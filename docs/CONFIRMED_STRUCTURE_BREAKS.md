@@ -43,3 +43,23 @@ support/resistance, or a trade setup. The absolute minimum-gap threshold is inst
 price-scale-dependent. The analyzer does not infer volume, order flow, or whether a gap will
 act as support/resistance. A backtest must avoid treating the final mitigation status as known
 at the original formation timestamp.
+
+
+## Order-block candidates
+
+For each unambiguous BOS/CHoCH event, the analyzer searches backward from the break candle
+to (but not including) the break candle, starting after the source pivot, and selects the
+nearest opposing-colour candle:
+
+- Bullish candidate: last bearish candle before the bullish structure break.
+- Bearish candidate: last bullish candle before the bearish structure break.
+- The candidate zone is the full high-low range of that source candle.
+- Subsequent candles determine first touch, full traversal, or close-based invalidation.
+- The output records the source break and origin candle timestamps and reports status as
+  of the final supplied candle.
+
+This is a deliberately simple, reproducible order-block heuristic. It does not establish
+institutional participation, displacement quality, volume imbalance, premium/discount,
+or whether the zone is tradable. If no opposing candle exists between the pivot and break,
+no block is emitted. Do not use final mitigation/invalidation state as information available
+at the original break timestamp.

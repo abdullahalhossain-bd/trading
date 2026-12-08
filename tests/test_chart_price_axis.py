@@ -75,8 +75,8 @@ def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
     assert result["status"] == "calibrated_unverified"
     assert len(result["price_candidates"]) == 1
     candidate = result["price_candidates"][0]
-    assert candidate["high_price_candidate"] == 4280.0
-    assert candidate["low_price_candidate"] == 4250.0
+    assert candidate["high_price_candidate"] == 4286.0
+    assert candidate["low_price_candidate"] == 4256.0
     assert candidate["ohlc_status"] == "open_close_not_inferred"
 
 

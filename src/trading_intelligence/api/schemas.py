@@ -149,3 +149,38 @@ class StrategyVersionRead(ORMModel):
     evidence_summary: dict
     created_at: datetime
     updated_at: datetime
+
+class VideoEventCreate(BaseModel):
+    video_id: int
+    event_type: str = Field(min_length=1, max_length=64)
+    timestamp_ms: int = Field(ge=0)
+    end_timestamp_ms: int | None = Field(default=None, ge=0)
+    description: str | None = None
+    payload: dict = Field(default_factory=dict)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+
+
+class VideoEventRead(ORMModel):
+    id: int
+    video_id: int
+    event_type: str
+    timestamp_ms: int
+    end_timestamp_ms: int | None
+    description: str | None
+    payload: dict
+    confidence: float | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AuditLogRead(ORMModel):
+    id: int
+    occurred_at: datetime
+    actor: str
+    action: str
+    entity_type: str
+    entity_id: str | None
+    details: dict
+    previous_hash: str | None
+    record_hash: str | None
+    note: str | None

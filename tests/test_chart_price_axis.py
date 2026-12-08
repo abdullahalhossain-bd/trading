@@ -54,9 +54,21 @@ def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
         "image_width": 800,
         "image_height": 500,
         "words": [
-            {"text": "4300.0", "confidence": 0.95, "box": {"left": 740, "top": 90, "width": 45, "height": 12}},
-            {"text": "4200.0", "confidence": 0.95, "box": {"left": 740, "top": 190, "width": 45, "height": 12}},
-            {"text": "BUY", "confidence": 0.99, "box": {"left": 745, "top": 250, "width": 30, "height": 12}},
+            {
+                "text": "4300.0",
+                "confidence": 0.95,
+                "box": {"left": 740, "top": 90, "width": 45, "height": 12},
+            },
+            {
+                "text": "4200.0",
+                "confidence": 0.95,
+                "box": {"left": 740, "top": 190, "width": 45, "height": 12},
+            },
+            {
+                "text": "BUY",
+                "confidence": 0.99,
+                "box": {"left": 745, "top": 250, "width": 30, "height": 12},
+            },
         ],
     }
     structure = {

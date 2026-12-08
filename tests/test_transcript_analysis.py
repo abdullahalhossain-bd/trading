@@ -67,3 +67,34 @@ def test_analyzer_skips_invalid_segments_and_limits_input():
         ]
     )
     assert result["segment_count"] == 1
+
+
+def test_analyzer_groups_nearby_trade_mentions_without_assigning_numeric_roles():
+    result = analyze_transcript(
+        [
+            {"start_ms": 1000, "end_ms": 2000, "text": "Buy gold"},
+            {"start_ms": 2500, "end_ms": 3500, "text": "entry around 4200"},
+            {"start_ms": 4000, "end_ms": 5000, "text": "stop loss 4190"},
+        ]
+    )
+
+    assert result["analyzer"] == "trading_transcript_lexicon_v2"
+    assert result["trade_event_candidate_count"] == 1
+    candidate = result["trade_event_candidates"][0]
+    assert candidate["evidence_categories"] == ["entry_exit", "instrument", "risk_management", "trade_direction"]
+    assert candidate["execution_status"] == "unknown"
+    assert [item["role"] for item in candidate["numeric_mentions"]] == [
+        "unknown_numeric_mention",
+        "unknown_numeric_mention",
+    ]
+
+
+def test_analyzer_does_not_merge_mentions_far_apart():
+    result = analyze_transcript(
+        [
+            {"start_ms": 0, "end_ms": 1000, "text": "Buy gold"},
+            {"start_ms": 60_000, "end_ms": 61_000, "text": "stop loss"},
+        ]
+    )
+
+    assert result["trade_event_candidate_count"] == 0

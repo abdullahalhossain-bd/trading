@@ -77,7 +77,7 @@ def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
             {
                 "color_class": "bullish_color_candidate",
                 "geometry_quality": "medium_heuristic",
-                "body": {"y": 120, "height": 20},
+                "body": {"x": 200, "y": 120, "width": 8, "height": 20},
                 "upper_wick": {"y": 110},
                 "lower_wick": {"y": 140},
             }
@@ -89,7 +89,13 @@ def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
     candidate = result["price_candidates"][0]
     assert candidate["high_price_candidate"] == 4286.0
     assert candidate["low_price_candidate"] == 4256.0
-    assert candidate["ohlc_status"] == "open_close_not_inferred"
+    assert candidate["ohlc_status"] == "partial_high_low_only_open_close_unknown"
+    assert candidate["partial_ohlc_candidate"] == {
+        "open": None,
+        "high": 4286.0,
+        "low": 4256.0,
+        "close": None,
+    }
 
 
 def test_calibration_does_not_map_without_chart_region_or_ticks() -> None:

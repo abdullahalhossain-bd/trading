@@ -66,6 +66,21 @@ beside it and its path, detected language, model and segment count are recorded 
 metadata and audit log. Segment start/end times are milliseconds from the start of the source
 video/audio. The API returns segment text and timestamps.
 
+
+## Unified video timeline
+
+After frame detection, request `GET /api/v1/videos/{video_id}/timeline`. This combines persisted
+visual events with timestamped speech segments from the completed transcript JSON. Items are
+sorted by source-relative milliseconds and retain source references: visual items include the
+video-event ID; speech items include the transcript path and segment index. The response reports
+speech and visual source availability separately, so a visual-only timeline is useful while a
+long transcription is still running or has not started.
+
+All speech and visual candidates remain unverified evidence. A scene transition is not proof of
+a trade action, and speech recognition may mishear symbols, prices or trading terms. The timeline
+does not infer BUY/SELL, merge nearby events into trades, or trigger execution. Chart interpretation
+and MT5 candle/time synchronization are separate later stages.
+
 ## Data integrity and limitations
 
 The uploaded file receives a generated storage filename and SHA-256 digest. Extracted frames

@@ -129,7 +129,6 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     assert result["structure_breaks"] == []
 
 
-
 def test_fair_value_gap_detection_and_mitigation_status():
     candles = [
         {"timestamp": "2026-01-01T00:00:00Z", "open": 9, "high": 10, "low": 8, "close": 9},
@@ -171,7 +170,6 @@ def test_fair_value_gap_rejects_invalid_minimum_size():
     candles = _candles([10, 12, 11], [5, 6, 4])
     with pytest.raises(ValueError, match="min_fvg_gap_price"):
         analyze_market_structure(candles, left_bars=1, right_bars=1, min_fvg_gap_price=-1)
-
 
 
 def _bullish_break_candles(retest=None):
@@ -223,15 +221,12 @@ def test_order_block_distinguishes_full_mitigation_from_invalidation():
     assert invalidated["order_blocks"][0]["invalidation_index"] == 4
 
 
-
 def test_equal_highs_form_buy_side_pool_and_later_rejection_is_a_sweep():
     candles = _candles(
         [10, 12, 11, 12, 11, 13, 10],
         [8, 7, 8, 7, 8, 7, 8],
     )
-    result = analyze_market_structure(
-        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
-    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0)
     pools = result["liquidity_pools"]
     buy_pool = next(pool for pool in pools if pool["liquidity_side"] == "buy_side")
 
@@ -269,9 +264,7 @@ def test_liquidity_pool_cannot_be_swept_before_all_equal_pivots_confirm():
         [10, 12, 11, 12.05, 12.03],
         [8, 7, 8, 7, 8],
     )
-    result = analyze_market_structure(
-        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1
-    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1)
     buy_pool = next(
         pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side"
     )
@@ -306,7 +299,6 @@ def test_liquidity_sweep_buffer_rejects_negative_values():
             right_bars=1,
             liquidity_sweep_buffer_price=-0.1,
         )
-
 
 
 def test_displacement_requires_large_body_and_close_near_directional_extreme():
@@ -376,9 +368,7 @@ def test_inducement_candidate_links_sweep_displacement_and_later_structure_break
         }
     ]
 
-    result = _detect_inducement_sequences(
-        sweeps, breaks, displacement, max_bars=10
-    )
+    result = _detect_inducement_sequences(sweeps, breaks, displacement, max_bars=10)
 
     assert len(result) == 1
     assert result[0]["inducement_side"] == "buy_side"
@@ -413,9 +403,7 @@ def test_inducement_requires_displacement_between_sweep_and_structure_break():
         }
     ]
 
-    assert _detect_inducement_sequences(
-        sweeps, breaks, displacement, max_bars=10
-    ) == []
+    assert _detect_inducement_sequences(sweeps, breaks, displacement, max_bars=10) == []
 
 
 def test_displacement_and_inducement_parameters_are_validated():

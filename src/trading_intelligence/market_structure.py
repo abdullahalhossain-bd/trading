@@ -639,7 +639,7 @@ def analyze_market_structure(
     )
 
     return {
-        "detector": "confirmed_fractal_market_structure_v2",
+        "detector": "confirmed_fractal_market_structure_v3",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
         "order_blocks": order_blocks,

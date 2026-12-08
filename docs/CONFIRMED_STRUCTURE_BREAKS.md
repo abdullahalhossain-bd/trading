@@ -1,4 +1,4 @@
-# Confirmed OHLC Structure Breaks
+# Confirmed OHLC Market Structure and Fair Value Gaps
 
 The market-structure analyzer now emits close-based Break of Structure (BOS) and
 Change of Character (CHoCH) events from confirmed fractal pivots.
@@ -26,3 +26,20 @@ must be closed candles from one symbol and timeframe, ordered by timestamp.
 
 The implementation is inspired by public ICT/SMC indicator concepts but is independently
 implemented to preserve the platform's no-look-ahead confirmation semantics.
+
+
+## Three-candle fair-value gaps
+
+The analyzer also reports wick-to-wick three-candle fair-value-gap (FVG) candidates:
+
+- Bullish: the third candle's low is above the first candle's high.
+- Bearish: the third candle's high is below the first candle's low.
+- The gap is confirmed only when the third candle is included as a closed candle.
+- `min_fvg_gap_price` optionally filters gaps smaller than a caller-supplied absolute price distance.
+- Later supplied candles are checked for first overlap and full traversal of the gap. Status is explicitly reported as of the last supplied candle.
+
+FVGs are OHLC-derived observations, not proof of institutional orders, market inefficiency,
+support/resistance, or a trade setup. The absolute minimum-gap threshold is instrument- and
+price-scale-dependent. The analyzer does not infer volume, order flow, or whether a gap will
+act as support/resistance. A backtest must avoid treating the final mitigation status as known
+at the original formation timestamp.

@@ -47,6 +47,7 @@
 - [x] Calibrate chart pixel y coordinates from high-confidence OCR price-axis ticks with robust outlier rejection
 - [x] Map candle high/low/body pixel edges to unverified price candidates only after axis calibration
 - [x] Emit X-ordered partial OHLC candidates from medium-quality candle geometry; keep open/close unknown
+- [x] Add confirmed-pivot, close-based BOS/CHoCH detection with no look-ahead
 - [ ] Validate partial candle extraction on real XAUUSD/BTCUSD frames
 - [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards\n- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference

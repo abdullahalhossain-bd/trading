@@ -664,6 +664,10 @@ def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dic
                     }
                 )
             transcript_status = "completed"
+        else:
+            transcript_status = "missing_file"
+    elif transcript_status == "completed":
+        transcript_status = "missing_file"
 
     visual_events = list(
         session.scalars(

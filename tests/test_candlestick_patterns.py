@@ -34,7 +34,7 @@ def test_detects_bullish_and_bearish_engulfing():
 def test_detects_doji_marubozu_and_spinning_top():
     candles = [
         _candle(0, 10, 12, 8, 10.1),
-        _candle(1, 10, 14, 9, 13.8),
+        _candle(1, 10, 14, 10, 13.8),
         _candle(2, 10, 13, 7, 11),
     ]
     found = {item["pattern"] for item in detect_candlestick_patterns(candles)["patterns"]}

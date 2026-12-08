@@ -1,13 +1,11 @@
 from typing import Any
 
-
 VISUAL_EVIDENCE_TYPES = {
     "chart_ocr_observation",
     "chart_structure_observation",
     "visual_change_candidate",
     "scene_change_candidate",
 }
-
 
 def build_trade_evidence_timeline(
     candidates: list[dict[str, Any]],

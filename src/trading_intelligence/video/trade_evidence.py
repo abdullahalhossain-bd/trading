@@ -5,6 +5,7 @@ VISUAL_EVIDENCE_TYPES = {
     "scene_change_candidate",
 }
 
+
 def build_trade_evidence_timeline(
     candidates: list[dict[str, object]],
     events: list[object],

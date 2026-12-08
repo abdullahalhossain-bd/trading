@@ -54,10 +54,24 @@ def test_data_api_persists_records_and_appends_audit_chain() -> None:
         assert video_response.status_code == 201
         video_id = video_response.json()["id"]
 
+        event_response = client.post(
+            "/api/v1/video-events",
+            json={
+                "video_id": video_id,
+                "event_type": "possible_entry",
+                "timestamp_ms": 12000,
+                "description": "Potential entry observation",
+                "confidence": 0.72,
+            },
+        )
+        assert event_response.status_code == 201
+        event_id = event_response.json()["id"]
+
         evidence_response = client.post(
             "/api/v1/evidence",
             json={
                 "video_id": video_id,
+                "video_event_id": event_id,
                 "evidence_type": "chart_observation",
                 "source_timestamp_ms": 12000,
                 "content_text": "Potential bullish structure",
@@ -93,7 +107,7 @@ def test_data_api_persists_records_and_appends_audit_chain() -> None:
             audit_rows = list(
                 session.scalars(select(AuditLog).order_by(AuditLog.id)).all()
             )
-            assert len(audit_rows) == 6
+            assert len(audit_rows) == 7
             assert audit_rows[0].previous_hash is None
             for previous, current in zip(audit_rows, audit_rows[1:]):
                 assert current.previous_hash == previous.record_hash

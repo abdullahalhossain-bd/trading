@@ -35,16 +35,16 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
-from trading_intelligence.video.opencv import (
-    FrameReadError,
-    OpenCVUnavailableError,
-    inspect_frame,
-)
 from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
     probe_video,
+)
+from trading_intelligence.video.opencv import (
+    FrameReadError,
+    OpenCVUnavailableError,
+    inspect_frame,
 )
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 

@@ -512,3 +512,100 @@ def inspect_video_frames(
     )
     _commit(session)
     return {"video_id": video.id, "inspected_count": len(results), "frames": results}
+
+
+@router.post("/videos/{video_id}/transcribe")
+def transcribe_stored_video(
+    video_id: int,
+    model_size: str = Query(default="base", pattern="^(tiny|base|small|medium|large-v3)$"),
+    language: str | None = Query(default=None, min_length=2, max_length=16),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Extract local audio and create a timestamped multilingual transcript."""
+    from pathlib import Path
+    import json
+
+    from trading_intelligence.core.settings import get_settings
+    from trading_intelligence.video.audio import AudioProcessingError, extract_audio
+    from trading_intelligence.video.speech import (
+        SpeechRecognitionError,
+        SpeechRecognitionUnavailableError,
+        transcribe_audio,
+    )
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    if not video.storage_uri:
+        raise HTTPException(status_code=409, detail="Video has no local storage file.")
+
+    storage = VideoStorage()
+    try:
+        source_path = storage.resolve_uri(video.storage_uri)
+        output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
+        audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
+        settings = get_settings()
+        result = transcribe_audio(
+            audio_path,
+            model_size=model_size,
+            language=language,
+            device=settings.speech_device,
+            compute_type=settings.speech_compute_type,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SpeechRecognitionUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    transcript_path = output_dir / "transcript.json"
+    temporary_path = transcript_path.with_suffix(".json.tmp")
+    temporary_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary_path.replace(transcript_path)
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["audio_extraction"] = {
+        "status": "completed",
+        "path": audio_path.relative_to(storage.root).as_posix(),
+        "sample_rate_hz": 16000,
+        "channels": 1,
+    }
+    updated_metadata["transcription"] = {
+        "status": "completed",
+        "model": model_size,
+        "language": result["language"],
+        "language_probability": result["language_probability"],
+        "segment_count": len(result["segments"]),
+        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
+    }
+    video.language = result["language"]
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.transcribed",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "model": model_size,
+            "language": result["language"],
+            "segment_count": len(result["segments"]),
+        },
+    )
+    _commit(session)
+    return {
+        "video_id": video.id,
+        "status": "completed",
+        "model": model_size,
+        "language": result["language"],
+        "language_probability": result["language_probability"],
+        "segment_count": len(result["segments"]),
+        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
+        "segments": result["segments"],
+    }

@@ -50,7 +50,10 @@ def test_detects_inside_and_outside_bars():
         _candle(1, 10, 11, 9, 10.5),
         _candle(2, 10, 13, 7, 12),
     ]
-    found = {(item["pattern"], item["index"]) for item in detect_candlestick_patterns(candles)["patterns"]}  # noqa: E501
+    found = {
+        (item["pattern"], item["index"])
+        for item in detect_candlestick_patterns(candles)["patterns"]
+    }
 
     assert ("inside_bar", 1) in found
     assert ("outside_bar", 2) in found

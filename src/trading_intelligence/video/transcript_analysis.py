@@ -61,6 +61,62 @@ def _quality_flag(segment: dict[str, Any]) -> str:
     return "unscored_or_acceptable"
 
 
+
+def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Group nearby trading mentions into reviewable, non-executable candidates."""
+    relevant = {"instrument", "trade_direction", "entry_exit", "risk_management", "timeframe", "market_structure"}
+    evidence = [
+        item for item in segments
+        if any(match["category"] in relevant for match in item["terminology_candidates"])
+        or item["numeric_candidates"]
+    ]
+    clusters: list[list[dict[str, Any]]] = []
+    for item in evidence:
+        if not clusters:
+            clusters.append([item])
+            continue
+        current = clusters[-1]
+        gap_ms = item["start_ms"] - current[-1]["end_ms"]
+        span_ms = item["end_ms"] - current[0]["start_ms"]
+        if 0 <= gap_ms <= 30_000 and span_ms <= 180_000:
+            current.append(item)
+        else:
+            clusters.append([item])
+
+    candidates: list[dict[str, Any]] = []
+    for cluster in clusters:
+        categories = sorted({
+            match["category"]
+            for item in cluster
+            for match in item["terminology_candidates"]
+            if match["category"] in relevant
+        })
+        if len(categories) < 2:
+            continue
+        numbers = [
+            {
+                "segment_index": item["segment_index"],
+                "timestamp_ms": item["start_ms"],
+                "text": number["text"],
+                "role": "unknown_numeric_mention",
+            }
+            for item in cluster
+            for number in item["numeric_candidates"]
+        ]
+        candidates.append({
+            "candidate_id": len(candidates) + 1,
+            "start_ms": cluster[0]["start_ms"],
+            "end_ms": cluster[-1]["end_ms"],
+            "segment_indices": [item["segment_index"] for item in cluster],
+            "evidence_categories": categories,
+            "evidence_text": [item["original_text"] for item in cluster],
+            "numeric_mentions": numbers,
+            "status": "possible_trade_discussion_unverified",
+            "execution_status": "unknown",
+        })
+    return candidates
+
+
 def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
     """Extract timestamped trading vocabulary candidates without rewriting speech."""
     if not isinstance(segments, list):
@@ -139,6 +195,6 @@ def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
             "Matched terms are mentions in recognized speech, not verified trade actions.",
             "Numbers are not assigned to price, entry, stop-loss, take-profit, or lot-size roles.",
             "Speech recognition errors and code-switching can cause missed or incorrect matches.",
-            "Visual chart evidence and broker records are required to verify trading events.",
+            "Nearby transcript mentions are grouped heuristically and may combine unrelated discussion.",\n            "A candidate does not prove that an order was placed or a trade was executed.",\n            "Visual chart evidence and broker records are required to verify trading events.",
         ],
     }

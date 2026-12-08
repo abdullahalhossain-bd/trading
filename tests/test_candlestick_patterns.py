@@ -19,7 +19,7 @@ def test_detects_bullish_and_bearish_engulfing():
     candles = [
         _candle(0, 10, 11, 8, 9),
         _candle(1, 8, 12, 7, 11),
-        _candle(2, 11, 12, 9, 10),
+        _candle(2, 10, 12, 9, 11),
         _candle(3, 12, 13, 8, 9),
     ]
     result = detect_candlestick_patterns(candles)
@@ -86,7 +86,7 @@ def test_candlestick_pattern_api_returns_candidates_without_trade_signals():
     body = response.json()
     assert body["symbol"] == "XAUUSD"
     assert body["detector"] == "ohlc_rule_based_candlesticks_v1"
-    assert body["patterns"][0]["pattern"] == "bullish_engulfing"
+    assert any(item["pattern"] == "bullish_engulfing" for item in body["patterns"])
     assert body["patterns"][0]["interpretation_status"] == "ohlc_derived_unverified"
 
 

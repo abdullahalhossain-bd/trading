@@ -75,3 +75,54 @@ def test_market_structure_rejects_invalid_ohlc():
 def test_market_structure_rejects_insufficient_history():
     with pytest.raises(ValueError, match="Not enough candles"):
         analyze_market_structure(_candles([10, 12], [5, 6]), left_bars=1, right_bars=1)
+
+
+def test_bos_and_choch_only_trigger_after_pivot_confirmation():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 7, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 12, "high": 14, "low": 8, "close": 13},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 6, "high": 13, "low": 4, "close": 4.5},
+    ]
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+    assert [(event["event_type"], event["direction"]) for event in result["structure_breaks"]] == [
+        ("BOS", "bullish"),
+        ("CHoCH", "bearish"),
+    ]
+    first, second = result["structure_breaks"]
+    assert first["break_index"] == 3
+    assert first["pivot_confirmation_index"] == 2
+    assert first["bars_after_pivot_confirmation"] == 1
+    assert first["break_basis"] == "candle_close"
+    assert second["break_index"] == 4
+    assert second["broken_level"] == 5
+
+
+def test_structure_breaks_do_not_reuse_a_broken_pivot():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 7, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 12, "high": 14, "low": 8, "close": 13},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 12, "high": 13, "low": 9, "close": 12},
+    ]
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    bullish_events = [
+        event for event in result["structure_breaks"]
+        if event["direction"] == "bullish"
+    ]
+    assert len(bullish_events) == 1
+
+
+def test_same_candle_break_of_both_active_levels_is_ambiguous():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 7, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 8, "high": 14, "low": 3, "close": 4},
+    ]
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+    assert result["structure_breaks"][-1]["event_type"] == "ambiguous_dual_structure_break"
+    assert result["structure_breaks"][-1]["direction"] == "ambiguous"

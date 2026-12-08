@@ -25,9 +25,10 @@ def _require_binary(name: str) -> str:
 def probe_video(video_path: Path, timeout_seconds: int = 30) -> dict[str, Any]:
     """Read container/stream metadata using ffprobe; never invokes a shell."""
     binary = _require_binary("ffprobe")
-    result = subprocess.run(
-        [
-            binary,
+    try:
+        result = subprocess.run(
+            [
+                binary,
             "-v",
             "error",
             "-show_entries",
@@ -39,8 +40,10 @@ def probe_video(video_path: Path, timeout_seconds: int = 30) -> dict[str, Any]:
         check=False,
         capture_output=True,
         text=True,
-        timeout=timeout_seconds,
-    )
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise MediaProcessingError("ffprobe timed out while reading the video.") from exc
     if result.returncode != 0:
         raise MediaProcessingError(result.stderr.strip() or "ffprobe could not read the video.")
     try:
@@ -56,7 +59,11 @@ def probe_video(video_path: Path, timeout_seconds: int = 30) -> dict[str, Any]:
     return {
         "duration_ms": duration_ms,
         "format_name": format_data.get("format_name"),
-        "size_bytes": int(format_data["size"]) if format_data.get("size", "").isdigit() else None,
+        "size_bytes": (
+            int(format_data["size"])
+            if str(format_data.get("size", "")).isdigit()
+            else None
+        ),
         "streams": metadata.get("streams", []),
     }
 
@@ -77,8 +84,11 @@ def extract_frames(
 
     binary = _require_binary("ffmpeg")
     output_dir.mkdir(parents=True, exist_ok=True)
+    for stale_frame in output_dir.glob("frame_*.jpg"):
+        stale_frame.unlink()
     pattern = output_dir / "frame_%06d.jpg"
-    result = subprocess.run(
+    try:
+        result = subprocess.run(
         [
             binary,
             "-nostdin",
@@ -98,8 +108,10 @@ def extract_frames(
         check=False,
         capture_output=True,
         text=True,
-        timeout=timeout_seconds,
-    )
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise MediaProcessingError("FFmpeg frame extraction timed out.") from exc
     if result.returncode != 0:
         raise MediaProcessingError(result.stderr.strip() or "FFmpeg frame extraction failed.")
     return sorted(output_dir.glob("frame_*.jpg"))

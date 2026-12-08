@@ -45,7 +45,8 @@ def test_video_upload_api_persists_file_and_checksum(monkeypatch, tmp_path) -> N
         with Session(engine) as session:
             video = session.get(Video, body["id"])
             assert video is not None
-            assert (tmp_path / video.storage_uri.removeprefix("local-video://")).read_bytes() == payload
+            stored_path = tmp_path / video.storage_uri.removeprefix("local-video://")
+            assert stored_path.read_bytes() == payload
             audit_rows = list(session.scalars(select(AuditLog)).all())
             assert len(audit_rows) == 1
     finally:

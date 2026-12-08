@@ -168,3 +168,53 @@ def test_fair_value_gap_rejects_invalid_minimum_size():
     candles = _candles([10, 12, 11], [5, 6, 4])
     with pytest.raises(ValueError, match="min_fvg_gap_price"):
         analyze_market_structure(candles, left_bars=1, right_bars=1, min_fvg_gap_price=-1)
+
+
+
+def _bullish_break_candles(retest=None):
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 7, "close": 11},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 9, "high": 11, "low": 5, "close": 8},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 11, "high": 14, "low": 8, "close": 13},
+    ]
+    if retest is not None:
+        candles.append(
+            {
+                "timestamp": "2026-01-01T00:04:00Z",
+                "open": retest[0],
+                "high": retest[1],
+                "low": retest[2],
+                "close": retest[3],
+            }
+        )
+    return candles
+
+
+def test_bullish_order_block_uses_last_bearish_candle_before_confirmed_break():
+    result = analyze_market_structure(
+        _bullish_break_candles((11, 12, 9, 10)), left_bars=1, right_bars=1
+    )
+    blocks = [block for block in result["order_blocks"] if block["direction"] == "bullish"]
+
+    assert len(blocks) == 1
+    assert blocks[0]["origin_index"] == 2
+    assert blocks[0]["lower_bound"] == 5
+    assert blocks[0]["upper_bound"] == 11
+    assert blocks[0]["break_index"] == 3
+    assert blocks[0]["first_touch_index"] == 4
+    assert blocks[0]["status_as_of_last_candle"] == "partially_mitigated"
+    assert result["summary"]["order_block_count"] == len(result["order_blocks"])
+
+
+def test_order_block_distinguishes_full_mitigation_from_invalidation():
+    fully_mitigated = analyze_market_structure(
+        _bullish_break_candles((6, 8, 4, 6)), left_bars=1, right_bars=1
+    )
+    invalidated = analyze_market_structure(
+        _bullish_break_candles((5, 8, 4, 4.5)), left_bars=1, right_bars=1
+    )
+
+    assert fully_mitigated["order_blocks"][0]["status_as_of_last_candle"] == "fully_mitigated"
+    assert invalidated["order_blocks"][0]["status_as_of_last_candle"] == "invalidated"
+    assert invalidated["order_blocks"][0]["invalidation_index"] == 4

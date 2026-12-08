@@ -27,14 +27,19 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
                 language_probability=0.96,
             )
 
+    chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
-    result = speech.transcribe_audio(tmp_path / "audio.wav")
+
+    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300)
 
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.96
     assert result["segments"][0]["start_ms"] == 1250
     assert result["segments"][0]["end_ms"] == 2750
     assert result["segments"][0]["text"] == "Buy gold"
+    assert result["segments"][1]["start_ms"] == 301250
+    assert result["segments"][1]["end_ms"] == 302750
 
 
 def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_path: Path) -> None:
@@ -53,3 +58,8 @@ def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_p
 def test_transcribe_audio_rejects_unknown_model(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="model_size"):
         speech.transcribe_audio(tmp_path / "audio.wav", model_size="unknown")
+
+
+def test_transcribe_audio_rejects_unsafe_chunk_size(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="chunk_seconds"):
+        speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=10)

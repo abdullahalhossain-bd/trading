@@ -23,6 +23,9 @@ dependencies = [
 video = [
   "opencv-python-headless>=4.10,<5.0",
 ]
+ocr = [
+  "pytesseract>=0.3.13,<0.4",
+]
 speech = [
   "faster-whisper>=1.1,<2.0",
   "av>=18.1.1,<19.0",

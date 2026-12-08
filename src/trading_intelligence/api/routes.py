@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,7 +33,7 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
-from trading_intelligence.video.ffmpeg import (
+from trading_intelligence.video.events import (\n    EventDetectionUnavailableError,\n    EventFrameReadError,\n    detect_visual_events,\n)\nfrom trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
@@ -512,6 +512,86 @@ def inspect_video_frames(
     )
     _commit(session)
     return {"video_id": video.id, "inspected_count": len(results), "frames": results}
+
+
+@router.post("/videos/{video_id}/detect-events")
+def detect_video_events(
+    video_id: int,
+    max_frames: int = Query(default=5000, ge=1, le=5000),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Detect and persist visual-change candidates from previously extracted frames."""
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    extraction = (video.metadata_json or {}).get("frame_extraction")
+    if not extraction or not extraction.get("output_dir"):
+        raise HTTPException(status_code=409, detail="Extract video frames before detecting events.")
+    fps = extraction.get("fps")
+    if not isinstance(fps, (int, float)) or fps <= 0:
+        raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / extraction["output_dir"]).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    if not frame_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Extracted frame directory was not found.")
+
+    try:
+        result = detect_visual_events(frame_dir, fps=float(fps), max_frames=max_frames)
+    except EventDetectionUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except EventFrameReadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    generated_types = ("visual_change_candidate", "scene_change_candidate")
+    session.execute(
+        delete(VideoEvent).where(
+            VideoEvent.video_id == video.id,
+            VideoEvent.event_type.in_(generated_types),
+        )
+    )
+    for item in result["events"]:
+        session.add(
+            VideoEvent(
+                video_id=video.id,
+                event_type=item["event_type"],
+                timestamp_ms=item["timestamp_ms"],
+                description=item["description"],
+                payload=item["payload"],
+                confidence=None,
+            )
+        )
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["visual_event_detection"] = {
+        "status": "completed",
+        "detector": result["detector"],
+        "processed_frame_count": result["processed_frame_count"],
+        "duplicate_frame_count": result["duplicate_frame_count"],
+        "candidate_event_count": result["candidate_event_count"],
+        "thresholds": result["thresholds"],
+    }
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.visual_events_detected",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "processed_frame_count": result["processed_frame_count"],
+            "candidate_event_count": result["candidate_event_count"],
+            "duplicate_frame_count": result["duplicate_frame_count"],
+            "detector": result["detector"],
+        },
+    )
+    _commit(session)
+    return {"video_id": video.id, **result}
 
 
 @router.post("/videos/{video_id}/transcribe")

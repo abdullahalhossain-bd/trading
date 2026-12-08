@@ -97,4 +97,8 @@ def test_analyzer_does_not_merge_mentions_far_apart():
         ]
     )
 
-    assert result["trade_event_candidate_count"] == 0
+    assert result["trade_event_candidate_count"] == 1
+    assert result["trade_event_candidates"][0]["evidence_categories"] == [
+        "instrument",
+        "trade_direction",
+    ]

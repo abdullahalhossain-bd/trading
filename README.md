@@ -8,6 +8,7 @@ Phase 1 establishes the software foundation only:
 - application configuration and structured logging
 - FastAPI health endpoint
 - database connection foundation
+- local video upload, SHA-256 integrity checks and FFmpeg metadata/frame extraction
 - independent risk-gate interface (safe default: deny execution)
 - test and quality tooling
 
@@ -54,7 +55,7 @@ and explicit deployment approvals are implemented and tested.
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install -e ".[dev,video]"
 Copy-Item .env.example .env
 ```
 
@@ -65,6 +66,18 @@ uvicorn trading_intelligence.api.main:app --reload
 ```
 
 Open `http://127.0.0.1:8000/health`.
+
+## Video ingestion
+
+Install a free FFmpeg build and make both `ffmpeg` and `ffprobe` available on PATH.
+Then upload MP4/MOV/M4V/MKV/WebM files through `POST /api/v1/videos/upload` in
+the local Swagger UI at `http://127.0.0.1:8000/docs`. The default upload limit is 2 GiB
+and can be changed with `MAX_VIDEO_UPLOAD_MB`. Video files are stored under
+`VIDEO_STORAGE_DIR` (default: `data/videos`).
+
+After upload, call `POST /api/v1/videos/{id}/probe` to read duration/stream metadata,
+then `POST /api/v1/videos/{id}/extract-frames` to extract timestamp-sampled frames.
+These endpoints run locally and do not call a paid API.
 
 ## Run tests and checks
 

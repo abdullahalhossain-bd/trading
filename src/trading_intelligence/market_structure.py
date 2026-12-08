@@ -88,12 +88,88 @@ def _detect_structure_breaks(
     return events
 
 
+
+def _detect_fair_value_gaps(
+    candles: list[dict[str, Any]], min_gap_price: float
+) -> list[dict[str, Any]]:
+    """Detect three-candle fair-value gaps and track later price mitigation."""
+    gaps: list[dict[str, Any]] = []
+    for index in range(2, len(candles)):
+        first = candles[index - 2]
+        middle = candles[index - 1]
+        current = candles[index]
+        bullish_gap = current["low"] - first["high"]
+        bearish_gap = first["low"] - current["high"]
+
+        if bullish_gap > min_gap_price:
+            direction = "bullish"
+            lower = first["high"]
+            upper = current["low"]
+        elif bearish_gap > min_gap_price:
+            direction = "bearish"
+            lower = current["high"]
+            upper = first["low"]
+        else:
+            continue
+
+        touched = False
+        mitigated = False
+        first_touch_index = None
+        mitigation_index = None
+        for later_index in range(index + 1, len(candles)):
+            later = candles[later_index]
+            overlaps = later["low"] <= upper and later["high"] >= lower
+            if overlaps and not touched:
+                touched = True
+                first_touch_index = later_index
+            if direction == "bullish" and later["low"] <= lower:
+                mitigated = True
+                mitigation_index = later_index
+                break
+            if direction == "bearish" and later["high"] >= upper:
+                mitigated = True
+                mitigation_index = later_index
+                break
+
+        if mitigated:
+            status = "fully_mitigated"
+        elif touched:
+            status = "partially_mitigated"
+        else:
+            status = "unmitigated"
+
+        gaps.append(
+            {
+                "direction": direction,
+                "formation_index": index,
+                "formation_timestamp": current["timestamp"],
+                "confirmation_index": index,
+                "confirmation_timestamp": current["timestamp"],
+                "lower_bound": lower,
+                "upper_bound": upper,
+                "gap_size": upper - lower,
+                "status_as_of_last_candle": status,
+                "first_touch_index": first_touch_index,
+                "first_touch_timestamp": (
+                    candles[first_touch_index]["timestamp"] if first_touch_index is not None else None
+                ),
+                "mitigation_index": mitigation_index,
+                "mitigation_timestamp": (
+                    candles[mitigation_index]["timestamp"] if mitigation_index is not None else None
+                ),
+                "interpretation_status": "ohlc_derived_unverified",
+            }
+        )
+    return gaps
+
+
 def analyze_market_structure(
     candles: list[dict[str, Any]],
     *,
     left_bars: int = 2,
     right_bars: int = 2,
     equal_tolerance_price: float = 0.0,
+    min_fvg_gap_price: float = 0.0,
 ) -> dict[str, Any]:
     """Find confirmed fractal pivots and classify HH/HL/LH/LL without look-ahead leakage.
 
@@ -109,6 +185,8 @@ def analyze_market_structure(
         raise ValueError("left_bars and right_bars must be between 1 and 100.")
     if not isfinite(equal_tolerance_price) or equal_tolerance_price < 0:
         raise ValueError("equal_tolerance_price must be a finite non-negative number.")
+    if not isfinite(min_fvg_gap_price) or min_fvg_gap_price < 0:
+        raise ValueError("min_fvg_gap_price must be a finite non-negative number.")
 
     normalized: list[dict[str, Any]] = []
     previous_timestamp: datetime | None = None
@@ -204,15 +282,18 @@ def analyze_market_structure(
         bias = "mixed_or_insufficient_structure"
 
     structure_breaks = _detect_structure_breaks(normalized, pivots)
+    fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
 
     return {
         "detector": "confirmed_fractal_market_structure_v2",
         "structure_breaks": structure_breaks,
+        "fair_value_gaps": fair_value_gaps,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
             "right_bars": right_bars,
             "equal_tolerance_price": equal_tolerance_price,
+            "min_fvg_gap_price": min_fvg_gap_price,
         },
         "pivots": pivots,
         "summary": {
@@ -228,6 +309,9 @@ def analyze_market_structure(
             "BOS": sum(item["event_type"] == "BOS" for item in structure_breaks),
             "CHoCH": sum(item["event_type"] == "CHoCH" for item in structure_breaks),
             "structure_break_count": len(structure_breaks),
+            "fair_value_gap_count": len(fair_value_gaps),
+            "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
+            "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
         "interpretation_status": "ohlc_derived_confirmed_pivots",

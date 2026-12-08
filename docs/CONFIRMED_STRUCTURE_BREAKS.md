@@ -63,3 +63,26 @@ institutional participation, displacement quality, volume imbalance, premium/dis
 or whether the zone is tradable. If no opposing candle exists between the pivot and break,
 no block is emitted. Do not use final mitigation/invalidation state as information available
 at the original break timestamp.
+
+
+## Equal-high/low liquidity pools and sweeps
+
+The analyzer groups confirmed same-side swing pivots into candidate liquidity pools
+when their prices are within `equal_tolerance_price` of the running cluster mean:
+
+- At least two confirmed swing highs form a buy-side liquidity (BSL) pool.
+- At least two confirmed swing lows form a sell-side liquidity (SSL) pool.
+- A pool becomes eligible only after every pivot in that cluster is confirmed.
+- `liquidity_sweep_buffer_price` optionally requires the wick to penetrate beyond the
+  pool level by an additional absolute price distance.
+- A BSL sweep requires the candle high to exceed the pool level plus the buffer and
+  the candle close to finish strictly below the pool level.
+- An SSL sweep requires the candle low to fall below the pool level minus the buffer
+  and the candle close to finish strictly above the pool level.
+
+Outputs include pool pivot references, confirmation time, sweep count, first sweep,
+wick extreme and rejection close. These are OHLC-derived candidate observations only:
+they do not prove resting stop orders, participant intent, a reversal, or a valid entry.
+The tolerance and buffer are absolute price units and must be calibrated separately
+for each instrument/timeframe. Final pool/sweep status is only known as of the final
+supplied candle.

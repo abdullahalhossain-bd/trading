@@ -300,14 +300,10 @@ def _detect_liquidity_pools_and_sweeps(
             for index in range(confirmation_index + 1, len(candles)):
                 candle = candles[index]
                 if pivot_type == "high":
-                    swept = (
-                        candle["high"] > level + sweep_buffer_price and candle["close"] < level
-                    )
+                    swept = candle["high"] > level + sweep_buffer_price and candle["close"] < level
                     direction = "buy_side"
                 else:
-                    swept = (
-                        candle["low"] < level - sweep_buffer_price and candle["close"] > level
-                    )
+                    swept = candle["low"] < level - sweep_buffer_price and candle["close"] > level
                     direction = "sell_side"
                 if not swept:
                     continue

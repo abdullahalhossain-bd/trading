@@ -4,28 +4,62 @@ import re
 # not infer that a mentioned action was actually executed by the trader.
 TERMINOLOGY: dict[str, tuple[str, ...]] = {
     "instrument": (
-        r"\bxauusd\b", r"\bgold\b", r"\bbtcusd\b", r"\bbitcoin\b",
-        r"\bus\s?oil\b", r"\bwti\b", r"\bforex\b",
-        r"सोना", r"गोल्ड", r"बिटकॉइन",
+        r"\bxauusd\b",
+        r"\bgold\b",
+        r"\bbtcusd\b",
+        r"\bbitcoin\b",
+        r"\bus\s?oil\b",
+        r"\bwti\b",
+        r"\bforex\b",
+        r"सोना",
+        r"गोल्ड",
+        r"बिटकॉइन",
     ),
     "trade_direction": (
-        r"\bbuy\b", r"\bsell\b", r"\blong\b", r"\bshort\b",
-        r"खरीद", r"बेच", r"लॉन्ग", r"शॉर्ट",
+        r"\bbuy\b",
+        r"\bsell\b",
+        r"\blong\b",
+        r"\bshort\b",
+        r"खरीद",
+        r"बेच",
+        r"लॉन्ग",
+        r"शॉर्ट",
     ),
     "entry_exit": (
-        r"\bentry\b", r"\bexit\b", r"\benter\b", r"\bclose\s?(?:the\s)?trade\b",
-        r"एंट्री", r"एग्जिट",
+        r"\bentry\b",
+        r"\bexit\b",
+        r"\benter\b",
+        r"\bclose\s?(?:the\s)?trade\b",
+        r"एंट्री",
+        r"एग्जिट",
     ),
     "risk_management": (
-        r"\bstop\s?loss\b", r"\bsl\b", r"\btake\s?profit\b", r"\btp\b",
-        r"\bbreak\s?even\b", r"\bbe\b", r"\btrailing\s?stop\b",
-        r"\brisk\s?reward\b", r"\blot\s?size\b", r"स्टॉप लॉस", r"टेक प्रॉफिट",
+        r"\bstop\s?loss\b",
+        r"\bsl\b",
+        r"\btake\s?profit\b",
+        r"\btp\b",
+        r"\bbreak\s?even\b",
+        r"\bbe\b",
+        r"\btrailing\s?stop\b",
+        r"\brisk\s?reward\b",
+        r"\blot\s?size\b",
+        r"स्टॉप लॉस",
+        r"टेक प्रॉफिट",
     ),
     "market_structure": (
-        r"\bswing\s?high\b", r"\bswing\s?low\b", r"\bhigher\s?high\b",
-        r"\bhigher\s?low\b", r"\blower\s?high\b", r"\blower\s?low\b",
-        r"\bbos\b", r"\bchoch\b", r"\bliquidity\b", r"\border\s?block\b",
-        r"\bfair\s?value\s?gap\b", r"\bsupport\b", r"\bresistance\b",
+        r"\bswing\s?high\b",
+        r"\bswing\s?low\b",
+        r"\bhigher\s?high\b",
+        r"\bhigher\s?low\b",
+        r"\blower\s?high\b",
+        r"\blower\s?low\b",
+        r"\bbos\b",
+        r"\bchoch\b",
+        r"\bliquidity\b",
+        r"\border\s?block\b",
+        r"\bfair\s?value\s?gap\b",
+        r"\bsupport\b",
+        r"\bresistance\b",
     ),
     "timeframe": (
         r"\b(?:m1|m5|m15|m30|h1|h4|d1|w1)\b",
@@ -33,8 +67,13 @@ TERMINOLOGY: dict[str, tuple[str, ...]] = {
         r"\b(?:one|four)\s?hour\b",
     ),
     "indicator": (
-        r"\brsi\b", r"\bmacd\b", r"\bema\b", r"\bsma\b",
-        r"\bvwap\b", r"\batr\b", r"\bbollinger\b",
+        r"\brsi\b",
+        r"\bmacd\b",
+        r"\bema\b",
+        r"\bsma\b",
+        r"\bvwap\b",
+        r"\batr\b",
+        r"\bbollinger\b",
     ),
 }
 
@@ -43,6 +82,9 @@ COMPILED_TERMINOLOGY = {
     for category, patterns in TERMINOLOGY.items()
 }
 NUMBER_PATTERN = re.compile(r"(?<![A-Za-z])\d{1,6}(?:[.,]\d{1,6})?(?![A-Za-z])")
+
+
+
 
 def _quality_flag(segment: dict[str, object]) -> str:
     logprob = segment.get("avg_logprob")
@@ -54,7 +96,12 @@ def _quality_flag(segment: dict[str, object]) -> str:
             return "low_confidence"
     return "unscored_or_acceptable"
 
-def _build_trade_event_candidates(segments: list[dict[str, object]]) -> list[dict[str, object]]:
+
+
+
+def _build_trade_event_candidates(
+    segments: list[dict[str, object]],
+) -> list[dict[str, object]]:
     """Group nearby trading mentions into reviewable, non-executable candidates."""
     relevant = {
         "instrument",
@@ -65,7 +112,8 @@ def _build_trade_event_candidates(segments: list[dict[str, object]]) -> list[dic
         "market_structure",
     }
     evidence = [
-        item for item in segments
+        item
+        for item in segments
         if any(match["category"] in relevant for match in item["terminology_candidates"])
         or item["numeric_candidates"]
     ]
@@ -84,12 +132,14 @@ def _build_trade_event_candidates(segments: list[dict[str, object]]) -> list[dic
 
     candidates: list[dict[str, object]] = []
     for cluster in clusters:
-        categories = sorted({
-            match["category"]
-            for item in cluster
-            for match in item["terminology_candidates"]
-            if match["category"] in relevant
-        })
+        categories = sorted(
+            {
+                match["category"]
+                for item in cluster
+                for match in item["terminology_candidates"]
+                if match["category"] in relevant
+            }
+        )
         if len(categories) < 2:
             continue
         numbers = [
@@ -102,18 +152,23 @@ def _build_trade_event_candidates(segments: list[dict[str, object]]) -> list[dic
             for item in cluster
             for number in item["numeric_candidates"]
         ]
-        candidates.append({
-            "candidate_id": len(candidates) + 1,
-            "start_ms": cluster[0]["start_ms"],
-            "end_ms": cluster[-1]["end_ms"],
-            "segment_indices": [item["segment_index"] for item in cluster],
-            "evidence_categories": categories,
-            "evidence_text": [item["original_text"] for item in cluster],
-            "numeric_mentions": numbers,
-            "status": "possible_trade_discussion_unverified",
-            "execution_status": "unknown",
-        })
+        candidates.append(
+            {
+                "candidate_id": len(candidates) + 1,
+                "start_ms": cluster[0]["start_ms"],
+                "end_ms": cluster[-1]["end_ms"],
+                "segment_indices": [item["segment_index"] for item in cluster],
+                "evidence_categories": categories,
+                "evidence_text": [item["original_text"] for item in cluster],
+                "numeric_mentions": numbers,
+                "status": "possible_trade_discussion_unverified",
+                "execution_status": "unknown",
+            }
+        )
     return candidates
+
+
+
 
 def analyze_transcript(segments: list[dict[str, object]]) -> dict[str, object]:
     """Extract timestamped trading vocabulary candidates without rewriting speech."""

@@ -96,9 +96,7 @@ def test_trade_evidence_timeline_links_only_nearby_visual_events(monkeypatch, tm
             session.commit()
             video_id = video.id
 
-        response = TestClient(app).get(
-            f"/api/v1/videos/{video_id}/trade-evidence-timeline"
-        )
+        response = TestClient(app).get(f"/api/v1/videos/{video_id}/trade-evidence-timeline")
         assert response.status_code == 200
         body = response.json()
         assert body["video_id"] == video_id

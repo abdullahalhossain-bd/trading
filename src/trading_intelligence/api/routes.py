@@ -517,7 +517,7 @@ def inspect_video_frames(
 @router.post("/videos/{video_id}/transcribe")
 def transcribe_stored_video(
     video_id: int,
-    model_size: str = Query(default="base", pattern="^(tiny|base|small|medium|large-v3)$"),
+    model_size: str | None = Query(default=None, pattern="^(tiny|base|small|medium|large-v3)$"),
     language: str | None = Query(default=None, min_length=2, max_length=16),
     session: Session = Depends(get_db),
 ) -> dict:
@@ -544,9 +544,10 @@ def transcribe_stored_video(
         output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
         audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
         settings = get_settings()
+        selected_model = model_size or settings.speech_model_size
         result = transcribe_audio(
             audio_path,
-            model_size=model_size,
+            model_size=selected_model,
             language=language,
             device=settings.speech_device,
             compute_type=settings.speech_compute_type,
@@ -577,7 +578,7 @@ def transcribe_stored_video(
     }
     updated_metadata["transcription"] = {
         "status": "completed",
-        "model": model_size,
+        "model": selected_model,
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),
@@ -592,7 +593,7 @@ def transcribe_stored_video(
         entity_type="video",
         entity_id=video.id,
         details={
-            "model": model_size,
+            "model": selected_model,
             "language": result["language"],
             "segment_count": len(result["segments"]),
         },
@@ -601,7 +602,7 @@ def transcribe_stored_video(
     return {
         "video_id": video.id,
         "status": "completed",
-        "model": model_size,
+        "model": selected_model,
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),

@@ -110,8 +110,7 @@ def test_structure_breaks_do_not_reuse_a_broken_pivot():
     ]
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
     bullish_events = [
-        event for event in result["structure_breaks"]
-        if event["direction"] == "bullish"
+        event for event in result["structure_breaks"] if event["direction"] == "bullish"
     ]
     assert len(bullish_events) == 1
 

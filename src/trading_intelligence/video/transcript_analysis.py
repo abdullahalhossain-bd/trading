@@ -64,7 +64,14 @@ def _quality_flag(segment: dict[str, Any]) -> str:
 
 def _build_trade_event_candidates(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Group nearby trading mentions into reviewable, non-executable candidates."""
-    relevant = {\n        "instrument",\n        "trade_direction",\n        "entry_exit",\n        "risk_management",\n        "timeframe",\n        "market_structure",\n    }
+    relevant = {
+        "instrument",
+        "trade_direction",
+        "entry_exit",
+        "risk_management",
+        "timeframe",
+        "market_structure",
+    }
     evidence = [
         item for item in segments
         if any(match["category"] in relevant for match in item["terminology_candidates"])

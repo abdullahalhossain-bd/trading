@@ -81,7 +81,12 @@ def test_analyzer_groups_nearby_trade_mentions_without_assigning_numeric_roles()
     assert result["analyzer"] == "trading_transcript_lexicon_v2"
     assert result["trade_event_candidate_count"] == 1
     candidate = result["trade_event_candidates"][0]
-    assert candidate["evidence_categories"] == ["entry_exit", "instrument", "risk_management", "trade_direction"]
+    assert candidate["evidence_categories"] == [
+        "entry_exit",
+        "instrument",
+        "risk_management",
+        "trade_direction",
+    ]
     assert candidate["execution_status"] == "unknown"
     assert [item["role"] for item in candidate["numeric_mentions"]] == [
         "unknown_numeric_mention",

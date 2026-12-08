@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     app_port: int = Field(default=8000, ge=1, le=65535)
     log_level: str = "INFO"
     database_url: str = "sqlite:///./data/trading_intelligence.db"
+    video_storage_dir: str = "data/videos"
+    max_video_upload_mb: int = Field(default=2048, ge=1, le=20480)
 
     @property
     def is_development(self) -> bool:

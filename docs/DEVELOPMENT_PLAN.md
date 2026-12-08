@@ -43,7 +43,8 @@
 - [ ] Run integration tests on the target Windows machine with a real sample video
 - [ ] Add audio extraction and timestamp-aligned audio segment records
 - [x] Add basic OpenCV frame-quality inspection endpoint
-- [ ] Add OpenCV chart/frame analysis and OCR integration
+- [x] Add OpenCV chart/frame analysis, OCR, chart-region candidates and candle body/wick geometry v3
+- [ ] Calibrate chart pixel coordinates against OCR price-axis ticks before producing OHLC price candidates
 - [ ] Add Whisper speech transcription with local model inference
 - No trading actions in this milestone.
 

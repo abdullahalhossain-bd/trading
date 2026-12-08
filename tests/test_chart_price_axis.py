@@ -1,0 +1,89 @@
+from trading_intelligence.video.chart_price_axis import (
+    _fit_axis,
+    _parse_tick_price,
+    calibrate_chart_price_axis,
+)
+
+
+def test_parse_axis_price_supports_grouped_thousands() -> None:
+    assert _parse_tick_price("4,200.50") == 4200.5
+    assert _parse_tick_price("4200.5") == 4200.5
+    assert _parse_tick_price("M15") is None
+    assert _parse_tick_price("12:30") is None
+
+
+def test_axis_fit_requires_two_ticks_and_correct_orientation() -> None:
+    result = _fit_axis(
+        [{"y_px": 100.0, "price": 4300.0}, {"y_px": 200.0, "price": 4200.0}],
+        300,
+    )
+    assert result["status"] == "calibrated_unverified"
+    assert result["mapping"]["price_per_pixel_y"] == -1.0
+
+    insufficient = _fit_axis([{"y_px": 100.0, "price": 4300.0}], 300)
+    assert insufficient["status"] == "insufficient_axis_ticks"
+
+
+def test_axis_fit_rejects_inconsistent_tick_order() -> None:
+    result = _fit_axis(
+        [{"y_px": 100.0, "price": 4300.0}, {"y_px": 200.0, "price": 4400.0}],
+        300,
+    )
+    assert result["status"] == "axis_ticks_inconsistent"
+    assert result["mapping"] is None
+
+
+def test_axis_fit_uses_consensus_to_reject_one_bad_ocr_tick() -> None:
+    result = _fit_axis(
+        [
+            {"y_px": 50.0, "price": 4350.0},
+            {"y_px": 100.0, "price": 4300.0},
+            {"y_px": 150.0, "price": 4250.0},
+            {"y_px": 200.0, "price": 4100.0},
+        ],
+        300,
+    )
+    assert result["status"] == "calibrated_multi_tick_unverified"
+    assert result["inlier_count"] == 3
+    assert result["outlier_count"] == 1
+    assert result["mapping"]["price_per_pixel_y"] == -1.0
+
+
+def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
+    ocr = {
+        "image_width": 800,
+        "image_height": 500,
+        "words": [
+            {"text": "4300.0", "confidence": 0.95, "box": {"left": 740, "top": 90, "width": 45, "height": 12}},
+            {"text": "4200.0", "confidence": 0.95, "box": {"left": 740, "top": 190, "width": 45, "height": 12}},
+            {"text": "BUY", "confidence": 0.99, "box": {"left": 745, "top": 250, "width": 30, "height": 12}},
+        ],
+    }
+    structure = {
+        "chart_region_candidate": {"bbox": {"x": 100, "y": 50, "width": 650, "height": 300}},
+        "candle_geometry_candidates": [
+            {
+                "color_class": "bullish_color_candidate",
+                "geometry_quality": "medium_heuristic",
+                "body": {"y": 120, "height": 20},
+                "upper_wick": {"y": 110},
+                "lower_wick": {"y": 140},
+            }
+        ],
+    }
+    result = calibrate_chart_price_axis(ocr, structure)
+    assert result["status"] == "calibrated_unverified"
+    assert len(result["price_candidates"]) == 1
+    candidate = result["price_candidates"][0]
+    assert candidate["high_price_candidate"] == 4280.0
+    assert candidate["low_price_candidate"] == 4250.0
+    assert candidate["ohlc_status"] == "open_close_not_inferred"
+
+
+def test_calibration_does_not_map_without_chart_region_or_ticks() -> None:
+    result = calibrate_chart_price_axis(
+        {"image_width": 100, "image_height": 100, "words": []},
+        {"chart_region_candidate": None, "candle_geometry_candidates": []},
+    )
+    assert result["status"] == "chart_region_unavailable"
+    assert result["price_candidates"] == []

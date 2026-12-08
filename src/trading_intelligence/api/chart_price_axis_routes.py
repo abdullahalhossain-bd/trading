@@ -36,7 +36,9 @@ def calibrate_video_chart_price_axis(
         raise HTTPException(status_code=404, detail="Video not found.")
     extraction = (video.metadata_json or {}).get("frame_extraction")
     if not extraction or not extraction.get("output_dir"):
-        raise HTTPException(status_code=409, detail="Extract video frames before chart calibration.")
+        raise HTTPException(
+            status_code=409, detail="Extract video frames before chart calibration."
+        )
     fps = extraction.get("fps")
     if not isinstance(fps, (int, float)) or fps <= 0:
         raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")

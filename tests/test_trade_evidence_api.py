@@ -104,8 +104,8 @@ def test_trade_evidence_timeline_links_only_nearby_visual_events(monkeypatch, tm
         assert body["video_id"] == video_id
         assert body["analyzer"] == "trading_transcript_lexicon_v2"
         assert body["candidate_count"] == 1
-        candidate = body["timeline"][0]
-        assert candidate["candidate_id"] == 1
+        candidate = body["items"][0]
+        assert candidate["candidate"]["candidate_id"] == 1
         assert candidate["review_status"] == "visual_evidence_available_unverified"
         assert candidate["execution_status"] == "unknown"
         assert [event["event_type"] for event in candidate["visual_evidence"]] == [

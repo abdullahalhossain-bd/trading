@@ -16,6 +16,10 @@ All data endpoints are prefixed with `/api/v1`.
 | POST | `/video-sources` | Register upload/YouTube/stream source metadata |
 | GET | `/videos` | List video records |
 | POST | `/videos` | Register a video record |
+| POST | `/videos/upload` | Upload a local video with SHA-256 checksum |
+| POST | `/videos/{id}/probe` | Probe local media metadata using ffprobe |
+| POST | `/videos/{id}/extract-frames` | Extract timestamp-sampled JPEG frames using FFmpeg |
+| POST | `/videos/{id}/inspect-frames` | Inspect frame dimensions and basic visual quality using optional OpenCV |
 | GET | `/video-events` | List timestamped video events |
 | POST | `/video-events` | Add a timestamped video event |
 | GET | `/evidence` | List evidence records |
@@ -26,6 +30,14 @@ All data endpoints are prefixed with `/api/v1`.
 | POST | `/strategies/{id}/versions` | Create a new immutable-by-API version |
 | GET | `/audit-logs` | Read the latest 500 audit records |
 | GET | `/audit-logs/verify` | Recompute and verify the complete hash chain |
+
+## Video ingestion
+
+Install FFmpeg and ffprobe on the local machine. Install the optional Python vision
+dependency with `pip install -e ".[video]"`. Upload size and storage location are
+controlled by `MAX_VIDEO_UPLOAD_MB` and `VIDEO_STORAGE_DIR`.
+
+See [VIDEO_INGESTION.md](VIDEO_INGESTION.md) for setup and limitations.
 
 ## Integrity and safety
 

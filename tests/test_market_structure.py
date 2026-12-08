@@ -218,3 +218,86 @@ def test_order_block_distinguishes_full_mitigation_from_invalidation():
     assert fully_mitigated["order_blocks"][0]["status_as_of_last_candle"] == "fully_mitigated"
     assert invalidated["order_blocks"][0]["status_as_of_last_candle"] == "invalidated"
     assert invalidated["order_blocks"][0]["invalidation_index"] == 4
+
+
+
+def test_equal_highs_form_buy_side_pool_and_later_rejection_is_a_sweep():
+    candles = _candles(
+        [10, 12, 11, 12, 11, 13, 10],
+        [8, 7, 8, 7, 8, 7, 8],
+    )
+    result = analyze_market_structure(
+        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
+    )
+    pools = result["liquidity_pools"]
+    buy_pool = next(pool for pool in pools if pool["liquidity_side"] == "buy_side")
+
+    assert buy_pool["level"] == 12
+    assert buy_pool["pivot_indices"] == [1, 3]
+    assert buy_pool["confirmation_index"] == 4
+    assert buy_pool["status_as_of_last_candle"] == "swept"
+    assert buy_pool["first_sweep_index"] == 5
+    assert result["liquidity_sweeps"][0]["status"] == "wick_through_rejection_close"
+    assert result["liquidity_sweeps"][0]["sweep_index"] == 5
+
+
+def test_equal_lows_form_sell_side_pool_and_later_rejection_is_a_sweep():
+    candles = _candles(
+        [14, 15, 14, 15, 14, 13, 14],
+        [8, 6, 7, 6, 7, 5, 8],
+    )
+    result = analyze_market_structure(
+        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
+    )
+    sell_pool = next(
+        pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "sell_side"
+    )
+
+    assert sell_pool["level"] == 6
+    assert sell_pool["pivot_indices"] == [1, 3]
+    assert sell_pool["confirmation_index"] == 4
+    assert sell_pool["status_as_of_last_candle"] == "swept"
+    assert sell_pool["first_sweep_index"] == 5
+    assert result["liquidity_sweeps"][0]["liquidity_side"] == "sell_side"
+
+
+def test_liquidity_pool_cannot_be_swept_before_all_equal_pivots_confirm():
+    candles = _candles(
+        [10, 12, 11, 12, 13],
+        [8, 7, 8, 7, 8],
+    )
+    result = analyze_market_structure(
+        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
+    )
+    buy_pool = next(pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side")
+
+    assert buy_pool["confirmation_index"] == 4
+    assert buy_pool["status_as_of_last_candle"] == "unswept"
+    assert result["liquidity_sweeps"] == []
+
+
+def test_liquidity_sweep_buffer_filters_small_wick_penetrations():
+    candles = _candles(
+        [10, 12, 11, 12, 11, 12.2, 10],
+        [8, 7, 8, 7, 8, 7, 8],
+    )
+    result = analyze_market_structure(
+        candles,
+        left_bars=1,
+        right_bars=1,
+        equal_tolerance_price=0.0,
+        liquidity_sweep_buffer_price=0.5,
+    )
+
+    assert result["liquidity_sweeps"] == []
+    assert all(pool["status_as_of_last_candle"] == "unswept" for pool in result["liquidity_pools"])
+
+
+def test_liquidity_sweep_buffer_rejects_negative_values():
+    with pytest.raises(ValueError, match="liquidity_sweep_buffer_price"):
+        analyze_market_structure(
+            _candles([10, 12, 11], [5, 6, 4]),
+            left_bars=1,
+            right_bars=1,
+            liquidity_sweep_buffer_price=-0.1,
+        )

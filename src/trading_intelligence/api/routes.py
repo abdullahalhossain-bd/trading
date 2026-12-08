@@ -33,7 +33,11 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
-from trading_intelligence.video.events import (\n    EventDetectionUnavailableError,\n    EventFrameReadError,\n    detect_visual_events,\n)\nfrom trading_intelligence.video.ffmpeg import (
+from trading_intelligence.video.events import (
+    EventDetectionUnavailableError,
+    EventFrameReadError,
+    detect_visual_events,
+)\nfrom trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,

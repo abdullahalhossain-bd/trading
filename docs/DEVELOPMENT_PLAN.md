@@ -21,6 +21,7 @@
 - [x] Strategy registration and immutable-by-API version creation/listing
 - [x] Append-only application audit events with SHA-256 hash links
 - [x] Audit log read endpoint
+- [x] Audit hash-chain verification endpoint
 - [x] API persistence and audit-chain integration test added
 - [ ] Run test suite and Ruff on the target Windows machine
 - [ ] Add pagination, filtering and authentication before any network exposure

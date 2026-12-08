@@ -103,6 +103,14 @@ def test_data_api_persists_records_and_appends_audit_chain() -> None:
         )
         assert version_response.status_code == 201
 
+        verification = client.get("/api/v1/audit-logs/verify")
+        assert verification.status_code == 200
+        assert verification.json() == {
+            "valid": True,
+            "records_checked": 7,
+            "first_invalid_id": None,
+        }
+
         with Session(engine) as session:
             audit_rows = list(
                 session.scalars(select(AuditLog).order_by(AuditLog.id)).all()

@@ -85,8 +85,11 @@ def detect_video_chart_structure(
         action="video.chart_structure_detected",
         entity_type="video",
         entity_id=video.id,
-        details={"frame_index": frame_index, "timestamp_ms": timestamp_ms,
-                 "counts": result["counts"]},
+        details={
+            "frame_index": frame_index,
+            "timestamp_ms": timestamp_ms,
+            "counts": result["counts"],
+        },
     )
     session.commit()
     session.refresh(event)

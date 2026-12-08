@@ -43,7 +43,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
 
     components = []
     for color_class, mask in masks.items():
-        count, _, stats, centroids = cv2.connectedComponentsWithStats(mask, 8)
+        count, _, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
         for index in range(1, count):
             x, y, w, h, area = (int(v) for v in stats[index])
             if area < 5 or h < 3 or w > max(40, int(width * 0.08)):

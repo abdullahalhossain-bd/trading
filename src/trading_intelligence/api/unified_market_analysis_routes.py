@@ -31,9 +31,7 @@ class UnifiedMarketAnalysisRequest(BaseModel):
     liquidity_sweep_buffer_price: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     displacement_atr_period: int = Field(default=14, ge=1, le=200)
     displacement_atr_multiplier: float = Field(default=1.5, gt=0.0, allow_inf_nan=False)
-    displacement_min_body_ratio: float = Field(
-        default=0.65, gt=0.0, le=1.0, allow_inf_nan=False
-    )
+    displacement_min_body_ratio: float = Field(default=0.65, gt=0.0, le=1.0, allow_inf_nan=False)
     displacement_close_location_threshold: float = Field(
         default=0.75, ge=0.5, le=1.0, allow_inf_nan=False
     )

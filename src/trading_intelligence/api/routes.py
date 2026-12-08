@@ -32,7 +32,7 @@ from trading_intelligence.database.models import (
     VideoSource,
 )
 from trading_intelligence.database.session import get_db
-from trading_intelligence.governance.audit import append_audit
+from trading_intelligence.governance.audit import append_audit, verify_audit_chain
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
@@ -281,3 +281,9 @@ def list_audit_logs(session: Session = Depends(get_db)) -> list[AuditLog]:
     return list(
         session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all()
     )
+
+
+
+@router.get("/audit-logs/verify", tags=["audit"])
+def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
+    return verify_audit_chain(session)

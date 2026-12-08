@@ -244,9 +244,7 @@ def test_equal_lows_form_sell_side_pool_and_later_rejection_is_a_sweep():
         [14, 15, 14, 15, 14, 13, 14],
         [8, 6, 7, 6, 7, 5, 8],
     )
-    result = analyze_market_structure(
-        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0
-    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1, equal_tolerance_price=0.0)
     sell_pool = next(
         pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "sell_side"
     )

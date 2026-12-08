@@ -38,9 +38,27 @@ def test_market_structure_endpoint_rejects_invalid_displacement_parameters():
         "/api/v1/market-structure/analyze",
         json={
             "candles": [
-                {"timestamp": "2026-01-01T00:00:00Z", "open": 10, "high": 11, "low": 9, "close": 10},
-                {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 11, "low": 9, "close": 10},
-                {"timestamp": "2026-01-01T00:02:00Z", "open": 10, "high": 11, "low": 9, "close": 10},
+                {
+                    "timestamp": "2026-01-01T00:00:00Z",
+                    "open": 10,
+                    "high": 11,
+                    "low": 9,
+                    "close": 10,
+                },
+                {
+                    "timestamp": "2026-01-01T00:01:00Z",
+                    "open": 10,
+                    "high": 11,
+                    "low": 9,
+                    "close": 10,
+                },
+                {
+                    "timestamp": "2026-01-01T00:02:00Z",
+                    "open": 10,
+                    "high": 11,
+                    "low": 9,
+                    "close": 10,
+                },
             ],
             "left_bars": 1,
             "right_bars": 1,

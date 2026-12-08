@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from trading_intelligence.database.models import Video
+from trading_intelligence.database.session import get_db
+from trading_intelligence.video.storage import VideoStorage
+
+router = APIRouter(prefix="/api/v1", tags=["transcript-analysis"])
+
+
+@router.get("/videos/{video_id}/transcript-analysis")
+def get_transcript_analysis(
+    video_id: int,
+    include_segments: bool = Query(default=False),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=100),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Return compact transcript-analysis summary, with optional paginated segments."""
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+    relative_path = analysis_meta.get("analysis_path")
+    if not relative_path:
+        raise HTTPException(
+            status_code=409,
+            detail="Analyze the transcript before requesting its analysis.",
+        )
+
+    storage = VideoStorage()
+    analysis_path = (storage.root / relative_path).resolve()
+    if storage.root not in analysis_path.parents or analysis_path == storage.root:
+        raise HTTPException(status_code=422, detail="Invalid transcript-analysis path.")
+    if not analysis_path.is_file():
+        raise HTTPException(status_code=404, detail="Transcript analysis file was not found.")
+
+    try:
+        result = json.loads(analysis_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Transcript analysis is unreadable.") from exc
+
+    segments = result.get("segments", [])
+    total = len(segments) if isinstance(segments, list) else 0
+    response = {
+        "video_id": video.id,
+        "analyzer": result.get("analyzer"),
+        "source_preserved": result.get("source_preserved", True),
+        "source_language": result.get("source_language", video.language),
+        "segment_count": result.get("segment_count", total),
+        "review_required_segment_count": result.get("review_required_segment_count", 0),
+        "terminology_counts": result.get("terminology_counts", {}),
+        "limitations": result.get("limitations", []),
+        "segments_included": False,
+    }
+
+    if include_segments:
+        start = (page - 1) * page_size
+        response.update(
+            {
+                "segments_included": True,
+                "pagination": {
+                    "page": page,
+                    "page_size": page_size,
+                    "total_segments": total,
+                    "total_pages": (total + page_size - 1) // page_size,
+                },
+                "segments": segments[start : start + page_size],
+            }
+        )
+
+    return response

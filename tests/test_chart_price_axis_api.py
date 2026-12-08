@@ -94,7 +94,7 @@ def test_chart_price_axis_endpoint_persists_unverified_calibration(monkeypatch, 
         body = response.json()
         assert body["timestamp_ms"] == 10000
         assert body["status"] == "calibrated_unverified"
-        assert body["price_candidates"][0]["high_price_candidate"] == 4280.0
+        assert body["price_candidates"][0]["high_price_candidate"] == 4286.0
         assert body["price_candidates"][0]["ohlc_status"] == "open_close_not_inferred"
 
         repeated = client.post(

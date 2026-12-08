@@ -44,7 +44,7 @@
 - [ ] Add audio extraction and timestamp-aligned audio segment records
 - [x] Add basic OpenCV frame-quality inspection endpoint
 - [x] Add OpenCV chart/frame analysis, OCR, chart-region candidates and candle body/wick geometry v3
-- [ ] Calibrate chart pixel coordinates against OCR price-axis ticks before producing OHLC price candidates
+- [x] Calibrate chart pixel y coordinates from high-confidence OCR price-axis ticks with robust outlier rejection\n- [x] Map candle high/low/body pixel edges to unverified price candidates only after axis calibration\n- [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards\n- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference
 - No trading actions in this milestone.
 

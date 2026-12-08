@@ -82,16 +82,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
 
     chart_region = None
     if len(rows) >= 3:
-        left_edges = [
-            min(s["start"]["x"], s["end"]["x"])
-            for row in rows
-            for s in row["segments"]
-        ]
-        right_edges = [
-            max(s["start"]["x"], s["end"]["x"])
-            for row in rows
-            for s in row["segments"]
-        ]
+        left_edges = [min(s["start"]["x"], s["end"]["x"]) for row in rows for s in row["segments"]]
+        right_edges = [max(s["start"]["x"], s["end"]["x"]) for row in rows for s in row["segments"]]
         x0 = int(np.percentile(left_edges, 10))
         x1 = int(np.percentile(right_edges, 90))
         y0, y1 = rows[0]["y"], rows[-1]["y"]
@@ -113,12 +105,16 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         "bearish_color_candidate": cv2.bitwise_or(red_a, red_b),
     }
 
-    roi = chart_region["bbox"] if chart_region else {
-        "x": 0,
-        "y": 0,
-        "width": width,
-        "height": height,
-    }
+    roi = (
+        chart_region["bbox"]
+        if chart_region
+        else {
+            "x": 0,
+            "y": 0,
+            "width": width,
+            "height": height,
+        }
+    )
     roi_mask = np.zeros((height, width), dtype=np.uint8)
     roi_mask[roi["y"] : roi["y"] + roi["height"], roi["x"] : roi["x"] + roi["width"]] = 255
 
@@ -165,12 +161,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             "bearish_color_components": sum(
                 c["color_class"] == "bearish_color_candidate" for c in components
             ),
-            "horizontal_lines": sum(
-                line["kind"] == "horizontal_line_candidate" for line in lines
-            ),
-            "diagonal_lines": sum(
-                line["kind"] == "diagonal_line_candidate" for line in lines
-            ),
+            "horizontal_lines": sum(line["kind"] == "horizontal_line_candidate" for line in lines),
+            "diagonal_lines": sum(line["kind"] == "diagonal_line_candidate" for line in lines),
         },
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [

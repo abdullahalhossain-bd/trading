@@ -517,7 +517,10 @@ def inspect_video_frames(
 @router.post("/videos/{video_id}/transcribe")
 def transcribe_stored_video(
     video_id: int,
-    model_size: str | None = Query(default=None, pattern="^(tiny|base|small|medium|large-v3)$"),
+    model_size: str | None = Query(
+        default=None,
+        pattern="^(tiny|base|small|medium|large-v3)$",
+    ),
     language: str | None = Query(default=None, min_length=2, max_length=16),
     session: Session = Depends(get_db),
 ) -> dict:

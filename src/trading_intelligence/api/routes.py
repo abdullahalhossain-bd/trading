@@ -35,6 +35,11 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
+from trading_intelligence.video.opencv import (
+    FrameReadError,
+    OpenCVUnavailableError,
+    inspect_frame,
+)
 from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
@@ -308,7 +313,9 @@ def upload_video(
     stored = None
     try:
         stored = storage.save_stream(file.file, file.filename)
-        clean_name = (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
+        clean_name = (
+            (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
+        )
         source = VideoSource(
             source_type="upload",
             source_uri=stored.uri,
@@ -445,5 +452,61 @@ def extract_video_frames(
         "video_id": video.id,
         "frame_count": len(frame_paths),
         "output_dir": relative_dir,
-        "files": [path.name for path in frame_paths],
+        "frames": [
+            {
+                "file": path.name,
+                "timestamp_ms": round(index * 1000 / fps),
+            }
+            for index, path in enumerate(frame_paths)
+        ],
     }
+
+
+@router.post("/videos/{video_id}/inspect-frames")
+def inspect_video_frames(
+    video_id: int,
+    max_frames: int = Query(default=100, ge=1, le=500),
+    session: Session = Depends(get_db),
+) -> dict:
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    extraction = (video.metadata_json or {}).get("frame_extraction")
+    if not extraction or not extraction.get("output_dir"):
+        raise HTTPException(status_code=409, detail="Extract video frames before inspecting them.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / extraction["output_dir"]).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    if not frame_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Extracted frame directory was not found.")
+
+    frame_paths = sorted(frame_dir.glob("frame_*.jpg"))[:max_frames]
+    try:
+        results = []
+        for frame_path in frame_paths:
+            try:
+                results.append({"file": frame_path.name, **inspect_frame(frame_path)})
+            except FrameReadError as exc:
+                results.append({"file": frame_path.name, "error": str(exc)})
+    except OpenCVUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["frame_inspection"] = {
+        "inspected_count": len(results),
+        "max_frames": max_frames,
+    }
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.frames_inspected",
+        entity_type="video",
+        entity_id=video.id,
+        details={"inspected_count": len(results)},
+    )
+    _commit(session)
+    return {"video_id": video.id, "inspected_count": len(results), "frames": results}

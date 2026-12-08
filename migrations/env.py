@@ -4,8 +4,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from trading_intelligence.core.settings import get_settings
-from trading_intelligence.database.base import Base
 from trading_intelligence.database import models  # noqa: F401 - register model metadata
+from trading_intelligence.database.base import Base
 
 config = context.config
 if config.config_file_name is not None:
@@ -35,7 +35,11 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+        )
         with context.begin_transaction():
             context.run_migrations()
 

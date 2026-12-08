@@ -122,7 +122,7 @@ def test_data_api_persists_records_and_appends_audit_chain() -> None:
             )
             assert len(audit_rows) == 7
             assert audit_rows[0].previous_hash is None
-            for previous, current in zip(audit_rows, audit_rows[1:]):
+            for previous, current in zip(audit_rows, audit_rows[1:], strict=False):
                 assert current.previous_hash == previous.record_hash
                 assert current.record_hash
 

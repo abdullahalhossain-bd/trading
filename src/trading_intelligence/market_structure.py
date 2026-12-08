@@ -64,12 +64,12 @@ def analyze_market_structure(
         left = normalized[index - left_bars : index]
         right = normalized[index + 1 : index + right_bars + 1]
         candle = normalized[index]
-        is_high = candle["high"] >= max(item["high"] for item in left) and candle[
-            "high"
-        ] > max(item["high"] for item in right)
-        is_low = candle["low"] <= min(item["low"] for item in left) and candle[
-            "low"
-        ] < min(item["low"] for item in right)
+        is_high = candle["high"] >= max(item["high"] for item in left) and candle["high"] > max(
+            item["high"] for item in right
+        )
+        is_low = candle["low"] <= min(item["low"] for item in left) and candle["low"] < min(
+            item["low"] for item in right
+        )
 
         for pivot_type, qualifies, price_field in (
             ("high", is_high, "high"),
@@ -103,9 +103,7 @@ def analyze_market_structure(
             # emitting several adjacent highs/lows in a choppy plateau.
             if previous is not None and previous["pivot_index"] == index - 1:
                 more_extreme = (
-                    price > previous["price"]
-                    if pivot_type == "high"
-                    else price < previous["price"]
+                    price > previous["price"] if pivot_type == "high" else price < previous["price"]
                 )
                 if not more_extreme:
                     continue

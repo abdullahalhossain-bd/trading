@@ -52,9 +52,7 @@ def test_equal_high_and_low_use_explicit_price_tolerance():
         [10, 12, 11, 12.05, 11, 13, 12],
         [5, 6, 4, 5, 4.05, 6, 5],
     )
-    result = analyze_market_structure(
-        candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1
-    )
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1)
     labels = {pivot["label"] for pivot in result["pivots"]}
     assert "EH" in labels
     assert "EL" in labels

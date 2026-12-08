@@ -1,10 +1,16 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Index, JSON, Numeric, String, Text
+from sqlalchemy import JSON, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.mixins import TimestampMixin
+
+if TYPE_CHECKING:
+    from trading_intelligence.database.models.evidence import TradeEvidence
+    from trading_intelligence.database.models.strategy import Strategy, StrategyVersion
+    from trading_intelligence.database.models.trader import Trader
 
 
 class Trade(TimestampMixin, Base):

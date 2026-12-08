@@ -49,6 +49,8 @@ Open `http://127.0.0.1:8000/docs` and use:
 1. `POST /api/v1/videos/upload` — upload an MP4/MOV/M4V/MKV/WebM file.
 2. `POST /api/v1/videos/{video_id}/probe` — read duration, container and stream metadata.
 3. `POST /api/v1/videos/{video_id}/extract-frames` — sample frames at a chosen FPS.
+4. Optionally install OpenCV with `pip install -e ".[video]"` and call
+   `POST /api/v1/videos/{video_id}/inspect-frames` for basic image-quality measurements.
 
 The default maximum upload size is 2048 MiB. Set `MAX_VIDEO_UPLOAD_MB` to change it.
 Set `VIDEO_STORAGE_DIR` to change the local storage directory. Keep the API bound to

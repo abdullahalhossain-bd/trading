@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from trading_intelligence.api.candlestick_pattern_routes import router as candlestick_pattern_router
 from trading_intelligence.api.chart_price_axis_routes import router as chart_price_axis_router
 from trading_intelligence.api.chart_structure_routes import router as chart_structure_router
 from trading_intelligence.api.market_structure_routes import router as market_structure_router
@@ -17,6 +18,7 @@ app = FastAPI(
     description="Local-first API for the Trading Intelligence Platform.",
 )
 app.include_router(platform_data_router)
+app.include_router(candlestick_pattern_router)
 app.include_router(chart_structure_router)
 app.include_router(chart_price_axis_router)
 app.include_router(market_structure_router)

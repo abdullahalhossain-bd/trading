@@ -122,9 +122,7 @@ def test_chart_structure_endpoint_rejects_missing_frame(monkeypatch, tmp_path) -
         with Session(engine, expire_on_commit=False) as session:
             yield session
 
-    monkeypatch.setattr(
-        chart_structure_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path)
-    )
+    monkeypatch.setattr(chart_structure_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path))
     app.dependency_overrides[get_db] = override_get_db
 
     try:

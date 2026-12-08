@@ -88,7 +88,6 @@ def _detect_structure_breaks(
     return events
 
 
-
 def _detect_fair_value_gaps(
     candles: list[dict[str, Any]], min_gap_price: float
 ) -> list[dict[str, Any]]:
@@ -151,11 +150,15 @@ def _detect_fair_value_gaps(
                 "status_as_of_last_candle": status,
                 "first_touch_index": first_touch_index,
                 "first_touch_timestamp": (
-                    candles[first_touch_index]["timestamp"] if first_touch_index is not None else None
+                    candles[first_touch_index]["timestamp"]
+                    if first_touch_index is not None
+                    else None
                 ),
                 "mitigation_index": mitigation_index,
                 "mitigation_timestamp": (
-                    candles[mitigation_index]["timestamp"] if mitigation_index is not None else None
+                    candles[mitigation_index]["timestamp"]
+                    if mitigation_index is not None
+                    else None
                 ),
                 "interpretation_status": "ohlc_derived_unverified",
             }
@@ -311,7 +314,9 @@ def analyze_market_structure(
             "structure_break_count": len(structure_breaks),
             "fair_value_gap_count": len(fair_value_gaps),
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
-            "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
+            "bearish_fvg_count": sum(
+                item["direction"] == "bearish" for item in fair_value_gaps
+            ),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
         "interpretation_status": "ohlc_derived_confirmed_pivots",
@@ -326,6 +331,10 @@ def analyze_market_structure(
             (
                 "Structure events are analytical observations, not trading signals "
                 "or execution instructions."
+            ),
+            (
+                "FVG mitigation status is evaluated using later supplied candles and "
+                "must not be treated as known at formation time."
             ),
         ],
     }

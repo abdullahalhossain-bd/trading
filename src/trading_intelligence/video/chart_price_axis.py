@@ -238,10 +238,10 @@ def calibrate_chart_price_axis(
         "price_candidates": candidates,
         "interpretation_status": "unverified_pixel_to_price_mapping",
         "limitations": [
-            "Only high-confidence numeric OCR words near the right edge of the detected plot are considered axis ticks.",
+            "Only high-confidence numeric OCR words near the right edge of the plot are axis ticks.",
             "A linear scale is assumed; logarithmic, broken, or non-linear axes are unsupported.",
-            "Two ticks permit a mathematical mapping but cannot independently validate OCR or scale correctness.",
-            "Candle pixel geometry may be incomplete or misclassified; price candidates are not verified OHLC.",
-            "Open and close are not inferred because candle color conventions and body direction are not verified.",
+            "Two ticks permit mapping but cannot validate OCR or scale correctness independently.",
+            "Candle geometry may be misclassified; price candidates are not verified OHLC.",
+            "Open and close are not inferred without verified candle color conventions and direction.",
         ],
     }

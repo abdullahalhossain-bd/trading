@@ -86,3 +86,37 @@ they do not prove resting stop orders, participant intent, a reversal, or a vali
 The tolerance and buffer are absolute price units and must be calibrated separately
 for each instrument/timeframe. Final pool/sweep status is only known as of the final
 supplied candle.
+
+
+## Displacement candle candidates
+
+Displacement is measured against a prior-only Average True Range (ATR), so the current
+candle is never included in its own baseline:
+
+- The candle's high-low range must be at least `displacement_atr_multiplier × ATR`.
+- The absolute body/range ratio must meet `displacement_min_body_ratio`.
+- The close must be near the directional extreme, using
+  `displacement_close_location_threshold`.
+- Bullish and bearish candidates are emitted separately with ATR, range multiple,
+  body ratio and close-location strength.
+- The first `displacement_atr_period` candles are warm-up and cannot be classified.
+
+These thresholds are configurable and instrument/timeframe dependent. This is a candle
+geometry heuristic, not proof of institutional order flow, volume expansion, or intent.
+
+## Inducement sequence candidates
+
+An inducement candidate is emitted only when the supplied history contains this ordered
+sequence within `inducement_max_bars`:
+
+1. A confirmed buy-side or sell-side liquidity wick-through/rejection sweep.
+2. A later displacement candle in the opposite direction.
+3. A later same-direction BOS or CHoCH close break.
+
+For example, a buy-side sweep followed by bearish displacement and a bearish structure
+break is labelled a bearish inducement-side candidate. The inverse sequence is bullish.
+The output links the source pool, sweep, displacement and structure-break timestamps.
+
+This is an explicit, testable sequence heuristic—not proof that a trader was induced,
+that stops were intentionally targeted, or that a reversal will continue. No sequence
+is emitted when the displacement is absent or occurs before the sweep.

@@ -116,13 +116,12 @@ def test_structure_breaks_do_not_reuse_a_broken_pivot():
     assert len(bullish_events) == 1
 
 
-def test_same_candle_break_of_both_active_levels_is_ambiguous():
+def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     candles = [
         {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
         {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 7, "close": 11},
         {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
-        {"timestamp": "2026-01-01T00:03:00Z", "open": 8, "high": 14, "low": 3, "close": 4},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 8, "high": 14, "low": 3, "close": 8},
     ]
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
-    assert result["structure_breaks"][-1]["event_type"] == "ambiguous_dual_structure_break"
-    assert result["structure_breaks"][-1]["direction"] == "ambiguous"
+    assert result["structure_breaks"] == []

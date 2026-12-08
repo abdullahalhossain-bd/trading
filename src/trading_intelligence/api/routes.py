@@ -37,6 +37,17 @@ from trading_intelligence.governance.audit import append_audit
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
 
+def _flush(session: Session) -> None:
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The record conflicts with an existing record or references a missing record.",
+        ) from exc
+
+
 def _commit(session: Session) -> None:
     try:
         session.commit()
@@ -57,7 +68,7 @@ def list_traders(session: Session = Depends(get_db)) -> list[Trader]:
 def create_trader(payload: TraderCreate, session: Session = Depends(get_db)) -> Trader:
     trader = Trader(**payload.model_dump())
     session.add(trader)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="trader.created",
         entity_type="trader", entity_id=trader.id,
@@ -114,7 +125,7 @@ def create_video_source(
         metadata_json=payload.metadata,
     )
     session.add(source)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="video_source.registered",
         entity_type="video_source", entity_id=source.id,
@@ -137,7 +148,7 @@ def create_video(payload: VideoCreate, session: Session = Depends(get_db)) -> Vi
         metadata_json=payload.metadata,
     )
     session.add(video)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="video.registered",
         entity_type="video", entity_id=video.id,
@@ -159,7 +170,7 @@ def create_evidence(
 ) -> Evidence:
     evidence = Evidence(**payload.model_dump())
     session.add(evidence)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="evidence.created",
         entity_type="evidence", entity_id=evidence.id,
@@ -185,7 +196,7 @@ def create_strategy(
 ) -> Strategy:
     strategy = Strategy(**payload.model_dump())
     session.add(strategy)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="strategy.created",
         entity_type="strategy", entity_id=strategy.id,
@@ -226,7 +237,7 @@ def create_strategy_version(
         raise HTTPException(status_code=404, detail="Strategy not found.")
     version = StrategyVersion(strategy_id=strategy_id, **payload.model_dump())
     session.add(version)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="strategy_version.created",
         entity_type="strategy_version", entity_id=version.id,
@@ -254,7 +265,7 @@ def create_video_event(
 ) -> VideoEvent:
     event = VideoEvent(**payload.model_dump())
     session.add(event)
-    session.flush()
+    _flush(session)
     append_audit(
         session, actor="local-user", action="video_event.detected",
         entity_type="video_event", entity_id=event.id,

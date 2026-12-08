@@ -75,9 +75,7 @@ def build_trade_evidence_timeline(
 
     return {
         "candidate_count": len(timeline),
-        "linked_visual_event_count": sum(
-            item["visual_evidence_count"] for item in timeline
-        ),
+        "linked_visual_event_count": sum(item["visual_evidence_count"] for item in timeline),
         "matching_window_ms": window_ms,
         "items": timeline,
         "interpretation_note": (

@@ -195,6 +195,8 @@ def analyze_transcript(segments: list[dict[str, Any]]) -> dict[str, Any]:
             "Matched terms are mentions in recognized speech, not verified trade actions.",
             "Numbers are not assigned to price, entry, stop-loss, take-profit, or lot-size roles.",
             "Speech recognition errors and code-switching can cause missed or incorrect matches.",
-            "Nearby transcript mentions are grouped heuristically and may combine unrelated discussion.",\n            "A candidate does not prove that an order was placed or a trade was executed.",\n            "Visual chart evidence and broker records are required to verify trading events.",
+            "Nearby transcript mentions are grouped heuristically and may combine unrelated discussion.",
+            "A candidate does not prove that an order was placed or a trade was executed.",
+            "Visual chart evidence and broker records are required to verify trading events.",
         ],
     }

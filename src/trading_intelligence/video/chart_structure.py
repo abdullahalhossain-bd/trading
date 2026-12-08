@@ -226,8 +226,10 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         },
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Colored components and separated body/wick geometry are heuristic candidates, not confirmed candlesticks.",
-            "Body/wick separation uses row pixel density; thin bodies, hollow candles, and overlays may be misclassified.",
+            "Colored components and separated body/wick geometry are heuristic candidates, "
+            "not confirmed candlesticks.",
+            "Body/wick separation uses row pixel density; thin bodies, hollow candles, "
+            "and overlays may be misclassified.",
             "No OHLC prices are inferred; pixel coordinates require chart-axis calibration.",
             "No support, resistance, trendline, or pattern is confirmed by this detector.",
             "Chart region is heuristic and may include indicators, overlays, or drawing objects.",

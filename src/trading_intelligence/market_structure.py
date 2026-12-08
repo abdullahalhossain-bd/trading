@@ -116,8 +116,14 @@ def analyze_market_structure(
     pivots.sort(key=lambda item: (item["pivot_index"], item["pivot_type"]))
     high_labels = [item["label"] for item in pivots if item["pivot_type"] == "high"]
     low_labels = [item["label"] for item in pivots if item["pivot_type"] == "low"]
-    last_high = next((label for label in reversed(high_labels) if label in {"HH", "LH", "EH"}), None)
-    last_low = next((label for label in reversed(low_labels) if label in {"HL", "LL", "EL"}), None)
+    high_structure_labels = {"HH", "LH", "EH"}
+    low_structure_labels = {"HL", "LL", "EL"}
+    last_high = next(
+        (label for label in reversed(high_labels) if label in high_structure_labels), None
+    )
+    last_low = next(
+        (label for label in reversed(low_labels) if label in low_structure_labels), None
+    )
     if last_high == "HH" and last_low == "HL":
         bias = "bullish_structure"
     elif last_high == "LH" and last_low == "LL":

@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.api.schemas import (
+    AuditLogRead,
     EvidenceCreate,
     EvidenceRead,
     StrategyCreate,
@@ -14,16 +15,20 @@ from trading_intelligence.api.schemas import (
     TraderRead,
     TraderUpdate,
     VideoCreate,
+    VideoEventCreate,
+    VideoEventRead,
     VideoRead,
     VideoSourceCreate,
     VideoSourceRead,
 )
 from trading_intelligence.database.models import (
+    AuditLog,
     Evidence,
     Strategy,
     StrategyVersion,
     Trader,
     Video,
+    VideoEvent,
     VideoSource,
 )
 from trading_intelligence.database.session import get_db
@@ -234,3 +239,34 @@ def create_strategy_version(
     _commit(session)
     session.refresh(version)
     return version
+
+
+@router.get("/video-events", response_model=list[VideoEventRead])
+def list_video_events(session: Session = Depends(get_db)) -> list[VideoEvent]:
+    return list(session.scalars(select(VideoEvent).order_by(VideoEvent.id.desc())).all())
+
+
+@router.post(
+    "/video-events", response_model=VideoEventRead, status_code=status.HTTP_201_CREATED
+)
+def create_video_event(
+    payload: VideoEventCreate, session: Session = Depends(get_db)
+) -> VideoEvent:
+    event = VideoEvent(**payload.model_dump())
+    session.add(event)
+    session.flush()
+    append_audit(
+        session, actor="local-user", action="video_event.detected",
+        entity_type="video_event", entity_id=event.id,
+        details={"video_id": event.video_id, "event_type": event.event_type},
+    )
+    _commit(session)
+    session.refresh(event)
+    return event
+
+
+@router.get("/audit-logs", response_model=list[AuditLogRead])
+def list_audit_logs(session: Session = Depends(get_db)) -> list[AuditLog]:
+    return list(
+        session.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all()
+    )

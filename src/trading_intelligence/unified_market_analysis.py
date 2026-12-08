@@ -1,4 +1,4 @@
-from __future__ import annotations
+from __future__ import annotations  # isort: skip_file
 
 from typing import Any
 
@@ -152,10 +152,22 @@ def analyze_unified_market(
         "status": "analysis_only_no_trade_signal",
         "interpretation_status": "ohlc_derived_unverified",
         "limitations": [
-            "All evidence is derived from the supplied OHLC candles and is not independently verified market data.",
+            (
+                "All evidence is derived from supplied OHLC candles and is not independently "
+                "verified market data."
+            ),
             "Pivots enter the timeline at confirmation time, not at the earlier extreme timestamp.",
-            "FVG, order-block and liquidity status fields describe the full supplied history as of the last candle; they are not known at formation time.",
-            "Chart-image OCR and visual candle geometry are intentionally excluded and must remain separate evidence sources.",
-            "This endpoint does not generate entries, exits, position sizes, probabilities or execution instructions.",
+            (
+                "FVG, order-block and liquidity status fields describe the full supplied history "
+                "as of the last candle; they are not known at formation time."
+            ),
+            (
+                "Chart-image OCR and visual candle geometry are intentionally excluded and must "
+                "remain separate evidence sources."
+            ),
+            (
+                "This endpoint does not generate entries, exits, position sizes, probabilities "
+                "or execution instructions."
+            ),
         ],
     }

@@ -33,6 +33,11 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
+from trading_intelligence.video.chart_vision import (
+    ChartFrameReadError,
+    ChartOCRUnavailableError,
+    analyze_chart_frame,
+)
 from trading_intelligence.video.events import (
     EventDetectionUnavailableError,
     EventFrameReadError,
@@ -598,6 +603,97 @@ def detect_video_events(
     )
     _commit(session)
     return {"video_id": video.id, **result}
+
+
+@router.post("/videos/{video_id}/analyze-chart-frame/{frame_index}")
+def analyze_video_chart_frame(
+    video_id: int,
+    frame_index: int,
+    session: Session = Depends(get_db),
+) -> dict:
+    """OCR one previously extracted frame and persist raw chart-text observations."""
+    if frame_index < 1:
+        raise HTTPException(status_code=422, detail="frame_index must be at least 1.")
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    extraction = (video.metadata_json or {}).get("frame_extraction")
+    if not extraction or not extraction.get("output_dir"):
+        raise HTTPException(status_code=409, detail="Extract video frames before chart OCR.")
+    fps = extraction.get("fps")
+    if not isinstance(fps, (int, float)) or fps <= 0:
+        raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / extraction["output_dir"]).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    frame_path = (frame_dir / f"frame_{frame_index:06d}.jpg").resolve()
+    if frame_path.parent != frame_dir:
+        raise HTTPException(status_code=422, detail="Invalid frame path.")
+    if not frame_path.is_file():
+        raise HTTPException(status_code=404, detail="Extracted frame was not found.")
+
+    try:
+        result = analyze_chart_frame(frame_path)
+    except ChartOCRUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ChartFrameReadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
+    session.execute(
+        delete(VideoEvent).where(
+            VideoEvent.video_id == video.id,
+            VideoEvent.event_type == "chart_ocr_observation",
+            VideoEvent.payload["detector"].as_string() == "tesseract_chart_ocr_v1",
+            VideoEvent.payload["frame_index"].as_integer() == frame_index,
+        )
+    )
+    event = VideoEvent(
+        video_id=video.id,
+        event_type="chart_ocr_observation",
+        timestamp_ms=timestamp_ms,
+        description=(result["raw_text"][:1000] or "No readable chart text detected."),
+        payload={
+            "detector": "tesseract_chart_ocr_v1",
+            "frame_index": frame_index,
+            **result,
+        },
+        confidence=None,
+    )
+    session.add(event)
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["chart_ocr"] = {
+        "status": "partial",
+        "engine": "tesseract",
+        "last_frame_index": frame_index,
+        "last_analyzed_at_ms": timestamp_ms,
+    }
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.chart_frame_ocr",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "frame_index": frame_index,
+            "timestamp_ms": timestamp_ms,
+            "word_count": result["word_count"],
+        },
+    )
+    _commit(session)
+    return {
+        "video_id": video.id,
+        "event_id": event.id,
+        "timestamp_ms": timestamp_ms,
+        **result,
+        "evidence_status": "unverified",
+    }
 
 
 @router.get("/videos/{video_id}/timeline")

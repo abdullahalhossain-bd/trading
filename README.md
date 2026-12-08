@@ -11,51 +11,45 @@ Phase 1 establishes the software foundation only:
 - independent risk-gate interface (safe default: deny execution)
 - test and quality tooling
 
-The first research prototype will focus on XAUUSD (Gold). Other supported markets are BTCUSD, USOIL, and broker-available Forex pairs, with equal long-term priority.
+Supported markets include XAUUSD, BTCUSD, USOIL and broker-available Forex pairs.
 
-## Phase 2 API
+## API and governance
 
-The local API now includes CRUD-style registration and retrieval endpoints for traders,
-video sources, videos, evidence, strategies, and append-only strategy versions.
+The local API includes CRUD-style registration and retrieval endpoints for traders, video
+sources, videos, evidence, strategies and append-only strategy versions. Important writes
+append a SHA-256 hash-linked audit event in the same database transaction.
 
 - API docs: `http://127.0.0.1:8000/docs`
 - API prefix: `/api/v1`
-- Database schema is managed by Alembic; run `alembic upgrade head` before using data endpoints.
-- Important writes append a SHA-256 hash-linked audit event in the same database transaction.
-- Strategy versions are create-only through the API; there is no update/delete endpoint.
+- Run `alembic upgrade head` before using data endpoints.
+- The API has no authentication and is intended for local development only. Keep it bound to
+  `127.0.0.1`; do not expose it to the public internet.
 
-See [docs/FREE_ONLY_POLICY.md](docs/FREE_ONLY_POLICY.md) for the mandatory no-paid-services
-architecture policy.
-
-The API currently has no authentication and is intended for local development only.
-Keep it bound to `127.0.0.1`; do not expose it to the public internet.
+See [docs/FREE_ONLY_POLICY.md](docs/FREE_ONLY_POLICY.md) for the mandatory no-paid-services policy.
 
 ## Free-only requirement
 
-The project must not require paid APIs, subscriptions, hosted AI services, or paid cloud
-infrastructure. Prefer local processing and free/open-source components. Any optional
-external service must be clearly marked optional, with cost and free-tier limits disclosed
-before integration.
+The project must not require paid APIs, subscriptions, hosted AI services or paid cloud
+infrastructure. Prefer local processing and free/open-source components.
 
 ## Safety status
 
-This scaffold does **not** place trades. Live execution is intentionally absent.
-No strategy signal can reach a broker until data validation, risk governance, demo validation,
-and explicit deployment approvals are implemented and tested.
+This scaffold does **not** place trades. Live execution is intentionally absent. No strategy
+signal can reach a broker until data validation, risk governance, demo validation and explicit
+deployment approvals are implemented and tested.
 
-## Requirements
+## Requirements and setup (Windows PowerShell)
 
 - Python 3.11 or newer
-- Windows 10/11, macOS, or Linux
-
-## Setup (Windows PowerShell)
+- FFmpeg and ffprobe available on PATH
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev,video]"
+pip install -e ".[dev,video,speech]"
 Copy-Item .env.example .env
+alembic upgrade head
 ```
 
 ## Run the API
@@ -64,44 +58,25 @@ Copy-Item .env.example .env
 uvicorn trading_intelligence.api.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/health`.
+Open `http://127.0.0.1:8000/health` and Swagger at `http://127.0.0.1:8000/docs`.
 
-## Video ingestion
+## Video and speech intelligence
 
-Install a free FFmpeg build and make both `ffmpeg` and `ffprobe` available on PATH.
-Then upload MP4/MOV/M4V/MKV/WebM files through `POST /api/v1/videos/upload` in
-the local Swagger UI at `http://127.0.0.1:8000/docs`. The default upload limit is 2 GiB
-and can be changed with `MAX_VIDEO_UPLOAD_MB`. Video files are stored under
-`VIDEO_STORAGE_DIR` (default: `data/videos`).
+Upload a video using `POST /api/v1/videos/upload`, then call
+`POST /api/v1/videos/{id}/probe` and `POST /api/v1/videos/{id}/extract-frames`.
+Optionally inspect frames with `POST /api/v1/videos/{id}/inspect-frames`.
 
-After upload, call `POST /api/v1/videos/{id}/probe` to read duration/stream metadata,
-then `POST /api/v1/videos/{id}/extract-frames` to extract timestamp-sampled frames.
-Optionally install OpenCV with `pip install -e ".[video]"` and call
-`POST /api/v1/videos/{id}/inspect-frames` for basic frame-quality measurements.
-These endpoints run locally and do not call a paid API.
+Call `POST /api/v1/videos/{id}/transcribe` to extract mono 16 kHz WAV audio and run local
+multilingual transcription with faster-whisper. The default model is `base` on CPU/INT8;
+the first run downloads model weights. The endpoint returns timestamped segments and saves
+the transcript under `data/videos/processed/video_<id>/audio/`. No paid API is used.
 
-## Run tests and checks
+See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) for the full workflow and limitations.
+
+## Tests and checks
 
 ```powershell
 pytest
 ruff check .
 ruff format --check .
 ```
-
-## Project layout
-
-```text
-src/trading_intelligence/
-  api/                 HTTP API and health checks
-  core/                settings, logging, application lifecycle
-  database/            SQLAlchemy engine/session foundation
-  governance/          independent safety and execution gate
-  modules/             reserved module boundaries
-tests/
-docs/
-config/
-scripts/
-deployment/
-```
-
-See `docs/ARCHITECTURE.md` and `docs/DEVELOPMENT_PLAN.md`.

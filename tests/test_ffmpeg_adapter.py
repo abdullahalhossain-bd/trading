@@ -38,3 +38,24 @@ def test_frame_extraction_validates_sampling_limits(tmp_path) -> None:
 
     with pytest.raises(ValueError):
         ffmpeg.extract_frames(Path("video.mp4"), tmp_path, max_frames=0)
+
+
+def test_frame_extraction_clears_stale_files_and_returns_new_frames(
+    monkeypatch, tmp_path
+) -> None:
+    monkeypatch.setattr(ffmpeg, "_require_binary", lambda _name: "ffmpeg")
+    output_dir = tmp_path / "frames"
+    output_dir.mkdir()
+    (output_dir / "frame_000009.jpg").write_bytes(b"stale")
+
+    def fake_run(command, **_kwargs):
+        pattern = Path(command[-1])
+        (pattern.parent / "frame_000001.jpg").write_bytes(b"frame one")
+        (pattern.parent / "frame_000002.jpg").write_bytes(b"frame two")
+        return Mock(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
+
+    frames = ffmpeg.extract_frames(Path("video.mp4"), output_dir, fps=0.2, max_frames=2)
+
+    assert [path.name for path in frames] == ["frame_000001.jpg", "frame_000002.jpg"]

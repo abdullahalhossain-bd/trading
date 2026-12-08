@@ -235,7 +235,10 @@ def analyze_market_structure(
             "A pivot is only known after the configured right_bars have closed.",
             "The caller must supply closed, correctly ordered candles from one symbol/timeframe.",
             "BOS/CHoCH uses candle closes and only pivots confirmed at or before the break candle.",
-            "A same-candle break above the active swing high and below the active swing low is ambiguous.",
+            (
+                "A same-candle break above the active swing high and below "
+                "the active swing low is ambiguous."
+            ),
             (
                 "Structure events are analytical observations, not trading signals "
                 "or execution instructions."

@@ -133,7 +133,7 @@ def test_fair_value_gap_detection_and_mitigation_status():
         {"timestamp": "2026-01-01T00:01:00Z", "open": 10, "high": 12, "low": 9, "close": 11},
         {"timestamp": "2026-01-01T00:02:00Z", "open": 12, "high": 13, "low": 11, "close": 12},
         {"timestamp": "2026-01-01T00:03:00Z", "open": 11, "high": 12, "low": 10.5, "close": 11},
-        {"timestamp": "2026-01-01T00:04:00Z", "open": 10, "high": 11, "low": 9, "close": 10},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 10.5, "high": 11, "low": 9, "close": 9.5},
         {"timestamp": "2026-01-01T00:05:00Z", "open": 8, "high": 9, "low": 7, "close": 8},
         {"timestamp": "2026-01-01T00:06:00Z", "open": 7, "high": 8, "low": 6, "close": 7},
     ]

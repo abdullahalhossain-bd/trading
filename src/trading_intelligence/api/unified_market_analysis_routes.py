@@ -12,10 +12,10 @@ class UnifiedCandleInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     timestamp: str
-    open: float
-    high: float
-    low: float
-    close: float
+    open: float = Field(allow_inf_nan=False)
+    high: float = Field(allow_inf_nan=False)
+    low: float = Field(allow_inf_nan=False)
+    close: float = Field(allow_inf_nan=False)
 
 
 class UnifiedMarketAnalysisRequest(BaseModel):
@@ -26,13 +26,17 @@ class UnifiedMarketAnalysisRequest(BaseModel):
     candles: list[UnifiedCandleInput] = Field(min_length=5, max_length=10000)
     left_bars: int = Field(default=2, ge=1, le=100)
     right_bars: int = Field(default=2, ge=1, le=100)
-    equal_tolerance_price: float = Field(default=0.0, ge=0.0)
-    min_fvg_gap_price: float = Field(default=0.0, ge=0.0)
-    liquidity_sweep_buffer_price: float = Field(default=0.0, ge=0.0)
+    equal_tolerance_price: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    min_fvg_gap_price: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    liquidity_sweep_buffer_price: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     displacement_atr_period: int = Field(default=14, ge=1, le=200)
-    displacement_atr_multiplier: float = Field(default=1.5, gt=0.0)
-    displacement_min_body_ratio: float = Field(default=0.65, gt=0.0, le=1.0)
-    displacement_close_location_threshold: float = Field(default=0.75, ge=0.5, le=1.0)
+    displacement_atr_multiplier: float = Field(default=1.5, gt=0.0, allow_inf_nan=False)
+    displacement_min_body_ratio: float = Field(
+        default=0.65, gt=0.0, le=1.0, allow_inf_nan=False
+    )
+    displacement_close_location_threshold: float = Field(
+        default=0.75, ge=0.5, le=1.0, allow_inf_nan=False
+    )
     inducement_max_bars: int = Field(default=20, ge=1, le=500)
 
 

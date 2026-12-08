@@ -557,6 +557,7 @@ def detect_video_events(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,
             VideoEvent.event_type.in_(generated_types),
+            VideoEvent.payload["detector"].as_string() == "opencv_frame_difference_v1",
         )
     )
     for item in result["events"]:

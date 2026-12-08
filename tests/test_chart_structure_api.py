@@ -37,7 +37,7 @@ def test_chart_structure_endpoint_persists_unverified_pixel_candidates(
             "frame": "frame_000003.jpg",
             "image_width": 1280,
             "image_height": 720,
-            "detector": "opencv_color_components_hough_v1",
+            "detector": "opencv_color_components_hough_v2",
             "candle_component_candidates": [
                 {
                     "color_class": "bullish_color_candidate",
@@ -110,7 +110,7 @@ def test_chart_structure_endpoint_persists_unverified_pixel_candidates(
             assert events[0].event_type == "chart_structure_observation"
             assert events[0].timestamp_ms == 10000
             assert events[0].payload["frame_index"] == 3
-            assert events[0].payload["detector"] == "opencv_color_components_hough_v1"
+            assert events[0].payload["detector"] == "opencv_color_components_hough_v2"
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

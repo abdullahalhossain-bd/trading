@@ -76,8 +76,7 @@ def calibrate_video_chart_price_axis(
         event_type="chart_price_axis_calibration",
         timestamp_ms=timestamp_ms,
         description=(
-            f"Axis calibration {result['status']}: "
-            f"{result.get('inlier_count', 0)} inlier ticks."
+            f"Axis calibration {result['status']}: {result.get('inlier_count', 0)} inlier ticks."
         ),
         payload={
             "detector": DETECTOR_VERSION,

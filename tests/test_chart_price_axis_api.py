@@ -40,15 +40,15 @@ def test_chart_price_axis_endpoint_persists_unverified_calibration(monkeypatch, 
             "image_height": 500,
             "words": [
                 {
-                "text": "4300.0",
-                "confidence": 0.95,
-                "box": {"left": 740, "top": 90, "width": 45, "height": 12},
-            },
+                    "text": "4300.0",
+                    "confidence": 0.95,
+                    "box": {"left": 740, "top": 90, "width": 45, "height": 12},
+                },
                 {
-                "text": "4200.0",
-                "confidence": 0.95,
-                "box": {"left": 740, "top": 190, "width": 45, "height": 12},
-            },
+                    "text": "4200.0",
+                    "confidence": 0.95,
+                    "box": {"left": 740, "top": 190, "width": 45, "height": 12},
+                },
             ],
         },
     )
@@ -95,9 +95,7 @@ def test_chart_price_axis_endpoint_persists_unverified_calibration(monkeypatch, 
             video_id = video.id
 
         client = TestClient(app)
-        response = client.post(
-            f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/3"
-        )
+        response = client.post(f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/3")
         assert response.status_code == 200
         body = response.json()
         assert body["timestamp_ms"] == 10000
@@ -105,13 +103,10 @@ def test_chart_price_axis_endpoint_persists_unverified_calibration(monkeypatch, 
         assert body["price_candidates"][0]["high_price_candidate"] == 4286.0
         assert body["rejected_geometry_candidate_count"] == 0
         assert (
-            body["price_candidates"][0]["ohlc_status"]
-            == "partial_high_low_only_open_close_unknown"
+            body["price_candidates"][0]["ohlc_status"] == "partial_high_low_only_open_close_unknown"
         )
 
-        repeated = client.post(
-            f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/3"
-        )
+        repeated = client.post(f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/3")
         assert repeated.status_code == 200
 
         with Session(engine) as session:
@@ -160,9 +155,7 @@ def test_chart_price_axis_endpoint_rejects_missing_frame(monkeypatch, tmp_path) 
             session.commit()
             video_id = video.id
 
-        response = TestClient(app).post(
-            f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/1"
-        )
+        response = TestClient(app).post(f"/api/v1/videos/{video_id}/calibrate-chart-price-axis/1")
         assert response.status_code == 404
     finally:
         app.dependency_overrides.clear()

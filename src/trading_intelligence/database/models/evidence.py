@@ -1,8 +1,14 @@
-from sqlalchemy import ForeignKey, Index, JSON, String, Text
+from typing import TYPE_CHECKING
+
+from sqlalchemy import JSON, ForeignKey, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.mixins import TimestampMixin
+
+if TYPE_CHECKING:
+    from trading_intelligence.database.models.trade import Trade
+    from trading_intelligence.database.models.video import Video
 
 
 class Evidence(TimestampMixin, Base):
@@ -29,9 +35,7 @@ class Evidence(TimestampMixin, Base):
 
 class TradeEvidence(TimestampMixin, Base):
     __tablename__ = "trade_evidence"
-    __table_args__ = (
-        Index("ix_trade_evidence_trade", "trade_id"),
-    )
+    __table_args__ = (Index("ix_trade_evidence_trade", "trade_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     trade_id: Mapped[int] = mapped_column(ForeignKey("trades.id"), nullable=False)

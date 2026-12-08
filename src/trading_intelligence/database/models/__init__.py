@@ -1,8 +1,8 @@
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.evidence import Evidence, TradeEvidence
 from trading_intelligence.database.models.strategy import Strategy, StrategyVersion
-from trading_intelligence.database.models.trader import Trader
 from trading_intelligence.database.models.trade import Trade
+from trading_intelligence.database.models.trader import Trader
 from trading_intelligence.database.models.video import Video, VideoEvent, VideoSource
 
 __all__ = [

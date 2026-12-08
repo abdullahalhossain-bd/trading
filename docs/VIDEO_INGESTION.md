@@ -67,7 +67,32 @@ metadata and audit log. Segment start/end times are milliseconds from the start 
 video/audio. The API returns segment text and timestamps.
 
 
-## Unified video timeline
+
+## Chart text OCR (first chart-vision slice)
+
+Install the optional Python adapter:
+
+```powershell
+pip install -e ".[dev,video,ocr]"
+```
+
+Also install the free Tesseract OCR executable for Windows and add its install directory
+to PATH (verify with `tesseract --version`). The Python package alone does not install
+the Tesseract engine. Restart the API after installation.
+
+For an already extracted frame, call
+`POST /api/v1/videos/{video_id}/analyze-chart-frame/{frame_index}`, using a 1-based
+frame index (for example, frame 2). The endpoint OCRs one frame, returns word boxes and
+confidence scores, extracts conservative candidates for symbol, timeframe, visible prices,
+trade labels and common indicators, then persists a `chart_ocr_observation` video event.
+Its timestamp is derived from the configured constant frame-sampling FPS.
+
+OCR output is unverified text evidence. A detected BUY/SELL/SL/TP label is not proof of an
+actual order or the trader's intent. Price candidates are not assigned to entry/stop/target
+roles unless the corresponding visual context can be established in a later chart-layout
+and MT5 synchronization stage. The endpoint intentionally analyzes one frame per request
+so long videos do not trigger an unexpectedly expensive full-video OCR run.
+\n## Unified video timeline
 
 After frame detection, request `GET /api/v1/videos/{video_id}/timeline`. This combines persisted
 visual events with timestamped speech segments from the completed transcript JSON. Items are

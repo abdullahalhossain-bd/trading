@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Index, JSON, String, Text
+from sqlalchemy import JSON, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trading_intelligence.database.base import Base

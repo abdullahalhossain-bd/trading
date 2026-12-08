@@ -32,3 +32,37 @@ def test_chart_structure_rejects_unreadable_frame(tmp_path) -> None:
 
     with pytest.raises(ChartStructureFrameError):
         analyze_chart_structure(tmp_path / "missing.jpg")
+
+
+def test_chart_region_requires_multiple_gridline_rows(tmp_path) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    for y in (40, 90, 140, 190):
+        cv2.line(image, (35, y), (365, y), (90, 90, 90), 1)
+    cv2.rectangle(image, (100, 80), (108, 130), (0, 220, 0), -1)
+    cv2.line(image, (104, 65), (104, 150), (0, 220, 0), 2)
+    frame = tmp_path / "grid_chart.jpg"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    region = result["chart_region_candidate"]
+    assert region is not None
+    assert region["supporting_gridline_rows"] >= 3
+    assert region["interpretation_status"] == "unverified_chart_region_candidate"
+    assert result["candle_search_scope"] == "chart_region_candidate"
+    assert region["bbox"]["x"] >= 0
+    assert region["bbox"]["x"] + region["bbox"]["width"] <= 400
+
+
+def test_single_horizontal_line_is_not_a_chart_region(tmp_path) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    cv2.line(image, (30, 190), (370, 190), (255, 255, 255), 2)
+    frame = tmp_path / "single_line.jpg"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    assert result["chart_region_candidate"] is None
+    assert result["candle_search_scope"] == "full_frame_fallback"

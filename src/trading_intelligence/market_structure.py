@@ -695,8 +695,12 @@ def analyze_market_structure(
             ),
             "liquidity_sweep_count": len(liquidity_sweeps),
             "displacement_candle_count": len(displacement_candles),
-            "bullish_displacement_count": sum(item["direction"] == "bullish" for item in displacement_candles),
-            "bearish_displacement_count": sum(item["direction"] == "bearish" for item in displacement_candles),
+            "bullish_displacement_count": sum(
+                item["direction"] == "bullish" for item in displacement_candles
+            ),
+            "bearish_displacement_count": sum(
+                item["direction"] == "bearish" for item in displacement_candles
+            ),
             "inducement_sequence_count": len(inducement_sequences),
         },
         "as_of_timestamp": normalized[-1]["timestamp"],
@@ -727,7 +731,14 @@ def analyze_market_structure(
                 "back across it, strictly after all pool pivots are confirmed."
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
-            "Displacement is a candle-range/body heuristic measured against prior-only ATR; it is not order-flow evidence.",
-            "Inducement is a candidate sequence linking a liquidity sweep, same-direction displacement and a later opposite-direction structure break; it does not prove intent or trap behavior.",
+            (
+            "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
+            "it is not order-flow evidence."
+        ),
+            (
+            "Inducement is a candidate sequence linking a liquidity sweep, same-direction "
+            "displacement and a later opposite-direction structure break; it does not prove "
+            "intent or trap behavior."
+        ),
         ],
     }

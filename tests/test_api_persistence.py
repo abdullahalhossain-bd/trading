@@ -3,6 +3,7 @@ from collections.abc import Generator
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api.main import app
 from trading_intelligence.database import models
@@ -12,7 +13,11 @@ from trading_intelligence.database.session import get_db
 
 
 def test_data_api_persists_records_and_appends_audit_chain() -> None:
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
 
     def override_get_db() -> Generator[Session, None, None]:

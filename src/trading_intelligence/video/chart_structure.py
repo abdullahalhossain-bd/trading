@@ -130,7 +130,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             x, y, w, h, area = (int(v) for v in stats[index])
             if area < 5 or h < 3 or w > max(40, int(width * 0.08)):
                 continue
-            if h > int(height * 0.35):
+            if h > int(height * 0.80):
                 continue
             components.append(
                 {

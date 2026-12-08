@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -33,6 +35,13 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
+from trading_intelligence.video.ffmpeg import (
+    FFmpegUnavailableError,
+    MediaProcessingError,
+    extract_frames,
+    probe_video,
+)
+from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
@@ -287,3 +296,154 @@ def list_audit_logs(session: Session = Depends(get_db)) -> list[AuditLog]:
 @router.get("/audit-logs/verify", tags=["audit"])
 def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
     return verify_audit_chain(session)
+
+
+
+@router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
+def upload_video(
+    file: UploadFile = File(...),
+    session: Session = Depends(get_db),
+) -> Video:
+    storage = VideoStorage()
+    stored = None
+    try:
+        stored = storage.save_stream(file.file, file.filename)
+        clean_name = (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
+        source = VideoSource(
+            source_type="upload",
+            source_uri=stored.uri,
+            title=clean_name[:512],
+            metadata_json={"original_filename": clean_name},
+        )
+        session.add(source)
+        _flush(session)
+
+        video = Video(
+            source_id=source.id,
+            title=clean_name[:512],
+            status="stored",
+            storage_uri=stored.uri,
+            sha256=stored.sha256,
+            metadata_json={
+                "ingestion": {
+                    "status": "stored",
+                    "size_bytes": stored.size_bytes,
+                    "sha256": stored.sha256,
+                }
+            },
+        )
+        session.add(video)
+        _flush(session)
+        append_audit(
+            session,
+            actor="local-user",
+            action="video.uploaded",
+            entity_type="video",
+            entity_id=video.id,
+            details={
+                "source_id": source.id,
+                "size_bytes": stored.size_bytes,
+                "sha256": stored.sha256,
+            },
+        )
+        _commit(session)
+        session.refresh(video)
+        return video
+    except VideoStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception:
+        session.rollback()
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        raise
+    finally:
+        file.file.close()
+
+
+@router.post("/videos/{video_id}/probe")
+def probe_stored_video(video_id: int, session: Session = Depends(get_db)) -> dict:
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    if not video.storage_uri:
+        raise HTTPException(status_code=409, detail="Video has no local storage file.")
+
+    try:
+        path = VideoStorage().resolve_uri(video.storage_uri)
+        metadata = probe_video(path)
+    except FFmpegUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (VideoStorageError, MediaProcessingError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    video.duration_ms = metadata["duration_ms"] or video.duration_ms
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["media_probe"] = metadata
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.probed",
+        entity_type="video",
+        entity_id=video.id,
+        details={"duration_ms": metadata["duration_ms"]},
+    )
+    _commit(session)
+    return {"video_id": video.id, **metadata}
+
+
+@router.post("/videos/{video_id}/extract-frames")
+def extract_video_frames(
+    video_id: int,
+    fps: float = Query(default=0.2, ge=0.01, le=2.0),
+    max_frames: int = Query(default=500, ge=1, le=5000),
+    session: Session = Depends(get_db),
+) -> dict:
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    if not video.storage_uri:
+        raise HTTPException(status_code=409, detail="Video has no local storage file.")
+
+    storage = VideoStorage()
+    try:
+        source_path = storage.resolve_uri(video.storage_uri)
+        output_dir = storage.root / "processed" / f"video_{video.id}" / "frames"
+        frame_paths = extract_frames(
+            source_path, output_dir, fps=fps, max_frames=max_frames
+        )
+    except FFmpegUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (VideoStorageError, MediaProcessingError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    relative_dir = output_dir.relative_to(storage.root).as_posix()
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["frame_extraction"] = {
+        "status": "completed",
+        "fps": fps,
+        "max_frames": max_frames,
+        "frame_count": len(frame_paths),
+        "output_dir": relative_dir,
+    }
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.frames_extracted",
+        entity_type="video",
+        entity_id=video.id,
+        details={"frame_count": len(frame_paths), "fps": fps},
+    )
+    _commit(session)
+    return {
+        "video_id": video.id,
+        "frame_count": len(frame_paths),
+        "output_dir": relative_dir,
+        "files": [path.name for path in frame_paths],
+    }

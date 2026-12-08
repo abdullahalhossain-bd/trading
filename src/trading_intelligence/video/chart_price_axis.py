@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from itertools import combinations
 import re
+from itertools import combinations
 from typing import Any
 
 
@@ -280,10 +280,12 @@ def calibrate_chart_price_axis(
         "rejected_geometry_candidate_count": rejected_geometry_count,
         "interpretation_status": "unverified_pixel_to_price_mapping",
         "limitations": [
-            "Only high-confidence numeric OCR words near the right edge of the plot are axis ticks.",
+            "Only high-confidence numeric OCR words near the right edge of the plot "
+            "are axis ticks.",
             "A linear scale is assumed; logarithmic, broken, or non-linear axes are unsupported.",
             "Two ticks permit mapping but cannot validate OCR or scale correctness independently.",
             "Candle geometry may be misclassified; price candidates are not verified OHLC.",
-            "Open and close are not inferred without verified candle color conventions and direction.",
+            "Open and close are not inferred without verified candle color "
+            "conventions and direction.",
         ],
     }

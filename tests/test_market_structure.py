@@ -272,7 +272,9 @@ def test_liquidity_pool_cannot_be_swept_before_all_equal_pivots_confirm():
     result = analyze_market_structure(
         candles, left_bars=1, right_bars=1, equal_tolerance_price=0.1
     )
-    buy_pool = next(pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side")
+    buy_pool = next(
+        pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side"
+    )
 
     assert buy_pool["confirmation_index"] == 4
     assert buy_pool["status_as_of_last_candle"] == "unswept"

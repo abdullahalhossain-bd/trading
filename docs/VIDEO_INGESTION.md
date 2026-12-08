@@ -73,7 +73,7 @@ video/audio. The API returns segment text and timestamps.
 Install the optional Python adapter:
 
 ```powershell
-pip install -e ".[dev,video,ocr]"
+pip install -e ".[dev,video,ocr,speech]"
 ```
 
 Also install the free Tesseract OCR executable for Windows and add its install directory

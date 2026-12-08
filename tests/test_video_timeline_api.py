@@ -88,9 +88,7 @@ def test_video_timeline_merges_speech_and_visual_events(monkeypatch, tmp_path) -
         engine.dispose()
 
 
-def test_video_timeline_returns_visual_only_when_transcript_missing(
-    monkeypatch, tmp_path
-) -> None:
+def test_video_timeline_returns_visual_only_when_transcript_missing(monkeypatch, tmp_path) -> None:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

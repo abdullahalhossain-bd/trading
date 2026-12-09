@@ -77,3 +77,22 @@ def test_detect_visual_events_validates_configuration(tmp_path, kwargs, message)
     config.update(kwargs)
     with pytest.raises(ValueError, match=message):
         events.detect_visual_events(tmp_path, **config)
+
+
+def test_detect_visual_events_uses_source_pts_when_available(monkeypatch, tmp_path) -> None:
+    install_fake_cv2(monkeypatch)
+    for index in range(1, 5):
+        (tmp_path / f"frame_{index:06d}.jpg").touch()
+
+    result = events.detect_visual_events(
+        tmp_path,
+        fps=1.0,
+        min_event_gap_seconds=0,
+        frame_timestamps_ms={2: 1900, 3: 2050, 4: 3100},
+    )
+
+    assert result["events"][0]["timestamp_ms"] == 2050
+    assert (
+        result["events"][0]["payload"]["timestamp_basis"]
+        == "source_best_effort_presentation_timestamp"
+    )

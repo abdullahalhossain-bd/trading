@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -55,6 +55,7 @@ from trading_intelligence.video.opencv import (
     inspect_frame,
 )
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.pipeline import process_video_pipeline
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
@@ -323,6 +324,7 @@ def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
 
 @router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
 def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     session: Session = Depends(get_db),
 ) -> Video:
@@ -370,6 +372,7 @@ def upload_video(
         )
         _commit(session)
         session.refresh(video)
+        background_tasks.add_task(process_video_pipeline, video.id)
         return video
     except VideoStorageError as exc:
         session.rollback()

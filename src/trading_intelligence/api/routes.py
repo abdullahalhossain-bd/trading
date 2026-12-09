@@ -66,8 +66,8 @@ from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
-    probe_video,
     probe_frame_pts,
+    probe_video,
 )
 from trading_intelligence.video.opencv import (
     FrameReadError,

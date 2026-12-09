@@ -27,6 +27,14 @@ def test_chart_structure_returns_pixel_candidates_without_price_claims(tmp_path)
         item["geometry_quality"] in {"medium_heuristic", "low_heuristic"} for item in geometry
     )
     assert all(item["body"]["fill_ratio"] > 0 for item in geometry)
+    for item in geometry:
+        metrics = item["shape_metrics"]
+        assert metrics["full_range_height_px"] >= item["body"]["height"]
+        assert 0 < metrics["body_to_range_ratio"] <= 1
+        assert 0 <= metrics["upper_wick_ratio"] <= 1
+        assert 0 <= metrics["lower_wick_ratio"] <= 1
+        assert 0 <= metrics["total_wick_ratio"] <= 1
+        assert 0 < metrics["body_fill_ratio"] <= 1
     assert any(
         item["upper_wick"]["length_px"] > 0
         and item["lower_wick"]["length_px"] > 0

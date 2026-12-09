@@ -336,8 +336,7 @@ def review_strategy_version(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                f"Cannot transition strategy version from {version.status} "
-                f"to {payload.decision}."
+                f"Cannot transition strategy version from {version.status} to {payload.decision}."
             ),
         )
     previous_status = version.status

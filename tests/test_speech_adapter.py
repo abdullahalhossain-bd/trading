@@ -79,7 +79,9 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     def forbidden_whisper(*args, **kwargs):
         pytest.fail("WhisperModel must not be instantiated when all chunks are checkpointed")
 
-    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper))
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper)
+    )
     resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
     assert resumed == first
 
@@ -128,7 +130,9 @@ def test_transcribe_audio_rejects_low_memory_before_model_load(monkeypatch, tmp_
     def forbidden_model(*args, **kwargs):
         pytest.fail("WhisperModel must not load after memory admission rejects the job")
 
-    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_model))
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_model)
+    )
     with pytest.raises(speech.InsufficientMemoryError, match="400 MiB available"):
         speech.transcribe_audio(tmp_path / "audio.wav")
 

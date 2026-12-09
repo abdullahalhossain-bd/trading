@@ -168,3 +168,72 @@ def import_mt5_ohlc_csv(
             ),
         ],
     }
+
+
+
+def audit_candle_series(
+    candles: list[dict[str, Any]],
+    *,
+    expected_interval_seconds: int,
+) -> dict[str, Any]:
+    """Report timestamp gaps without fabricating bars or assuming market sessions."""
+    if type(expected_interval_seconds) is not int or expected_interval_seconds <= 0:
+        raise MarketDataImportError("expected_interval_seconds must be a positive integer.")
+    if not isinstance(candles, list) or len(candles) < 2:
+        raise MarketDataImportError("At least two candles are required for a gap audit.")
+    timestamps = []
+    for index, candle in enumerate(candles):
+        if not isinstance(candle, dict):
+            raise MarketDataImportError(f"candles[{index}] must be an object.")
+        value = candle.get("timestamp")
+        if not isinstance(value, str):
+            raise MarketDataImportError(f"candles[{index}].timestamp must be ISO-8601.")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise MarketDataImportError(
+                f"candles[{index}].timestamp must be ISO-8601."
+            ) from exc
+        if parsed.tzinfo is None:
+            raise MarketDataImportError(
+                f"candles[{index}].timestamp must include a timezone."
+            )
+        timestamps.append(parsed.astimezone(UTC))
+    gaps = []
+    for index, (previous, current) in enumerate(zip(timestamps, timestamps[1:], strict=False), start=1):
+        elapsed = int((current - previous).total_seconds())
+        if elapsed <= 0:
+            raise MarketDataImportError("Candle timestamps must be strictly increasing and unique.")
+        if elapsed > expected_interval_seconds:
+            missing_estimate = max(0, round(elapsed / expected_interval_seconds) - 1)
+            gaps.append(
+                {
+                    "after_candle_index": index - 1,
+                    "before_candle_index": index,
+                    "previous_timestamp": previous.isoformat(),
+                    "next_timestamp": current.isoformat(),
+                    "elapsed_seconds": elapsed,
+                    "estimated_missing_intervals": missing_estimate,
+                    "gap_classification": (
+                        "multiple_interval_gap"
+                        if elapsed > expected_interval_seconds * 1.5
+                        else "extended_interval"
+                    ),
+                }
+            )
+    return {
+        "schema_version": "ohlc_completeness_audit_v1",
+        "candle_count": len(candles),
+        "expected_interval_seconds": expected_interval_seconds,
+        "gap_count": len(gaps),
+        "estimated_missing_intervals": sum(
+            item["estimated_missing_intervals"] for item in gaps
+        ),
+        "gaps": gaps,
+        "synthetic_bars_created": 0,
+        "limitations": [
+            "Gaps can represent market closures, holidays, illiquidity or missing export data.",
+            "The report does not distinguish expected session closures from missing broker data.",
+            "No candles are synthesized or interpolated.",
+        ],
+    }

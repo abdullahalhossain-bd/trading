@@ -59,12 +59,8 @@ def test_chart_ocr_selection_combines_regular_and_event_frames() -> None:
 
 def test_chart_ocr_selection_is_bounded_and_deterministic() -> None:
     events = list(range(1, 1001, 2))
-    first = select_chart_ocr_frame_indices(
-        1000, fps=1.0, event_frame_indices=events, max_frames=50
-    )
-    second = select_chart_ocr_frame_indices(
-        1000, fps=1.0, event_frame_indices=events, max_frames=50
-    )
+    first = select_chart_ocr_frame_indices(1000, fps=1.0, event_frame_indices=events, max_frames=50)
+    second = select_chart_ocr_frame_indices(1000, fps=1.0, event_frame_indices=events, max_frames=50)
     assert first == second
     assert len(first) <= 50
     assert first == sorted(first)

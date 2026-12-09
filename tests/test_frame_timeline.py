@@ -5,6 +5,7 @@ import pytest
 from trading_intelligence.video.frame_timeline import (
     FrameTimelineError,
     build_frame_timeline,
+    build_estimated_frame_timeline,
     parse_ffprobe_frame_pts,
 )
 
@@ -71,3 +72,16 @@ def test_playback_timestamps_are_relative_to_nonzero_pts_origin() -> None:
 
 def test_parser_preserves_negative_preroll_pts() -> None:
     assert parse_ffprobe_frame_pts("-0.040000\n0.000000\n") == [-0.04, 0.0]
+
+
+def test_estimated_timeline_is_explicitly_unavailable_not_verified() -> None:
+    result = build_estimated_frame_timeline(
+        fps=2.0,
+        frame_count=3,
+        reason="ffprobe timeout",
+    )
+    assert result["timestamp_basis"] == "constant_rate_playback_estimate"
+    assert result["mapping_coverage"] == 0.0
+    assert result["review_count"] == 3
+    assert result["records"][2]["timestamp_ms"] == 1000
+    assert result["mapping_error"] == "ffprobe timeout"

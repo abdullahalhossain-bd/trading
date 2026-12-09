@@ -72,6 +72,7 @@ def analyze_chart_image(
             ChartOCRUnavailableError,
             analyze_chart_frame,
         )
+
         ocr_result = analyze_chart_frame(Path(image_path))
     except ChartOCRUnavailableError as exc:
         ocr_error = str(exc)

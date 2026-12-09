@@ -47,7 +47,12 @@ def build_frame_timeline(
     tolerance_ms: float | None = None,
 ) -> dict[str, Any]:
     """Map sampled output frame indices to source PTS using nearest presentation time."""
-    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+    if (
+        not isinstance(fps, (int, float))
+        or isinstance(fps, bool)
+        or not math.isfinite(fps)
+        or fps <= 0
+    ):
         raise FrameTimelineError("fps must be a finite positive number.")
     if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count < 1:
         raise FrameTimelineError("frame_count must be a positive integer.")
@@ -105,7 +110,10 @@ def build_frame_timeline(
         "mapping_coverage": round(mapped / frame_count, 6),
         "records": records,
         "limitations": [
-            "This maps CFR extraction targets to decoded source PTS; it does not establish market time.",
+            (
+                "This maps CFR extraction targets to decoded source PTS; "
+                "it does not establish market time."
+            ),
             "Duplicate source frame indices can occur when sampling above source frame rate.",
             "Large mapping residuals are retained as needs_review, not silently rounded away.",
         ],

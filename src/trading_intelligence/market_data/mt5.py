@@ -136,6 +136,7 @@ class MetaTrader5Adapter:
         return {
             "symbol": symbol,
             "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
+            "timestamp_msc": timestamp_ms,
             "bid": bid,
             "ask": ask,
             "last": last,

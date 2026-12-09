@@ -81,3 +81,68 @@ def test_market_structure_rejects_ohlc_integer_that_overflows_float_conversion()
 
     with pytest.raises(ValueError, match=r"candles\[1\]\.close must be numeric"):
         analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+
+def test_market_structure_rejects_dataset_price_span_that_overflows_float():
+    candles = _candles()
+    candles[0]["low"] = -1.0e308
+    candles[0]["open"] = -9.5e307
+    candles[0]["close"] = -9.5e307
+    candles[0]["high"] = -9.0e307
+    candles[2]["low"] = 9.0e307
+    candles[2]["open"] = 9.5e307
+    candles[2]["close"] = 9.5e307
+    candles[2]["high"] = 1.0e308
+
+    with pytest.raises(ValueError, match="price range across the dataset must be finite"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+
+def test_displacement_atr_mean_does_not_overflow_for_large_finite_ranges():
+    candles = [
+        {
+            "timestamp": f"2026-01-01T00:{index:02d}:00Z",
+            "open": 0.0,
+            "high": 1.5e307,
+            "low": 0.0,
+            "close": 1.5e307,
+        }
+        for index in range(16)
+    ]
+
+    result = analyze_market_structure(
+        candles,
+        left_bars=1,
+        right_bars=1,
+        displacement_atr_period=14,
+        displacement_atr_multiplier=1.0,
+    )
+
+    assert result["displacement_candles"]
+    assert result["displacement_candles"][0]["atr"] == pytest.approx(1.5e307)
+    assert result["displacement_candles"][0]["range_atr_multiple"] == pytest.approx(1.0)
+
+
+def test_equal_high_pool_mean_does_not_overflow_for_large_finite_prices():
+    candles = [
+        {
+            "timestamp": f"2026-01-01T00:0{index}:00Z",
+            "open": 9.8e307,
+            "high": high,
+            "low": 9.7e307,
+            "close": 9.8e307,
+        }
+        for index, high in enumerate([9.9e307, 1.0e308, 9.9e307, 1.0e308, 9.9e307])
+    ]
+
+    result = analyze_market_structure(
+        candles,
+        left_bars=1,
+        right_bars=1,
+        equal_tolerance_price=0.0,
+    )
+
+    buy_pool = next(
+        pool for pool in result["liquidity_pools"] if pool["liquidity_side"] == "buy_side"
+    )
+    assert buy_pool["level"] == pytest.approx(1.0e308)

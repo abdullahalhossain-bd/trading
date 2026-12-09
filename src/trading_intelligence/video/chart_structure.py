@@ -156,7 +156,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         max_row = int(row_counts.max()) if row_counts.size else 0
         body_threshold = max(2, int(np.ceil(max_row * 0.55)))
         body_rows = np.flatnonzero(row_counts >= body_threshold)
-        if body_rows.size < 2:
+        if body_rows.size < 1:
             continue
         body_top_local, body_bottom_local = int(body_rows[0]), int(body_rows[-1])
         body_pixels = np.argwhere(local[body_top_local : body_bottom_local + 1] > 0)
@@ -198,6 +198,21 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         body_fill_ratio = float(np.count_nonzero(body_region) / body_area)
         body_width = body_x1 - body_x0
         body_height = body_y1 - body_y0
+        border_pixels = (
+            int(np.count_nonzero(body_region[0, :]))
+            + int(np.count_nonzero(body_region[-1, :]))
+            + int(np.count_nonzero(body_region[1:-1, 0]))
+            + int(np.count_nonzero(body_region[1:-1, -1]))
+        )
+        border_slots = max(1, 2 * body_width + 2 * body_height - 4)
+        border_occupancy = border_pixels / border_slots
+        hollow_body_candidate = (
+            body_height >= 3
+            and body_width >= 3
+            and body_fill_ratio < 0.55
+            and border_occupancy >= 0.65
+        )
+        small_body_candidate = body_height < 3 and body_width <= max_body_width
         full_range_height = max(1, y1 - y0)
         upper_wick_ratio = upper_length / full_range_height
         lower_wick_ratio = lower_length / full_range_height
@@ -206,11 +221,13 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         validation_reasons = []
         if body_width > max_body_width:
             validation_reasons.append("body_width_exceeds_candle_limit")
-        if body_height < 3:
-            validation_reasons.append("body_height_below_minimum")
-        if body_fill_ratio < 0.55:
+        if body_fill_ratio < 0.55 and not hollow_body_candidate:
             validation_reasons.append("body_fill_below_minimum")
-        if body_height / max(body_width, 1) < 0.25:
+        if (
+            body_height / max(body_width, 1) < 0.25
+            and not small_body_candidate
+            and not hollow_body_candidate
+        ):
             validation_reasons.append("body_shape_too_flat_for_candle")
 
         if validation_reasons:
@@ -230,7 +247,11 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             )
             continue
 
-        geometry_quality = "medium_heuristic"
+        geometry_quality = (
+            "low_heuristic"
+            if small_body_candidate or hollow_body_candidate
+            else "medium_heuristic"
+        )
         candle_geometry.append(
             {
                 "color_class": component["color_class"],
@@ -240,6 +261,14 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "width": body_width,
                     "height": body_height,
                     "fill_ratio": round(body_fill_ratio, 3),
+                    "style_candidate": (
+                        "hollow_outline_candidate"
+                        if hollow_body_candidate
+                        else "small_body_candidate"
+                        if small_body_candidate
+                        else "filled_body_candidate"
+                    ),
+                    "border_occupancy": round(border_occupancy, 3),
                 },
                 "upper_wick": {
                     "x": round((body_x0 + body_x1 - 1) / 2, 2),
@@ -261,7 +290,11 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "body_fill_ratio": round(body_fill_ratio, 4),
                 },
                 "geometry_quality": geometry_quality,
-                "validation_status": "passed_heuristic_filters",
+                "validation_status": (
+                    "accepted_low_quality_review"
+                    if geometry_quality == "low_heuristic"
+                    else "passed_heuristic_filters"
+                ),
                 "separation_status": (
                     "body_and_connected_wick_candidates"
                     if upper_length or lower_length

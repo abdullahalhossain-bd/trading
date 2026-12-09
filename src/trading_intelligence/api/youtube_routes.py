@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit
-from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.pipeline import process_video_pipeline
+from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.youtube import (
     YouTubeDownloadError,
     YouTubeUnavailableError,

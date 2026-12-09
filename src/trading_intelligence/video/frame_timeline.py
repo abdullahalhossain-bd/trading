@@ -123,21 +123,42 @@ def write_frame_timeline(path: Path, timeline: dict[str, Any]) -> None:
     temporary.replace(path)
 
 
-def load_frame_timestamp(frame_dir: Path, frame_index: int) -> dict[str, Any] | None:
-    """Return timestamp metadata for a frame, or None if no source-PTS map exists."""
+def _read_timeline(frame_dir: Path) -> dict[str, Any] | None:
     path = frame_dir / "frame_timeline.json"
     if not path.is_file():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def load_frame_timestamp(frame_dir: Path, frame_index: int) -> dict[str, Any] | None:
+    """Return timestamp metadata for a frame, or None if no valid PTS map exists."""
+    if not isinstance(frame_index, int) or isinstance(frame_index, bool) or frame_index < 1:
+        return None
+    data = _read_timeline(frame_dir)
+    if data is None:
+        return None
     records = data.get("records", [])
-    if not isinstance(records, list) or frame_index < 1 or frame_index > len(records):
+    if not isinstance(records, list) or frame_index > len(records):
         return None
     record = records[frame_index - 1]
-    if record.get("frame_index") != frame_index:
+    if not isinstance(record, dict) or record.get("frame_index") != frame_index:
+        return None
+    timestamp = record.get("timestamp_ms")
+    basis = data.get("timestamp_basis")
+    if (
+        not isinstance(timestamp, int)
+        or isinstance(timestamp, bool)
+        or timestamp < 0
+        or not isinstance(basis, str)
+    ):
         return None
     return {
-        "timestamp_ms": record.get("timestamp_ms"),
-        "timestamp_basis": data.get("timestamp_basis"),
+        "timestamp_ms": timestamp,
+        "timestamp_basis": basis,
         "pts_mapping_status": record.get("mapping_status"),
         "pts_mapping_delta_ms": record.get("mapping_delta_ms"),
         "source_frame_index": record.get("source_frame_index"),
@@ -145,20 +166,26 @@ def load_frame_timestamp(frame_dir: Path, frame_index: int) -> dict[str, Any] | 
 
 
 def load_frame_timestamps(frame_dir: Path) -> dict[int, int]:
-    """Load mapped playback timestamps keyed by sampled frame index."""
-    path = frame_dir / "frame_timeline.json"
-    if not path.is_file():
+    """Load valid playback timestamps keyed by sampled frame index."""
+    data = _read_timeline(frame_dir)
+    if data is None:
         return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    records = data.get("records", [])
+    if not isinstance(records, list):
+        return {}
     result: dict[int, int] = {}
-    for record in data.get("records", []):
+    for record in records:
         if not isinstance(record, dict):
             continue
         index = record.get("frame_index")
         timestamp = record.get("timestamp_ms")
         if (
-            isinstance(index, int) and not isinstance(index, bool) and index > 0
-            and isinstance(timestamp, int) and not isinstance(timestamp, bool) and timestamp >= 0
+            isinstance(index, int)
+            and not isinstance(index, bool)
+            and index > 0
+            and isinstance(timestamp, int)
+            and not isinstance(timestamp, bool)
+            and timestamp >= 0
         ):
             result[index] = timestamp
     return result

@@ -189,3 +189,50 @@ def load_frame_timestamps(frame_dir: Path) -> dict[int, int]:
         ):
             result[index] = timestamp
     return result
+
+
+def build_estimated_frame_timeline(
+    *,
+    fps: float,
+    frame_count: int,
+    filenames: list[str] | None = None,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Create an explicitly estimated timeline when source PTS cannot be read."""
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+        raise FrameTimelineError("fps must be a finite positive number.")
+    if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count < 1:
+        raise FrameTimelineError("frame_count must be a positive integer.")
+    if filenames is not None and len(filenames) != frame_count:
+        raise FrameTimelineError("filenames length must equal frame_count.")
+    records = [
+        {
+            "frame_index": index + 1,
+            "file": filenames[index] if filenames else f"frame_{index + 1:06d}.jpg",
+            "sample_target_ms": round(index * 1000 / float(fps), 3),
+            "source_pts_seconds": None,
+            "timestamp_ms": round(index * 1000 / float(fps)),
+            "source_frame_index": None,
+            "mapping_delta_ms": None,
+            "mapping_status": "not_available",
+        }
+        for index in range(frame_count)
+    ]
+    result = {
+        "schema_version": 1,
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "mapping_method": "cfr_index_estimate_fallback",
+        "fps": float(fps),
+        "frame_count": frame_count,
+        "mapped_count": 0,
+        "review_count": frame_count,
+        "mapping_coverage": 0.0,
+        "records": records,
+        "limitations": [
+            "Source PTS could not be established; timestamps are constant-rate estimates.",
+            "This timeline does not establish market time.",
+        ],
+    }
+    if reason:
+        result["mapping_error"] = reason[:500]
+    return result

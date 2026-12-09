@@ -53,7 +53,9 @@ def price_at_pixel(pixel_y: float, calibration: dict[str, float]) -> float:
     try:
         value = calibration["price_per_pixel"] * float(pixel_y) + calibration["intercept"]
     except (KeyError, TypeError, ValueError) as exc:
-        raise ChartMappingError(\n            "A valid price-axis calibration and pixel coordinate are required."\n        ) from exc
+        raise ChartMappingError(
+            "A valid price-axis calibration and pixel coordinate are required."
+        ) from exc
     if not isfinite(value):
         raise ChartMappingError("Calibrated price is not finite.")
     return value
@@ -105,7 +107,9 @@ def _index_unique_candles(
             raise ChartMappingError(f"{label} candle at index {index} must be an object.")
         timestamp = _parse_utc(candle.get("timestamp"))
         if timestamp in indexed:
-            raise ChartMappingError(\n                f"{label} contains duplicate candle timestamp {timestamp.isoformat()}."\n            )
+            raise ChartMappingError(
+                f"{label} contains duplicate candle timestamp {timestamp.isoformat()}."
+            )
         indexed[timestamp] = (
             candle,
             _validated_ohlc(candle, label=f"{label} candle at {timestamp.isoformat()}"),

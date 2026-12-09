@@ -18,9 +18,7 @@ from trading_intelligence.video.ocr_benchmark import (
 def test_edit_distance_and_character_error_rate() -> None:
     assert _edit_distance("kitten", "sitting") == 3
     assert _character_error_rate("XAUUSD M15", "XAUUSD M5") == pytest.approx(0.1)
-    assert _word_error_rate("XAUUSD M15 2345.60", "XAUUSD M5 2345.60") == pytest.approx(
-        1 / 3
-    )
+    assert _word_error_rate("XAUUSD M15 2345.60", "XAUUSD M5 2345.60") == pytest.approx(1 / 3)
 
 
 def test_score_observations_checks_symbol_timeframe_and_prices() -> None:

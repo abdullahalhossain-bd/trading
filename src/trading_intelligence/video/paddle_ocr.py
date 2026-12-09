@@ -119,9 +119,7 @@ class PaddleOCRAdapter:
                         x1, y1, x2, y2 = (float(item) for item in raw_box[:4])
                         box = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
                     else:
-                        box = [
-                            [float(point[0]), float(point[1])] for point in raw_box
-                        ]
+                        box = [[float(point[0]), float(point[1])] for point in raw_box]
                 except (IndexError, TypeError, ValueError):
                     box = []
                 normalized.append(

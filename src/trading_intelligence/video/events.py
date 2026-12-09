@@ -46,6 +46,7 @@ def detect_visual_events(
     scene_change_threshold: float = 27.0,
     min_event_gap_seconds: float = 10.0,
     max_frames: int = 5000,
+    frame_timestamps_ms: dict[int, int] | None = None,
 ) -> dict[str, Any]:
     """Detect visual-change candidates in timestamped sampled frames.
 
@@ -108,7 +109,9 @@ def detect_visual_events(
 
         difference = cv2.absdiff(gray, previous_gray)
         change_score = float(cv2.mean(difference)[0])
-        timestamp_ms = round((frame_index - 1) * 1000 / fps)
+        timestamp_ms = (frame_timestamps_ms or {}).get(
+            frame_index, round((frame_index - 1) * 1000 / fps)
+        )
 
         if change_score <= duplicate_threshold:
             duplicate_count += 1

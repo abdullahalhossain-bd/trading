@@ -46,7 +46,9 @@ def transcribe_video(
             language=language,
             device=settings.speech_device,
             compute_type=settings.speech_compute_type,
+            chunk_seconds=settings.speech_chunk_seconds,
             checkpoint_dir=output_dir / "transcription_chunks",
+            beam_size=settings.speech_beam_size,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -75,6 +77,8 @@ def transcribe_video(
     updated_metadata["transcription"] = {
         "status": "completed",
         "model": model_size,
+        "beam_size": settings.speech_beam_size,
+        "chunk_seconds": settings.speech_chunk_seconds,
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),
@@ -92,6 +96,8 @@ def transcribe_video(
         entity_id=video.id,
         details={
             "model": model_size,
+            "beam_size": settings.speech_beam_size,
+            "chunk_seconds": settings.speech_chunk_seconds,
             "language": result["language"],
             "segment_count": len(result["segments"]),
             "chunk_count": len(result.get("chunk_languages", [])),

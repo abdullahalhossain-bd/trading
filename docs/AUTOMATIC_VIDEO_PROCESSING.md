@@ -15,7 +15,7 @@ incomplete processing run. An already-running or completed run is not queued aga
 ## Automatic stages
 
 1. Probe media streams and duration with ffprobe.
-2. Extract up to 500 timestamped frames at 0.2 FPS.
+2. Plan duration-aware frame extraction at a target of 1 FPS, capped at 5,000 frames (longer videos use a proportionally lower constant rate).
 3. Extract audio and transcribe locally with faster-whisper.
 4. Analyze timestamped transcript terminology.
 5. Detect visual-change candidates.

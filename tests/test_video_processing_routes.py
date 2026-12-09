@@ -1,7 +1,9 @@
+from fastapi import BackgroundTasks
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from fastapi import BackgroundTasks
+
+from trading_intelligence.database import models as _models
 
 from trading_intelligence.api.video_processing_routes import (
     get_video_processing_status,

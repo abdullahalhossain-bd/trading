@@ -1,3 +1,4 @@
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,9 @@ def classify_chart_transition(
         return "minor_change"
     if change_score >= scene_threshold:
         return "scene_change_candidate"
-    shift = (shift_x**2 + shift_y**2) ** 0.5
+    if not all(math.isfinite(value) for value in (change_score, shift_x, shift_y, phase_response)):
+        return "visual_change_candidate"
+    shift = math.hypot(shift_x, shift_y)
     if shift >= shift_threshold and phase_response >= response_threshold:
         return "chart_viewport_shift_candidate"
     return "visual_change_candidate"
@@ -123,6 +126,8 @@ def detect_visual_events(
                     previous_gray.astype("float32"), gray.astype("float32")
                 )
             except cv2.error:
+                shift_x, shift_y, phase_response = 0.0, 0.0, 0.0
+            if not all(math.isfinite(value) for value in (shift_x, shift_y, phase_response)):
                 shift_x, shift_y, phase_response = 0.0, 0.0, 0.0
             event_type = classify_chart_transition(
                 change_score,

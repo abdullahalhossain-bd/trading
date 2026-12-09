@@ -57,11 +57,11 @@ class MetaTrader5Adapter:
             )
         self._connected = True
         terminal = self._mt5.terminal_info()
-        if terminal is None:
+        if terminal is None or not terminal.connected:
             self.close()
-            raise MetaTrader5UnavailableError("MT5 terminal information is unavailable.")
+            raise MetaTrader5UnavailableError("MT5 terminal is not connected to its broker.")
         return {
-            "connected": bool(terminal.connected),
+            "connected": True,
             "trade_allowed": bool(terminal.trade_allowed),
             "data_source": "MetaTrader5 terminal",
         }

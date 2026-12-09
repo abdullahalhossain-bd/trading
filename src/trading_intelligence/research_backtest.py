@@ -3,6 +3,7 @@
 Signals are observed at a candle close and execute no earlier than the next
 bar open. This is a research harness, not a broker simulator or live executor.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -209,7 +210,6 @@ def run_ohlc_research_backtest(
             "This is not evidence of future profitability or a live execution engine.",
         ],
     }
-
 
 
 def walk_forward_research_evaluation(

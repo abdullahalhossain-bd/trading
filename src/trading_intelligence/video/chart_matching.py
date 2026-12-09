@@ -125,7 +125,11 @@ def match_chart_candles(
 
 
 def _parse_utc(value: datetime | str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+    parsed = (
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if isinstance(value, str)
+        else value
+    )
     if parsed.tzinfo is None:
         raise ChartMappingError("Candle timestamps must be timezone-aware.")
     return parsed.astimezone(UTC)

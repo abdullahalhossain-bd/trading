@@ -61,6 +61,8 @@ def main() -> int:
     except ImportError as exc:
         raise SystemExit('Install speech extras first: pip install -e ".[speech]"') from exc
 
+    from trading_intelligence.video.speech import TRADING_TERMINOLOGY_PROMPT
+
     try:
         import psutil
     except ImportError:
@@ -88,6 +90,7 @@ def main() -> int:
             beam_size=args.beam_size,
             vad_filter=True,
             condition_on_previous_text=False,
+            initial_prompt=TRADING_TERMINOLOGY_PROMPT,
             word_timestamps=False,
         )
         segments = list(segments_iter)

@@ -1,29 +1,34 @@
 # Chart Vision Reference Review
 
-This note records external approaches reviewed for the chart-image pipeline. Repository star counts are approximate snapshots from public GitHub pages/search results and can change.
+This review separates reusable engineering patterns from claims that require our own validation. Public star counts are point-in-time signals, not quality guarantees.
 
-## References
+## External references
 
-| Project | Public signal | Relevant idea | What we adopt / do not adopt |
+| Project | Stars / signal observed | Useful approach | Adoption decision |
 |---|---:|---|---|
-| [ChartOCR / DeepRule](https://github.com/soap117/DeepRule) | About 151 stars reported in an October 2026 repository-tracking snapshot | Hybrid chart understanding: learned component/keypoint proposals plus deterministic post-processing; supports multiple chart families | Adopt the hybrid principle and explicit intermediate geometry. Do not treat generic plot extraction as validated candlestick OHLC extraction. |
-| [ChartScanAI](https://github.com/Omar-Karimov/ChartScanAI) | 185 stars shown on its public GitHub page when reviewed | YOLOv8-based chart pattern recognition for stock/crypto chart images | Useful as a pattern-recognition reference, not as a source of broker-grade candle values. Pattern classification must remain downstream of data reconstruction. |
-| [chart-extractor](https://github.com/StephanAkkerman/chart-extractor) | Small project; no meaningful star signal | TradingView-oriented title/price-pill detection, OCR, and parsing | Relevant for symbol/timeframe/last-price metadata and ROI design, not candle geometry. |
-| [Chart Info Detector](https://github.com/StephanAkkerman/chart-info-detector) | Specialized public project | YOLO object detection for chart title and last-price-pill regions | Candidate reference for a future learned chart metadata detector if heuristic ROI quality proves insufficient. |
+| [ChartOCR / DeepRule](https://github.com/soap117/DeepRule) | About 151 stars in a public repository-tracking snapshot | Hybrid learned keypoint/component proposals plus deterministic post-processing; generic chart extraction | Adopt the hybrid architecture and intermediate representations. Do not assume generic plot extraction equals candle-level OHLC. |
+| [ChartScanAI](https://github.com/Omar-Karimov/ChartScanAI) | 185 stars on its GitHub page when reviewed | YOLOv8 chart-pattern detection | Keep learned pattern classification downstream of verified market data; a pattern model cannot establish exact OHLC. |
+| [chart-vision-mcp](https://github.com/nessos666/chart-vision-mcp) | Specialized local OpenCV/Tesseract project | HSV candle color masks, horizontal levels, zones, OCR, offline processing | Adopt local-first color/geometry analysis as candidate generation. Do not trust its visual levels as broker prices without calibration. |
+| [chart-extractor](https://github.com/StephanAkkerman/chart-extractor) | Specialized OCR utility | RapidOCR-based symbol/title/price-pill extraction and structured parsing | Use as a metadata/OCR design reference. |
+| [Chart Info Detector](https://github.com/StephanAkkerman/chart-info-detector) | Specialized YOLO detector with public dataset/model | Detect chart title and last-price-pill ROIs, then OCR | Potential future learned ROI fallback; no model dependency added yet. |
+| [Vision Market Structure Analyzer](https://github.com/Rudra-kakade/vision-market-structure-analyzer) | Specialized CV pipeline | ROI-first preprocessing, pivots, support/resistance and trend-shift stages | Reinforces separate, reviewable stages; not adopted as a price source. |
 
-## Engineering decisions
+## Implemented pipeline
 
-1. Keep chart ROI detection, OCR, pixel geometry, axis calibration, and market-data verification as separate stages.
-2. Use deterministic OpenCV geometry as a fast candidate generator; do not make it the final source of truth.
-3. Preserve original-image pixel coordinates and candidate provenance so a reviewer can inspect every extraction.
-4. Never promote pixel geometry to verified OHLC until price/time axes are calibrated and the resulting candle is compared with timestamp-aligned broker history.
-5. Treat monochrome candles, overlays, chart themes, zoom, compression, and non-standard chart types as explicit validation gaps. The first implementation only proposes saturated colored candle silhouettes.
+1. chart_image_quality.py: image quality checks and preprocessing variants.
+2. chart_region_detection.py: chart ROI proposals and padded crop coordinates.
+3. chart_vision.py: OCR observations for symbol, timeframe, price, indicators and trade labels.
+4. candle_geometry.py: colored plus Otsu-based monochrome candle silhouettes, including hollow-body candidates.
+5. chart_matching.py: linear price-axis calibration, explicit video-time anchor mapping, and exact UTC MT5 OHLC matching.
+6. chart_axis.py: independent x-axis time calibration and pixel geometry to OHLC candidate reconstruction.
+7. chart_evidence.py: atomic JSON evidence manifest with source SHA-256, geometry, reconstruction, verification and provenance.
 
-## Current implementation
+## Safety and quality rules
 
-- `chart_region_detection.py`: chart ROI proposals and crop coordinates.
-- `chart_vision.py`: OCR observations for symbol, timeframe, price and trade labels.
-- `candle_geometry.py`: colored candle pixel geometry proposals, retaining original-frame coordinates.
-- `chart_matching.py`: exact UTC bar-open matching and OHLC tolerance checks against MT5 candles.
-
-The new geometry detector is intentionally optional and conservative. It does not produce market prices or timestamps by itself.
+- Pixel y grows downward; price calibration must be grounded in at least two visible price labels.
+- Time mapping must be grounded in at least two timezone-aware x-axis labels. The timeframe-floor timestamp is still a candidate.
+- Open/close reconstruction requires an explicit chart color convention. Unknown and monochrome candle direction leaves open/close null.
+- Geometry confidence is a heuristic, not a calibrated probability.
+- Only exact UTC bar-open matches with all OHLC errors inside configured tolerance may be marked verified.
+- No pattern model, OCR output, or pixel candidate is a trade signal or broker-grade truth by itself.
+- Real screenshots from multiple brokers/themes, zoom levels, compressions and instruments remain mandatory before production claims.

@@ -134,7 +134,9 @@ def test_transcribe_audio_blocks_model_load_when_memory_is_low(monkeypatch, tmp_
     def forbidden_model(*args, **kwargs):
         pytest.fail("WhisperModel must not load when the memory preflight rejects the job")
 
-    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_model))
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_model)
+    )
 
     with pytest.raises(speech.InsufficientMemoryError, match="400 MiB available"):
         speech.transcribe_audio(tmp_path / "audio.wav", minimum_available_memory_mb=1024)

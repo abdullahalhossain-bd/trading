@@ -206,9 +206,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         )
         border_slots = max(1, 2 * body_width + 2 * body_height - 4)
         border_occupancy = min(1.0, border_pixels / border_slots)
-        component_fill_ratio = component["pixel_area"] / max(
-            1, box["width"] * box["height"]
-        )
+        component_fill_ratio = component["pixel_area"] / max(1, box["width"] * box["height"])
         hollow_body_candidate = (
             body_height >= 2
             and body_width >= 3
@@ -252,9 +250,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             continue
 
         geometry_quality = (
-            "low_heuristic"
-            if small_body_candidate or hollow_body_candidate
-            else "medium_heuristic"
+            "low_heuristic" if small_body_candidate or hollow_body_candidate else "medium_heuristic"
         )
         candle_geometry.append(
             {

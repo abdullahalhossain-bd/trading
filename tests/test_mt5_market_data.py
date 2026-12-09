@@ -141,3 +141,25 @@ def test_mt5_missing_package_has_actionable_error(monkeypatch) -> None:
     monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(MetaTrader5UnavailableError, match="Install the optional"):
         MetaTrader5Adapter()
+
+
+def test_configured_exness_demo_symbols_report_exact_suffix_names() -> None:
+    class SymbolInfo:
+        visible = True
+        digits = 2
+        point = 0.01
+        description = "Gold"
+
+    adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
+    adapter._mt5 = FakeMT5()
+    adapter._mt5.symbol_info = lambda symbol: (
+        SymbolInfo() if symbol == "XAUUSDm" else None
+    )
+
+    symbols = adapter.configured_symbols()
+
+    assert symbols[0]["symbol"] == "XAUUSDm"
+    assert symbols[0]["available"] is True
+    assert symbols[0]["digits"] == 2
+    assert symbols[1]["symbol"] == "BTCUSDm"
+    assert symbols[1]["available"] is False

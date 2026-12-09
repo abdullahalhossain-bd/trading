@@ -97,9 +97,7 @@ def extract_candle_geometry(
         threshold, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         neutral = cv2.inRange(hsv, (0, 0, 0), (179, saturation_threshold - 1, 255))
         if background_level > threshold:
-            contrast_mask = cv2.threshold(
-                gray, threshold, 255, cv2.THRESH_BINARY_INV
-            )[1]
+            contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)[1]
         else:
             contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY)[1]
         monochrome_mask = cv2.bitwise_and(contrast_mask, neutral)

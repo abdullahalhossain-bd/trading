@@ -26,9 +26,7 @@ def calibrate_price_axis(
         raise ChartMappingError("At least two visible price-axis anchors are required.")
     try:
         if any(
-            isinstance(p[key], bool)
-            for p in pixel_price_anchors
-            for key in ("pixel_y", "price")
+            isinstance(p[key], bool) for p in pixel_price_anchors for key in ("pixel_y", "price")
         ):
             raise ValueError("boolean price-axis anchor")
         points = [(float(p["pixel_y"]), float(p["price"])) for p in pixel_price_anchors]

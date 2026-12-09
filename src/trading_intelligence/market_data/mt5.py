@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from math import isfinite
+import os
 from typing import Any
 
 TIMEFRAMES: dict[str, str] = {
@@ -51,8 +52,13 @@ class MetaTrader5Adapter:
         self._connected = False
 
     def connect(self) -> dict[str, Any]:
-        if not self._mt5.initialize():
-            raise MetaTrader5UnavailableError(f"MT5 initialize failed: {self._mt5.last_error()}")
+        terminal_path = os.getenv("MT5_TERMINAL_PATH")
+        initialize_kwargs = {"path": terminal_path} if terminal_path else {}
+        if not self._mt5.initialize(**initialize_kwargs):
+            raise MetaTrader5UnavailableError(
+                f"MT5 initialize failed (path={terminal_path or 'auto-discovery'}): "
+                f"{self._mt5.last_error()}"
+            )
         self._connected = True
         terminal = self._mt5.terminal_info()
         if terminal is None or not terminal.connected:

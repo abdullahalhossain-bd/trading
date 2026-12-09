@@ -31,7 +31,8 @@ def _number(value: Any, field: str, *, positive: bool = False) -> float:
         raise BacktestInputError(f"{field} must be numeric.")
     result = float(value)
     if not isfinite(result) or (positive and result <= 0):
-        raise BacktestInputError(f"{field} must be finite and {'positive' if positive else 'valid'}.")
+        qualifier = "positive" if positive else "valid"
+        raise BacktestInputError(f"{field} must be finite and {qualifier}.")
     return result
 
 
@@ -91,7 +92,9 @@ def run_ohlc_research_backtest(
         if direction not in {"long", "short"}:
             raise BacktestInputError(f"signals[{index}].direction must be long or short.")
         stop = _number(signal.get("stop_price"), f"signals[{index}].stop_price", positive=True)
-        target = _number(signal.get("target_price"), f"signals[{index}].target_price", positive=True)
+        target = _number(
+            signal.get("target_price"), f"signals[{index}].target_price", positive=True
+        )
         ordered_signals.append((by_timestamp[stamp], direction, stop, target, signal))
     ordered_signals.sort(key=lambda item: item[0])
 
@@ -106,7 +109,8 @@ def run_ohlc_research_backtest(
             continue
         bar = normalized[entry_index]
         raw_entry = bar["open"]
-        entry = raw_entry * (1 + half_spread + slip if direction == "long" else 1 - half_spread - slip)
+        entry_cost = half_spread + slip
+        entry = raw_entry * (1 + entry_cost if direction == "long" else 1 - entry_cost)
         if direction == "long" and not stop < entry < target:
             continue
         if direction == "short" and not target < entry < stop:
@@ -124,7 +128,11 @@ def run_ohlc_research_backtest(
                 stop_hit = current["high"] >= stop
                 target_hit = current["low"] <= target
             if stop_hit:
-                raw_exit = min(current["open"], stop) if direction == "long" else max(current["open"], stop)
+                raw_exit = (
+                    min(current["open"], stop)
+                    if direction == "long"
+                    else max(current["open"], stop)
+                )
                 exit_index, exit_reason = cursor, "stop"
                 break
             if target_hit:
@@ -135,7 +143,8 @@ def run_ohlc_research_backtest(
             exit_index = len(normalized) - 1
             raw_exit = normalized[-1]["close"]
         assert raw_exit is not None
-        exit_fill = raw_exit * (1 - half_spread - slip if direction == "long" else 1 + half_spread + slip)
+        exit_cost = half_spread + slip
+        exit_fill = raw_exit * (1 - exit_cost if direction == "long" else 1 + exit_cost)
         sign = 1.0 if direction == "long" else -1.0
         gross = (exit_fill - entry) * quantity * sign
         fees = (abs(entry * quantity) + abs(exit_fill * quantity)) * commission
@@ -188,8 +197,14 @@ def run_ohlc_research_backtest(
         "trades": trades,
         "limitations": [
             "Signals and stop/target levels must be defined before the signal candle closes.",
-            "OHLC cannot reveal intrabar order; stop is assumed first when both barriers are touched.",
-            "No tick-level fills, partial fills, swap, financing, market impact or broker rules are modelled.",
+            (
+                "OHLC cannot reveal intrabar order; stop is assumed first when both barriers "
+                "are touched."
+            ),
+            (
+                "No tick-level fills, partial fills, swap, financing, market impact or broker "
+                "rules are modelled."
+            ),
             "Fixed quantity is not risk-based position sizing.",
             "This is not evidence of future profitability or a live execution engine.",
         ],
@@ -246,8 +261,12 @@ def walk_forward_research_evaluation(
         reports.append(
             {
                 "fold": fold_index + 1,
-                "training_history_start": _timestamp(candles[0]["timestamp"], "training_start").isoformat(),
-                "training_history_end": _timestamp(candles[start - 1]["timestamp"], "training_end").isoformat(),
+                "training_history_start": _timestamp(
+                    candles[0]["timestamp"], "training_start"
+                ).isoformat(),
+                "training_history_end": _timestamp(
+                    candles[start - 1]["timestamp"], "training_end"
+                ).isoformat(),
                 "test_start": test_start.isoformat(),
                 "test_end": test_end.isoformat(),
                 "trade_count": report["trade_count"],
@@ -273,6 +292,9 @@ def walk_forward_research_evaluation(
             "This evaluates fixed signals; it does not train or optimize a strategy.",
             "Signal generation and parameter selection must use training history only.",
             "Small samples and repeated experimentation can still overfit the research process.",
-            "No tick-level execution, financing, margin, portfolio exposure or broker rules are modelled.",
+            (
+                "No tick-level execution, financing, margin, portfolio exposure or broker "
+                "rules are modelled."
+            ),
         ],
     }

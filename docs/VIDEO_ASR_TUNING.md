@@ -49,7 +49,7 @@ beam size, and CPU thread count identical when comparing runs.
 For example, run a prompt-free baseline with:
 
 ```powershell
-python scripts/benchmark_speech.py `.\\data\\videos\\processed\\video_3\\audio\\speech_16khz_mono.wav` --start-seconds 432 --duration-seconds 120 --model base --language hi --beam-size 1 --prompt-mode none
+python scripts/benchmark_speech.py `.\data\videos\processed\video_3\audio\speech_16khz_mono.wav` --start-seconds 432 --duration-seconds 120 --model base --language hi --beam-size 1 --prompt-mode none
 ```
 
 To compare a quantized whisper.cpp build, use the same extracted WAV and model family. Build

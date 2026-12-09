@@ -196,6 +196,11 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         body_fill_ratio = float(np.count_nonzero(body_region) / body_area)
         body_width = body_x1 - body_x0
         body_height = body_y1 - body_y0
+        full_range_height = max(1, y1 - y0)
+        upper_wick_ratio = upper_length / full_range_height
+        lower_wick_ratio = lower_length / full_range_height
+        body_to_range_ratio = body_height / full_range_height
+        total_wick_ratio = (upper_length + lower_length) / full_range_height
         geometry_quality = (
             "medium_heuristic"
             if body_width <= 18 and body_height >= 3 and body_fill_ratio >= 0.55
@@ -222,6 +227,14 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "length_px": lower_length,
                 },
                 "full_candle_bbox": box,
+                "shape_metrics": {
+                    "full_range_height_px": full_range_height,
+                    "body_to_range_ratio": round(body_to_range_ratio, 4),
+                    "upper_wick_ratio": round(upper_wick_ratio, 4),
+                    "lower_wick_ratio": round(lower_wick_ratio, 4),
+                    "total_wick_ratio": round(total_wick_ratio, 4),
+                    "body_fill_ratio": round(body_fill_ratio, 4),
+                },
                 "geometry_quality": geometry_quality,
                 "separation_status": (
                     "body_and_connected_wick_candidates"
@@ -264,6 +277,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             "not confirmed candlesticks.",
             "Body/wick separation uses row pixel density; thin bodies, hollow candles, "
             "and overlays may be misclassified.",
+            "Shape metrics are normalized pixel proportions, not calibrated price or "
+            "statistical confidence values.",
             "No OHLC prices are inferred; pixel coordinates require chart-axis calibration.",
             "No support, resistance, trendline, or pattern is confirmed by this detector.",
             "Chart region is heuristic and may include indicators, overlays, or drawing objects.",

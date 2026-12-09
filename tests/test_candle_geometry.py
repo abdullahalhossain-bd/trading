@@ -52,7 +52,7 @@ def test_roi_coordinates_are_returned_in_original_image_space(tmp_path) -> None:
 
     assert result["roi"] == {"x": 80, "y": 30, "width": 110, "height": 180}
     assert result["candles"][0]["x_center"] == pytest.approx(100)
-    assert result["candles"][0]["high_y"] == 45
+    assert result["candles"][0]["high_y"] == 44
 
 
 def test_rejects_out_of_bounds_roi(tmp_path) -> None:

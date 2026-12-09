@@ -9,6 +9,7 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.storage import VideoStorage
+from trading_intelligence.video.transcription import transcribe_video
 
 logger = logging.getLogger(__name__)
 STAGES = ["probe", "extract_frames", "transcribe", "analyze_transcript",
@@ -39,7 +40,7 @@ def process_video_pipeline(video_id: int) -> None:
     """Run currently implemented stages; market matching remains a review milestone."""
     from trading_intelligence.api.routes import (
         analyze_stored_transcript, analyze_video_chart_frame, detect_video_events,
-        extract_video_frames, probe_stored_video, transcribe_stored_video,
+        extract_video_frames, probe_stored_video,
     )
     factory = get_session_factory()
     completed: list[str] = []
@@ -61,7 +62,12 @@ def process_video_pipeline(video_id: int) -> None:
         completed.append("extract_frames")
         with factory() as session:
             _progress(session, video_id, "processing", "transcribe", completed)
-            transcribe_stored_video(video_id, session=session)
+            from trading_intelligence.core.settings import get_settings
+            transcribe_video(
+                video_id,
+                session,
+                model_size=get_settings().speech_model_size,
+            )
         completed.append("transcribe")
         with factory() as session:
             _progress(session, video_id, "processing", "analyze_transcript", completed)

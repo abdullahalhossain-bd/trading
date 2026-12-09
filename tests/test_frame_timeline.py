@@ -56,3 +56,18 @@ def test_build_timeline_marks_large_residual_for_review() -> None:
 def test_build_timeline_rejects_invalid_inputs(pts, fps, count) -> None:
     with pytest.raises(FrameTimelineError):
         build_frame_timeline(pts, fps=fps, frame_count=count)
+
+
+def test_playback_timestamps_are_relative_to_nonzero_pts_origin() -> None:
+    result = build_frame_timeline(
+        [12.5, 12.9, 13.5, 14.0],
+        fps=1.0,
+        frame_count=2,
+    )
+    assert result["records"][0]["source_pts_seconds"] == 12.5
+    assert result["records"][0]["timestamp_ms"] == 0
+    assert result["records"][1]["timestamp_ms"] == 1000
+
+
+def test_parser_preserves_negative_preroll_pts() -> None:
+    assert parse_ffprobe_frame_pts("-0.040000\n0.000000\n") == [-0.04, 0.0]

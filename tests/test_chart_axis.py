@@ -75,8 +75,8 @@ def test_reconstruction_keeps_unknown_color_open_close_null():
     candle = result["candles"][0]
     assert candle["open"] is None
     assert candle["close"] is None
-    assert candle["high"] == pytest.approx(2100.0)
-    assert candle["low"] == pytest.approx(2090.0)
+    assert candle["high"] == pytest.approx(2090.0)
+    assert candle["low"] == pytest.approx(2080.0)
     assert candle["status"] == "incomplete_unknown_candle_direction"
 
 

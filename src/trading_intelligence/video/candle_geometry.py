@@ -66,7 +66,8 @@ def extract_candle_geometry(
             x0, y0, width, height = (roi[key] for key in ("x", "y", "width", "height"))
         except (KeyError, TypeError) as exc:
             raise CandleGeometryError("ROI requires x, y, width, and height.") from exc
-        if any(isinstance(value, bool) or not isinstance(value, int) for value in (x0, y0, width, height)):
+        coordinates = (x0, y0, width, height)
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in coordinates):
             raise CandleGeometryError("ROI coordinates and dimensions must be integers.")
         if x0 < 0 or y0 < 0 or width <= 0 or height <= 0:
             raise CandleGeometryError("ROI coordinates and dimensions are invalid.")
@@ -145,7 +146,9 @@ def extract_candle_geometry(
                 "width_px": group_width,
                 "height_px": candle_height,
                 "direction_candidate": direction,
-                "body_status": "body_candidate" if body_top is not None else "wick_only_or_unresolved",
+                "body_status": (
+                    "body_candidate" if body_top is not None else "wick_only_or_unresolved"
+                ),
                 "status": "pixel_geometry_candidate_needs_review",
             }
         )

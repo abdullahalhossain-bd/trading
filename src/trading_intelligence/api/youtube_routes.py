@@ -147,7 +147,9 @@ def import_youtube_video(
         session.rollback()
         if stored is not None:
             stored.path.unlink(missing_ok=True)
-        raise HTTPException(status_code=409, detail="This YouTube video is already registered.") from exc
+        raise HTTPException(
+            status_code=409, detail="This YouTube video is already registered."
+        ) from exc
     except Exception:
         session.rollback()
         if stored is not None:

@@ -44,9 +44,10 @@ def validate_youtube_url(url: str) -> str:
         raise ValueError("Only HTTPS URLs from supported YouTube domains are accepted.")
     if host == "youtu.be" and not parsed.path.strip("/"):
         raise ValueError("The YouTube URL does not contain a video ID.")
-    if host != "youtu.be" and parsed.path.rstrip("/") != "/watch" and not any(
-        parsed.path.startswith(prefix)
-        for prefix in ("/shorts/", "/live/", "/embed/")
+    if (
+        host != "youtu.be"
+        and parsed.path.rstrip("/") != "/watch"
+        and not any(parsed.path.startswith(prefix) for prefix in ("/shorts/", "/live/", "/embed/"))
     ):
         raise ValueError("Provide a YouTube watch, shorts, live, or embed video URL.")
     if parsed.path.rstrip("/") == "/watch" and not any(

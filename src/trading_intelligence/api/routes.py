@@ -54,8 +54,8 @@ from trading_intelligence.video.opencv import (
     OpenCVUnavailableError,
     inspect_frame,
 )
-from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.pipeline import process_video_pipeline
+from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])

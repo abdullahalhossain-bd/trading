@@ -46,9 +46,15 @@ def extract_candle_geometry(
     saturated red/green themes, including dark and light backgrounds. Low-
     saturation monochrome candles are intentionally not guessed.
     """
+    integer_thresholds = (min_height, max_width, max_column_gap)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in integer_thresholds):
+        raise ValueError("Geometry thresholds must be integers.")
     if min_height < 3 or max_width < 1 or max_column_gap < 0:
         raise ValueError("Geometry thresholds must be positive and valid.")
-    if not 0 <= saturation_threshold <= 255 or not 0 <= value_threshold <= 255:
+    hsv_thresholds = (saturation_threshold, value_threshold)
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in hsv_thresholds):
+        raise ValueError("HSV thresholds must be integers.")
+    if any(not 0 <= value <= 255 for value in hsv_thresholds):
         raise ValueError("HSV thresholds must be between 0 and 255.")
 
     cv2 = _load_cv2()

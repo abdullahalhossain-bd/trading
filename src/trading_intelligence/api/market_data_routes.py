@@ -50,9 +50,7 @@ def get_mt5_candles(
 ) -> dict[str, object]:
     adapter = _adapter()
     try:
-        candles = adapter.candles(
-            symbol, timeframe, count, include_current=include_current
-        )
+        candles = adapter.candles(symbol, timeframe, count, include_current=include_current)
         return {
             "symbol": symbol,
             "timeframe": timeframe.upper(),

@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from math import isfinite
+from typing import Any
+
+TIMEFRAMES: dict[str, str] = {
+    "M1": "TIMEFRAME_M1",
+    "M2": "TIMEFRAME_M2",
+    "M3": "TIMEFRAME_M3",
+    "M4": "TIMEFRAME_M4",
+    "M5": "TIMEFRAME_M5",
+    "M6": "TIMEFRAME_M6",
+    "M10": "TIMEFRAME_M10",
+    "M12": "TIMEFRAME_M12",
+    "M15": "TIMEFRAME_M15",
+    "M20": "TIMEFRAME_M20",
+    "M30": "TIMEFRAME_M30",
+    "H1": "TIMEFRAME_H1",
+    "H2": "TIMEFRAME_H2",
+    "H3": "TIMEFRAME_H3",
+    "H4": "TIMEFRAME_H4",
+    "H6": "TIMEFRAME_H6",
+    "H8": "TIMEFRAME_H8",
+    "H12": "TIMEFRAME_H12",
+    "D1": "TIMEFRAME_D1",
+    "W1": "TIMEFRAME_W1",
+    "MN1": "TIMEFRAME_MN1",
+}
+
+
+class MetaTrader5UnavailableError(RuntimeError):
+    """Raised when the local MetaTrader 5 terminal or Python package is unavailable."""
+
+
+class MetaTrader5Adapter:
+    """Thin adapter over the user's already-installed and logged-in MT5 terminal.
+
+    The MetaTrader5 Python package communicates with a local Windows terminal.
+    It is intentionally imported lazily so the rest of the platform works on Linux.
+    """
+
+    def __init__(self) -> None:
+        try:
+            import MetaTrader5 as mt5
+        except ImportError as exc:
+            raise MetaTrader5UnavailableError(
+                "Install the optional MetaTrader5 package on Windows and open the MT5 terminal."
+            ) from exc
+        self._mt5 = mt5
+        self._connected = False
+
+    def connect(self) -> dict[str, Any]:
+        if not self._mt5.initialize():
+            raise MetaTrader5UnavailableError(
+                f"MT5 initialize failed: {self._mt5.last_error()}"
+            )
+        self._connected = True
+        terminal = self._mt5.terminal_info()
+        if terminal is None:
+            self.close()
+            raise MetaTrader5UnavailableError("MT5 terminal information is unavailable.")
+        return {
+            "connected": bool(terminal.connected),
+            "trade_allowed": bool(terminal.trade_allowed),
+            "data_source": "MetaTrader5 terminal",
+        }
+
+    def close(self) -> None:
+        if self._connected:
+            self._mt5.shutdown()
+            self._connected = False
+
+    def _select_symbol(self, symbol: str) -> None:
+        if not symbol or len(symbol) > 64:
+            raise ValueError("A valid broker symbol is required.")
+        info = self._mt5.symbol_info(symbol)
+        if info is None:
+            raise ValueError(f"Unknown MT5 broker symbol: {symbol}")
+        if not info.visible and not self._mt5.symbol_select(symbol, True):
+            raise MetaTrader5UnavailableError(
+                f"Could not enable symbol {symbol}: {self._mt5.last_error()}"
+            )
+
+    def candles(
+        self, symbol: str, timeframe: str, count: int, *, include_current: bool = False
+    ) -> list[dict[str, Any]]:
+        self._select_symbol(symbol)
+        timeframe_key = timeframe.upper()
+        constant_name = TIMEFRAMES.get(timeframe_key)
+        if constant_name is None:
+            raise ValueError(f"Unsupported timeframe: {timeframe}")
+        mt5_timeframe = getattr(self._mt5, constant_name, None)
+        if mt5_timeframe is None:
+            raise MetaTrader5UnavailableError(
+                f"The installed MT5 terminal does not expose timeframe {timeframe_key}."
+            )
+        start_pos = 0 if include_current else 1
+        rates = self._mt5.copy_rates_from_pos(symbol, mt5_timeframe, start_pos, count)
+        if rates is None:
+            raise MetaTrader5UnavailableError(
+                f"MT5 candle request failed: {self._mt5.last_error()}"
+            )
+        candles = []
+        for row in rates:
+            values = {
+                key: float(row[key])
+                for key in ("open", "high", "low", "close")
+            }
+            if not all(isfinite(value) for value in values.values()):
+                continue
+            if (
+                values["high"] < max(values["open"], values["close"], values["low"])
+                or values["low"] > min(values["open"], values["close"], values["high"])
+            ):
+                continue
+            timestamp = datetime.fromtimestamp(int(row["time"]), tz=UTC)
+            candles.append(
+                {
+                    "symbol": symbol,
+                    "timeframe": timeframe_key,
+                    "timestamp": timestamp.isoformat(),
+                    **values,
+                    "tick_volume": int(row["tick_volume"]),
+                    "spread": int(row["spread"]),
+                    "real_volume": int(row["real_volume"]),
+                    "is_closed": not include_current,
+                    "source": "mt5",
+                }
+            )
+        return candles
+
+    def latest_tick(self, symbol: str) -> dict[str, Any]:
+        self._select_symbol(symbol)
+        tick = self._mt5.symbol_info_tick(symbol)
+        if tick is None:
+            raise MetaTrader5UnavailableError(
+                f"MT5 tick request failed: {self._mt5.last_error()}"
+            )
+        timestamp_ms = int(tick.time_msc)
+        bid, ask, last = float(tick.bid), float(tick.ask), float(tick.last)
+        if not all(isfinite(value) for value in (bid, ask, last)):
+            raise MetaTrader5UnavailableError("MT5 returned non-finite tick prices.")
+        return {
+            "symbol": symbol,
+            "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
+            "bid": bid,
+            "ask": ask,
+            "last": last,
+            "volume": float(tick.volume),
+            "source": "mt5",
+        }

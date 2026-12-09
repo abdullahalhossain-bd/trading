@@ -26,7 +26,7 @@ def _detect_structure_breaks(
         pivots_by_confirmation.setdefault(pivot["confirmed_at_index"], []).append(pivot)
 
     active_levels: dict[str, dict[str, Any] | None] = {"high": None, "low": None}
-    consumed_pivots: set[int] = set()
+    consumed_pivots: set[tuple[str, int]] = set()
     trend: str | None = None
     events: list[dict[str, Any]] = []
 
@@ -38,12 +38,12 @@ def _detect_structure_breaks(
         low_pivot = active_levels["low"]
         bullish_break = (
             high_pivot is not None
-            and high_pivot["pivot_index"] not in consumed_pivots
+            and ("high", high_pivot["pivot_index"]) not in consumed_pivots
             and candle["close"] > high_pivot["price"]
         )
         bearish_break = (
             low_pivot is not None
-            and low_pivot["pivot_index"] not in consumed_pivots
+            and ("low", low_pivot["pivot_index"]) not in consumed_pivots
             and candle["close"] < low_pivot["price"]
         )
 
@@ -61,8 +61,8 @@ def _detect_structure_breaks(
                     "interpretation_status": "ohlc_derived_unverified",
                 }
             )
-            consumed_pivots.add(high_pivot["pivot_index"])
-            consumed_pivots.add(low_pivot["pivot_index"])
+            consumed_pivots.add(("high", high_pivot["pivot_index"]))
+            consumed_pivots.add(("low", low_pivot["pivot_index"]))
             continue
 
         direction = "bullish" if bullish_break else "bearish"
@@ -85,7 +85,7 @@ def _detect_structure_breaks(
                 "interpretation_status": "ohlc_derived_unverified",
             }
         )
-        consumed_pivots.add(pivot["pivot_index"])
+        consumed_pivots.add((pivot["pivot_type"], pivot["pivot_index"]))
         trend = direction
 
     return events

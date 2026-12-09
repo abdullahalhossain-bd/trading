@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.video.memory import require_available_memory
+
 
 class SpeechRecognitionUnavailableError(RuntimeError):
     """Raised when the optional faster-whisper package is unavailable."""
@@ -120,6 +122,7 @@ def transcribe_audio(
     checkpoint_dir: Path | None = None,
     beam_size: int = 1,
     cpu_threads: int = 6,
+    minimum_available_memory_mb: int = 1024,
 ) -> dict[str, Any]:
     """Transcribe bounded-memory chunks, checkpoint each result, and resume safely."""
     if model_size not in SUPPORTED_MODELS:
@@ -130,6 +133,8 @@ def transcribe_audio(
         raise ValueError("beam_size must be between 1 and 10.")
     if not 1 <= cpu_threads <= 8:
         raise ValueError("cpu_threads must be between 1 and 8.")
+    if not 0 <= minimum_available_memory_mb <= 65536:
+        raise ValueError("minimum_available_memory_mb must be between 0 and 65536.")
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -161,6 +166,7 @@ def transcribe_audio(
                 active_checkpoint_dir = Path(checkpoint_dir) / config_id
 
             model = None
+            memory_available_at_load_mb: int | None = None
             all_segments: list[dict[str, Any]] = []
             detected_language = language
             language_probability = 0.0
@@ -177,6 +183,9 @@ def transcribe_audio(
                 )
                 if checkpoint is None:
                     if model is None:
+                        memory_available_at_load_mb = require_available_memory(
+                            minimum_available_memory_mb
+                        )
                         model = WhisperModel(
                             model_size,
                             device=device,
@@ -236,5 +245,9 @@ def transcribe_audio(
         "language_probability": language_probability,
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
+        "memory_preflight": {
+            "minimum_available_mb": minimum_available_memory_mb,
+            "available_at_model_load_mb": memory_available_at_load_mb,
+        },
         "segments": all_segments,
     }

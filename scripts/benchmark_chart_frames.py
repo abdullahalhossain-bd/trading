@@ -1,4 +1,5 @@
 """Benchmark chart extraction on sampled video frames against broker OHLC exports."""
+
 from __future__ import annotations
 
 import argparse

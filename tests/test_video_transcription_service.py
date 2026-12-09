@@ -1,0 +1,79 @@
+from types import SimpleNamespace
+
+from trading_intelligence.video import transcription
+
+
+class _Session:
+    def __init__(self, video):
+        self.video = video
+        self.committed = False
+
+    def get(self, model, video_id):
+        return self.video if video_id == self.video.id else None
+
+    def commit(self):
+        self.committed = True
+
+    def rollback(self):
+        pass
+
+
+def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, monkeypatch):
+    video = SimpleNamespace(
+        id=7,
+        storage_uri="local-video://sample.mp4",
+        metadata_json={},
+        language=None,
+    )
+    session = _Session(video)
+    storage_root = tmp_path / "videos"
+    storage_root.mkdir()
+    captured = {}
+
+    class _Storage:
+        root = storage_root
+
+        def resolve_uri(self, uri):
+            assert uri == video.storage_uri
+            return tmp_path / "source.mp4"
+
+    def fake_extract_audio(source_path, output_path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"wav")
+        return output_path
+
+    def fake_transcribe_audio(audio_path, **kwargs):
+        captured.update(kwargs)
+        return {
+            "language": "en",
+            "language_probability": 0.99,
+            "segments": [{"start_ms": 0, "end_ms": 1000, "text": "gold"}],
+        }
+
+    monkeypatch.setattr(transcription, "VideoStorage", _Storage)
+    monkeypatch.setattr(transcription, "extract_audio", fake_extract_audio)
+    monkeypatch.setattr(transcription, "transcribe_audio", fake_transcribe_audio)
+    monkeypatch.setattr(transcription, "append_audit", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        transcription,
+        "get_settings",
+        lambda: SimpleNamespace(speech_device="cpu", speech_compute_type="int8"),
+    )
+
+    result = transcription.transcribe_video(
+        video.id,
+        session,
+        model_size="base",
+    )
+
+    assert captured == {
+        "model_size": "base",
+        "language": None,
+        "device": "cpu",
+        "compute_type": "int8",
+    }
+    assert result["model"] == "base"
+    assert result["segment_count"] == 1
+    assert session.committed is True
+    assert video.metadata_json["transcription"]["model"] == "base"
+    assert (storage_root / "processed/video_7/audio/transcript.json").is_file()

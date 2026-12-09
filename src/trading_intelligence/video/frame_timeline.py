@@ -214,7 +214,12 @@ def build_estimated_frame_timeline(
     reason: str | None = None,
 ) -> dict[str, Any]:
     """Create an explicitly estimated timeline when source PTS cannot be read."""
-    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+    if (
+        not isinstance(fps, (int, float))
+        or isinstance(fps, bool)
+        or not math.isfinite(fps)
+        or fps <= 0
+    ):
         raise FrameTimelineError("fps must be a finite positive number.")
     if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count < 1:
         raise FrameTimelineError("frame_count must be a positive integer.")

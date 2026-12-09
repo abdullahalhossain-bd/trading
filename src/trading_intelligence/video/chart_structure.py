@@ -145,6 +145,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
     # Separate dense candle bodies from thin upper/lower wick pixels within each
     # connected color component. This is a geometry heuristic, not OHLC recovery.
     candle_geometry = []
+    candle_geometry_rejected = []
+    max_body_width = max(18, int(round(width * 0.04)))
     for component in components:
         box = component["bbox"]
         x0, y0 = box["x"], box["y"]
@@ -201,11 +203,34 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         lower_wick_ratio = lower_length / full_range_height
         body_to_range_ratio = body_height / full_range_height
         total_wick_ratio = (upper_length + lower_length) / full_range_height
-        geometry_quality = (
-            "medium_heuristic"
-            if body_width <= 18 and body_height >= 3 and body_fill_ratio >= 0.55
-            else "low_heuristic"
-        )
+        validation_reasons = []
+        if body_width > max_body_width:
+            validation_reasons.append("body_width_exceeds_candle_limit")
+        if body_height < 3:
+            validation_reasons.append("body_height_below_minimum")
+        if body_fill_ratio < 0.55:
+            validation_reasons.append("body_fill_below_minimum")
+        if body_height / max(body_width, 1) < 0.25:
+            validation_reasons.append("body_shape_too_flat_for_candle")
+
+        if validation_reasons:
+            candle_geometry_rejected.append(
+                {
+                    "color_class": component["color_class"],
+                    "bbox": box,
+                    "body_bbox": {
+                        "x": body_x0,
+                        "y": body_y0,
+                        "width": body_width,
+                        "height": body_height,
+                    },
+                    "rejection_reasons": validation_reasons,
+                    "interpretation_status": "rejected_heuristic_candidate",
+                }
+            )
+            continue
+
+        geometry_quality = "medium_heuristic"
         candle_geometry.append(
             {
                 "color_class": component["color_class"],
@@ -236,6 +261,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "body_fill_ratio": round(body_fill_ratio, 4),
                 },
                 "geometry_quality": geometry_quality,
+                "validation_status": "passed_heuristic_filters",
                 "separation_status": (
                     "body_and_connected_wick_candidates"
                     if upper_length or lower_length
@@ -256,10 +282,12 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         ),
         "candle_component_candidates": components[:1000],
         "candle_geometry_candidates": candle_geometry[:1000],
+        "candle_geometry_rejected_candidates": candle_geometry_rejected[:1000],
         "line_candidates": lines[:100],
         "counts": {
             "color_components": len(components),
             "candle_geometry_candidates": len(candle_geometry),
+            "candle_geometry_rejected": len(candle_geometry_rejected),
             "upper_wicks_detected": sum(c["upper_wick"]["length_px"] > 0 for c in candle_geometry),
             "lower_wicks_detected": sum(c["lower_wick"]["length_px"] > 0 for c in candle_geometry),
             "bullish_color_components": sum(
@@ -273,8 +301,9 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         },
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Colored components and separated body/wick geometry are heuristic candidates, "
-            "not confirmed candlesticks.",
+            "Geometry candidates pass conservative body-width, body-height, fill-density, "
+            "and body-shape filters; rejected candidates remain available for review.",
+            "Passing geometry filters does not confirm that a colored component is a candlestick.",
             "Body/wick separation uses row pixel density; thin bodies, hollow candles, "
             "and overlays may be misclassified.",
             "Shape metrics are normalized pixel proportions, not calibrated price or "

@@ -789,7 +789,13 @@ def analyze_calibrated_chart_frame(
     fps = extraction.get("fps")
     if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
         raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")
-    timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
+    timestamp_info = load_frame_timestamp(frame_dir, frame_index) or {
+        "timestamp_ms": round((frame_index - 1) * 1000 / float(fps)),
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "pts_mapping_status": "not_available",
+        "pts_mapping_delta_ms": None,
+    }
+    timestamp_ms = timestamp_info["timestamp_ms"]
     evidence_dir = storage.root / "processed" / f"video_{video.id}" / "chart_evidence"
     evidence_path = evidence_dir / f"frame_{frame_index:06d}.json"
 
@@ -812,7 +818,8 @@ def analyze_calibrated_chart_frame(
                 "symbol": calibration["symbol"],
                 "timeframe_seconds": calibration["timeframe_seconds"],
                 "calibration_id": calibration.get("calibration_id"),
-                "timestamp_basis": "constant_rate_playback_estimate",
+                "timestamp_basis": timestamp_info["timestamp_basis"],
+                "pts_mapping_status": timestamp_info.get("pts_mapping_status"),
             },
         )
     except (ChartMappingError, ValueError, TypeError) as exc:
@@ -837,6 +844,7 @@ def analyze_calibrated_chart_frame(
             "broker": calibration["broker"],
             "symbol": calibration["symbol"],
             "calibration_id": calibration.get("calibration_id"),
+            **timestamp_info,
             "result": result,
         },
         confidence=None,

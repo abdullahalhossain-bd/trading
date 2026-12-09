@@ -62,7 +62,6 @@ def test_pipeline_does_not_auto_select_ambiguous_roi(tmp_path, monkeypatch) -> N
     assert result["geometry"] is None
 
 
-
 def test_pipeline_verifies_complete_reconstruction_against_mt5(tmp_path) -> None:
     image_path = tmp_path / "chart.png"
     _chart(image_path)

@@ -1,4 +1,4 @@
-﻿from datetime import UTC, datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -60,10 +60,22 @@ def test_exness_calendar_reports_missing_candle_during_open_session():
     assert gaps[0]["missing_timestamps"] == ["2026-12-08T19:20:00+00:00"]
 
 
-def test_exness_calendar_skips_weekend_and_friday_close():
+def test_exness_calendar_reports_sunday_reopen_bars_after_weekend():
     candles = [
         bar(datetime(2026, 12, 11, 21, 55, tzinfo=UTC)),
         bar(datetime(2026, 12, 14, 0, 0, tzinfo=UTC)),
+    ]
+    gaps = find_candle_gaps(candles, timeframe="M5", calendar="exness_xauusd")
+    assert len(gaps) == 1
+    assert gaps[0]["missing_count"] == 11
+    assert gaps[0]["missing_timestamps"][0] == "2026-12-13T23:05:00+00:00"
+    assert gaps[0]["missing_timestamps"][-1] == "2026-12-13T23:55:00+00:00"
+
+
+def test_exness_calendar_skips_friday_close_until_sunday_reopen():
+    candles = [
+        bar(datetime(2026, 12, 11, 21, 55, tzinfo=UTC)),
+        bar(datetime(2026, 12, 13, 23, 5, tzinfo=UTC)),
     ]
     gaps = find_candle_gaps(candles, timeframe="M5", calendar="exness_xauusd")
     assert gaps == []

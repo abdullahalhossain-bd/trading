@@ -4,8 +4,8 @@ import pytest
 
 from trading_intelligence.video.frame_timeline import (
     FrameTimelineError,
-    build_frame_timeline,
     build_estimated_frame_timeline,
+    build_frame_timeline,
     load_frame_timestamp,
     load_frame_timestamps,
     parse_ffprobe_frame_pts,

@@ -46,9 +46,9 @@ class MarketTickRepository:
                     self.session.add(MarketTick(**row))
             self.session.commit()
             return len(rows)
-        self.session.execute(statement)
+        result = self.session.execute(statement)
         self.session.commit()
-        return len(rows)
+        return max(result.rowcount or 0, 0)
 
     def _normalize(self, item: dict) -> dict:
         timestamp_ms = int(item["timestamp_ms"])

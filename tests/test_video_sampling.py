@@ -76,3 +76,8 @@ def test_chart_ocr_selection_handles_empty_and_rejects_invalid_values() -> None:
         select_chart_ocr_frame_indices(10, fps=0)
     with pytest.raises(ValueError, match="frame_count"):
         select_chart_ocr_frame_indices(-1, fps=1.0)
+
+
+def test_chart_ocr_selection_rejects_boolean_interval() -> None:
+    with pytest.raises(ValueError, match="interval_seconds"):
+        select_chart_ocr_frame_indices(10, fps=1.0, interval_seconds=True)

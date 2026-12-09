@@ -73,6 +73,7 @@ See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer imp
 ## Milestone 5 — Strategy learning and validation
 - [x] Confirmed multi-timeframe structure context; unfinished higher-timeframe bars are excluded as of the analysis timestamp.
 - [x] Evidence-linked strategy hypotheses from sweep → displacement → confirmed structure-break sequences.
+- [x] Conservative lexical/time-proximity alignment between narration segments and chart events; links remain unverified until human review.
 - [x] Conservative OHLC research backtest: next-bar-open entries, explicit stop/target, stop-first ambiguous fills, spread/slippage/commission costs.
 - [x] Chronological expanding walk-forward evaluation for fixed, pre-specified signals.
 - [ ] Strategy profile persistence, narration-to-rule semantic review and human approval workflow.

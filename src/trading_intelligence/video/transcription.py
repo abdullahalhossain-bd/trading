@@ -6,6 +6,8 @@ import json
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from trading_intelligence.core.settings import get_settings
+
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
@@ -36,16 +38,13 @@ def transcribe_video(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
         audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
+        settings = get_settings()
         result = transcribe_audio(
             audio_path,
             model_size=model_size,
             language=language,
-            device=__import__(
-                "trading_intelligence.core.settings", fromlist=["get_settings"]
-            ).get_settings().speech_device,
-            compute_type=__import__(
-                "trading_intelligence.core.settings", fromlist=["get_settings"]
-            ).get_settings().speech_compute_type,
+            device=settings.speech_device,
+            compute_type=settings.speech_compute_type,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

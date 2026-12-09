@@ -41,7 +41,9 @@ def test_ledger_merges_modalities_in_playback_order_and_preserves_provenance() -
     ]
     assert result["records"][2]["source_id"] == "frame_000002.jpg"
     assert result["records"][2]["quality"] == 0.91
-    assert all(record["evidence_status"] == "unverified_observation" for record in result["records"])
+    assert all(
+        record["evidence_status"] == "unverified_observation" for record in result["records"]
+    )
 
 
 def test_ledger_rejects_invalid_timestamps() -> None:

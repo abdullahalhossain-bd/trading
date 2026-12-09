@@ -52,6 +52,9 @@ def get_collector_runs(
                 "finished_at": run.finished_at.isoformat(),
                 "candles_received": run.candles_received,
                 "candles_upserted": run.candles_upserted,
+                "ticks_received": run.ticks_received,
+                "ticks_upserted": run.ticks_upserted,
+                "gaps_detected": run.gaps_detected,
                 "error_count": run.error_count,
                 "details": run.details,
             }

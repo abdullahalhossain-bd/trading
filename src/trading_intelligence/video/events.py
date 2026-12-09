@@ -15,7 +15,6 @@ class EventFrameReadError(RuntimeError):
 _FRAME_INDEX = re.compile(r"^frame_(\d+)\.jpg$", re.IGNORECASE)
 
 
-
 def classify_chart_transition(
     change_score: float,
     *,

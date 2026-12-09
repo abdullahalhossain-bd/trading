@@ -5,7 +5,7 @@ bar open. This is a research harness, not a broker simulator or live executor.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from math import isfinite
 from typing import Any
 
@@ -192,5 +192,87 @@ def run_ohlc_research_backtest(
             "No tick-level fills, partial fills, swap, financing, market impact or broker rules are modelled.",
             "Fixed quantity is not risk-based position sizing.",
             "This is not evidence of future profitability or a live execution engine.",
+        ],
+    }
+
+
+
+def walk_forward_research_evaluation(
+    candles: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    folds: int = 3,
+    quantity: float = 1.0,
+    spread_bps: float = 0.0,
+    slippage_bps: float = 0.0,
+    commission_bps: float = 0.0,
+) -> dict[str, Any]:
+    """Evaluate fixed, pre-specified signals over chronological expanding folds.
+
+    This does not optimize parameters. Each test fold is strictly later than
+    its training-history window; only signals inside the test window are run.
+    A separate strategy-training process must not inspect a fold's test data.
+    """
+    if type(folds) is not int or not 2 <= folds <= 10:
+        raise BacktestInputError("folds must be an integer between 2 and 10.")
+    if not isinstance(candles, list) or len(candles) < (folds + 1) * 2:
+        raise BacktestInputError("Not enough candles for the requested walk-forward folds.")
+    if not isinstance(signals, list):
+        raise BacktestInputError("signals must be a list.")
+    test_size = (len(candles) - 2) // folds
+    initial_train_size = len(candles) - test_size * folds
+    reports = []
+    all_trades = []
+    for fold_index in range(folds):
+        start = initial_train_size + fold_index * test_size
+        end = len(candles) if fold_index == folds - 1 else start + test_size
+        test_candles = candles[start:end]
+        test_start = _timestamp(test_candles[0].get("timestamp"), "test_start")
+        test_end = _timestamp(test_candles[-1].get("timestamp"), "test_end")
+        fold_signals = [
+            signal
+            for signal in signals
+            if isinstance(signal, dict)
+            and test_start <= _timestamp(signal.get("timestamp"), "signal.timestamp") < test_end
+        ]
+        report = run_ohlc_research_backtest(
+            test_candles,
+            fold_signals,
+            quantity=quantity,
+            spread_bps=spread_bps,
+            slippage_bps=slippage_bps,
+            commission_bps=commission_bps,
+        )
+        reports.append(
+            {
+                "fold": fold_index + 1,
+                "training_history_start": _timestamp(candles[0]["timestamp"], "training_start").isoformat(),
+                "training_history_end": _timestamp(candles[start - 1]["timestamp"], "training_end").isoformat(),
+                "test_start": test_start.isoformat(),
+                "test_end": test_end.isoformat(),
+                "trade_count": report["trade_count"],
+                "net_pnl": report["net_pnl"],
+                "profit_factor": report["profit_factor"],
+                "win_rate": report["win_rate"],
+                "max_drawdown_absolute": report["max_drawdown_absolute"],
+            }
+        )
+        all_trades.extend(report["trades"])
+    profits = [trade["net_pnl"] for trade in all_trades if trade["net_pnl"] > 0]
+    losses = [trade["net_pnl"] for trade in all_trades if trade["net_pnl"] < 0]
+    return {
+        "schema_version": "walk_forward_research_v1",
+        "status": "out_of_sample_research_only",
+        "fold_count": folds,
+        "total_oos_trade_count": len(all_trades),
+        "total_oos_net_pnl": sum(trade["net_pnl"] for trade in all_trades),
+        "aggregate_profit_factor": sum(profits) / abs(sum(losses)) if losses else None,
+        "folds": reports,
+        "trades": all_trades,
+        "limitations": [
+            "This evaluates fixed signals; it does not train or optimize a strategy.",
+            "Signal generation and parameter selection must use training history only.",
+            "Small samples and repeated experimentation can still overfit the research process.",
+            "No tick-level execution, financing, margin, portfolio exposure or broker rules are modelled.",
         ],
     }

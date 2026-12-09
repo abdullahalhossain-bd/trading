@@ -1,8 +1,12 @@
 import json
+import logging
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 class FFmpegUnavailableError(RuntimeError):
@@ -72,55 +76,119 @@ def probe_video(video_path: Path, timeout_seconds: int = 30) -> dict[str, Any]:
     }
 
 
+def _contiguous_frame_count(output_dir: Path) -> int:
+    """Return the number of sequential frames beginning at frame 000001."""
+    existing = {
+        int(path.stem.removeprefix("frame_"))
+        for path in output_dir.glob("frame_*.jpg")
+        if path.stem.removeprefix("frame_").isdigit()
+    }
+    count = 0
+    while count + 1 in existing:
+        candidate = output_dir / f"frame_{count + 1:06d}.jpg"
+        try:
+            with candidate.open("rb") as image_file:
+                valid_jpeg = image_file.read(2) == b"\xff\xd8"
+                image_file.seek(-2, 2)
+                valid_jpeg = valid_jpeg and image_file.read(2) == b"\xff\xd9"
+        except (OSError, ValueError):
+            valid_jpeg = False
+        if not valid_jpeg:
+            break
+        count += 1
+    for index in existing:
+        if index > count:
+            (output_dir / f"frame_{index:06d}.jpg").unlink(missing_ok=True)
+    return count
+
+
 def extract_frames(
     video_path: Path,
     output_dir: Path,
     *,
     fps: float = 0.2,
     max_frames: int = 500,
-    timeout_seconds: int = 600,
+    timeout_seconds: int = 180,
+    chunk_frames: int = 300,
 ) -> list[Path]:
-    """Extract timestamp-ordered JPEG frames at a bounded sampling rate."""
+    """Extract frames in bounded, resumable chunks without deleting completed frames.
+
+    Each FFmpeg invocation handles at most chunk_frames images. Completed chunks are
+    moved into the final numbered sequence. A later call resumes after the last
+    contiguous frame if a subsequent chunk times out.
+    """
     if not 0.01 <= fps <= 2.0:
         raise ValueError("fps must be between 0.01 and 2.0.")
     if not 1 <= max_frames <= 5000:
         raise ValueError("max_frames must be between 1 and 5000.")
+    if timeout_seconds < 1:
+        raise ValueError("timeout_seconds must be positive.")
+    if not 1 <= chunk_frames <= 1000:
+        raise ValueError("chunk_frames must be between 1 and 1000.")
 
     binary = _require_binary("ffmpeg")
     output_dir.mkdir(parents=True, exist_ok=True)
-    for stale_frame in output_dir.glob("frame_*.jpg"):
-        stale_frame.unlink()
+    completed = min(_contiguous_frame_count(output_dir), max_frames)
 
-    pattern = output_dir / "frame_%06d.jpg"
-    command = [
-        binary,
-        "-nostdin",
-        "-v",
-        "error",
-        "-i",
-        str(video_path),
-        "-map",
-        "0:v:0",
-        "-vf",
-        f"fps={fps:.4f}",
-        "-frames:v",
-        str(max_frames),
-        "-q:v",
-        "2",
-        "-y",
-        str(pattern),
-    ]
-    try:
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=timeout_seconds,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise MediaProcessingError("FFmpeg frame extraction timed out.") from exc
+    while completed < max_frames:
+        requested = min(chunk_frames, max_frames - completed)
+        start_seconds = completed / fps
+        with tempfile.TemporaryDirectory(prefix=".ffmpeg_chunk_", dir=output_dir) as temp:
+            temp_dir = Path(temp)
+            pattern = temp_dir / "chunk_%06d.jpg"
+            command = [
+                binary,
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                f"{start_seconds:.6f}",
+                "-i",
+                str(video_path),
+                "-map",
+                "0:v:0",
+                "-vf",
+                f"fps={fps:.8f}",
+                "-frames:v",
+                str(requested),
+                "-q:v",
+                "2",
+                "-y",
+                str(pattern),
+            ]
+            try:
+                result = subprocess.run(
+                    command,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_seconds,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise MediaProcessingError(
+                    f"FFmpeg frame extraction timed out in chunk after {completed} frames; "
+                    "completed frames were preserved and the next run can resume."
+                ) from exc
 
-    if result.returncode != 0:
-        raise MediaProcessingError(result.stderr.strip() or "FFmpeg frame extraction failed.")
-    return sorted(output_dir.glob("frame_*.jpg"))
+            if result.returncode != 0:
+                raise MediaProcessingError(
+                    result.stderr.strip() or "FFmpeg frame extraction failed."
+                )
+
+            chunk_paths = sorted(temp_dir.glob("chunk_*.jpg"))
+            if not chunk_paths:
+                break
+            for offset, chunk_path in enumerate(chunk_paths, start=1):
+                destination = output_dir / f"frame_{completed + offset:06d}.jpg"
+                shutil.move(str(chunk_path), str(destination))
+            completed += len(chunk_paths)
+            logger.info(
+                "FFmpeg extraction progress: %s/%s frames (%.1f%%)",
+                completed,
+                max_frames,
+                100 * completed / max_frames,
+            )
+            if len(chunk_paths) < requested:
+                break
+
+    return sorted(output_dir.glob("frame_*.jpg"))[:max_frames]

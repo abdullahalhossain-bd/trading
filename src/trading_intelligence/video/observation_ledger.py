@@ -1,6 +1,5 @@
-from typing import Any
 from collections.abc import Iterable
-
+from typing import Any
 
 MAX_OBSERVATIONS = 100_000
 _MODALITY_ORDER = {

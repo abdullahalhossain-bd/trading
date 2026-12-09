@@ -71,6 +71,8 @@ After import, use the returned video_id with:
 - POST /api/v1/videos/{id}/analyze-transcript to extract timestamped trading terminology.
 - GET /api/v1/videos/{id}/timeline to combine transcript and persisted visual events.
 
+The YouTube importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
+
 The YouTube importer does not bypass DRM, sign-in restrictions or private-video access controls.
 Only import videos you have permission to download and store. YouTube availability and download
 compatibility can change independently of this project. Keep the API bound to localhost.

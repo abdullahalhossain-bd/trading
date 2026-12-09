@@ -47,7 +47,7 @@ downloadable or that its audio/video streams are available to yt-dlp.
 Use the returned video_id:
 
 1. POST /api/v1/videos/{video_id}/probe
-2. POST /api/v1/videos/{video_id}/extract-frames
+2. POST /api/v1/videos/{video_id}/extract-frames (manual endpoint defaults to 0.2 FPS; the automatic pipeline plans up to 1 FPS and 5,000 frames)
 3. POST /api/v1/videos/{video_id}/transcribe
 4. POST /api/v1/videos/{video_id}/analyze-transcript
 5. POST /api/v1/videos/{video_id}/detect-events

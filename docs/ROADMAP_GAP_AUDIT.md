@@ -28,8 +28,8 @@ No live-trading capability should be enabled until the validation, backtest, por
 | 10. MT5 market data | Implemented foundation | Verify actual broker symbols/specifications on the user's terminal; collector supervision/reconnect monitoring; long-range completeness and reconciliation; validate stored bars/ticks against terminal; preserve broker/account provenance. |
 | 11. Chart-to-MT5 verification | Partial foundation | Generate chart OHLC candidates from pixels; feed calibrated axis + exact video-market mapping into matcher; persist per-candle verification and field-level errors; real-video acceptance tests. |
 | 12. Market structure and pattern analysis | Implemented analytical foundation | Confirmed multi-timeframe context now excludes unfinished higher-timeframe bars; still validate detector behavior across symbols/timeframes/regimes, parameter sensitivity and causal correctness on real broker data. |
-| 13. Strategy knowledge extraction | Partial foundation | Evidence-linked sweep/displacement/structure-break hypotheses are emitted with explicit conditions and provenance; narration-to-rule extraction, exceptions, invalidation semantics, persistence/versioning and human approval remain. |
-| 14. Backtesting and validation | Research foundation | A conservative OHLC research simulator now uses next-bar-open fills, stop-first ambiguity and spread/slippage/commission costs; chronological fixed-signal walk-forward evaluation is available. Still required: real MT5 integration, swap/margin/tick fills, latency, portfolio accounting, strategy fitting only on train folds, look-ahead audits, benchmarks and robustness gates. |
+| 13. Strategy knowledge extraction | Research foundation | Evidence-linked hypotheses, conservative narration/chart time-keyword candidates, an end-to-end multi-timeframe research orchestrator, and an append-only SQLite version/approval registry exist. Context-aware narration semantics, exceptions/invalidation rules and API/UI integration remain. |
+| 14. Backtesting and validation | Research foundation | Conservative OHLC simulation, fixed-signal chronological walk-forward evaluation, cost-sensitivity scenarios and a timezone-aware MT5/broker CSV importer exist. Still required: run on actual broker exports, verify symbol/timeframe coverage and costs, model swap/margin/tick fills/latency/portfolio accounting, add strategy fitting strictly within train folds, benchmark and robustness gates. |
 | 15. RAG / intelligence reasoning | Not implemented | Local searchable evidence store, embeddings/index, retrieval with timestamp/source citations, contradiction handling, confidence/abstention and reproducible answers. Keep optional local models free/open-source. |
 | 16. Portfolio and risk governance | Partial foundation | Risk gate currently always denies execution. Add independently tested max-risk, exposure/correlation, drawdown, daily loss, leverage/margin, stale-data, spread, session and kill-switch checks; immutable approvals and audit trails. |
 | 17. Broker execution | Not implemented (intentionally) | Only after all gates: MT5 demo adapter, idempotent order state machine, reconciliation, partial-fill/reject handling, disconnect recovery, manual approval and emergency stop. Live trading remains disabled until separate formal approval. |
@@ -54,10 +54,10 @@ No live-trading capability should be enabled until the validation, backtest, por
 9. Report expectancy, profit factor, drawdown, trade count, exposure and confidence intervals; reject strategies that fail minimum sample/robustness criteria.
 
 ### P2 — make the platform usable and reliable
-10. Build local evidence search/RAG with citations and contradiction handling.
-11. Add durable jobs, progress/cancellation/retry and resource-aware worker scheduling.
-12. Build the dashboard and review workflow.
-13. Harden authentication, authorization, backups, monitoring and release automation.
+10. Run imported MT5 history through the research package; validate symbol, timezone/DST, gaps and costs against the terminal.\n11. Build local evidence search/RAG with citations and contradiction handling.
+12. Add durable jobs, progress/cancellation/retry and resource-aware worker scheduling.
+13. Build the dashboard and review workflow.
+14. Harden authentication, authorization, backups, monitoring and release automation.
 
 ### P3 — execution only after explicit governance approval
 14. Add demo-only MT5 order adapter and reconciliation.

@@ -5,6 +5,7 @@ import json
 import subprocess
 import tempfile
 import time
+import wave
 from pathlib import Path
 
 
@@ -69,6 +70,8 @@ def main() -> int:
         sample = Path(temp_dir) / "sample_16khz_mono.wav"
         extract_sample(args.audio.resolve(), sample, args.start_seconds, args.duration_seconds)
 
+        with wave.open(str(sample), "rb") as wav_file:
+            audio_seconds = wav_file.getnframes() / wav_file.getframerate()
         process = psutil.Process() if psutil else None
         rss_before_mb = process.memory_info().rss / (1024 * 1024) if process else None
         started = time.perf_counter()
@@ -91,7 +94,6 @@ def main() -> int:
         elapsed = time.perf_counter() - started
         rss_after_mb = process.memory_info().rss / (1024 * 1024) if process else None
 
-    audio_seconds = args.duration_seconds
     result = {
         "backend": "faster-whisper",
         "model": args.model,

@@ -33,9 +33,7 @@ def test_low_phase_response_does_not_claim_viewport_shift() -> None:
     [(-1.0, 0.0, 0.0), (100.0, 0.0, 0.0)],
 )
 def test_classifier_never_uses_unverified_semantics(change, shift, response) -> None:
-    result = classify_chart_transition(
-        change, shift_x=shift, phase_response=response
-    )
+    result = classify_chart_transition(change, shift_x=shift, phase_response=response)
     assert result in {
         "minor_change",
         "scene_change_candidate",

@@ -53,7 +53,7 @@ def test_frame_extraction_uses_chunks_and_returns_ordered_frames(monkeypatch, tm
         pattern = Path(command[-1])
         count = int(command[command.index("-frames:v") + 1])
         for index in range(1, count + 1):
-            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\\xff\\xd8frame\\xff\\xd9")
+            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\xff\xd8frame\xff\xd9")
         return Mock(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
@@ -79,9 +79,9 @@ def test_frame_extraction_resumes_existing_contiguous_frames(monkeypatch, tmp_pa
     monkeypatch.setattr(ffmpeg, "_require_binary", lambda _name: "ffmpeg")
     output_dir = tmp_path / "frames"
     output_dir.mkdir()
-    (output_dir / "frame_000001.jpg").write_bytes(b"\\xff\\xd8existing one\\xff\\xd9")
-    (output_dir / "frame_000002.jpg").write_bytes(b"\\xff\\xd8existing two\\xff\\xd9")
-    (output_dir / "frame_000009.jpg").write_bytes(b"\\xff\\xd8orphan\\xff\\xd9")
+    (output_dir / "frame_000001.jpg").write_bytes(b"\xff\xd8existing one\xff\xd9")
+    (output_dir / "frame_000002.jpg").write_bytes(b"\xff\xd8existing two\xff\xd9")
+    (output_dir / "frame_000009.jpg").write_bytes(b"\xff\xd8orphan\xff\xd9")
 
     calls = []
 
@@ -89,7 +89,7 @@ def test_frame_extraction_resumes_existing_contiguous_frames(monkeypatch, tmp_pa
         calls.append(command)
         pattern = Path(command[-1])
         for index in range(1, 3):
-            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\\xff\\xd8new\\xff\\xd9")
+            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\xff\xd8new\xff\xd9")
         return Mock(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
@@ -107,7 +107,7 @@ def test_frame_extraction_resumes_existing_contiguous_frames(monkeypatch, tmp_pa
     assert len(calls) == 1
     assert calls[0][calls[0].index("-ss") + 1] == "2.000000"
     assert not (output_dir / "frame_000009.jpg").exists()
-    assert (output_dir / "frame_000001.jpg").read_bytes() == b"\\xff\\xd8existing one\\xff\\xd9"
+    assert (output_dir / "frame_000001.jpg").read_bytes() == b"\xff\xd8existing one\xff\xd9"
 
 
 def test_frame_extraction_preserves_completed_chunks_on_timeout(monkeypatch, tmp_path) -> None:
@@ -117,7 +117,7 @@ def test_frame_extraction_preserves_completed_chunks_on_timeout(monkeypatch, tmp
     def fake_run(command, **_kwargs):
         pattern = Path(command[-1])
         for index in range(1, 3):
-            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\\xff\\xd8frame\\xff\\xd9")
+            (pattern.parent / f"chunk_{index:06d}.jpg").write_bytes(b"\xff\xd8frame\xff\xd9")
         if command[command.index("-ss") + 1] == "2.000000":
             raise ffmpeg.subprocess.TimeoutExpired(command, 1)
         return Mock(returncode=0, stdout="", stderr="")

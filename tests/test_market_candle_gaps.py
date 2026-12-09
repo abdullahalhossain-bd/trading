@@ -22,7 +22,7 @@ def test_continuous_calendar_reports_missing_intraday_bar():
 def test_weekday_calendar_skips_weekend_bars():
     candles = [
         bar(datetime(2026, 12, 11, 23, 55, tzinfo=UTC)),  # Friday
-        bar(datetime(2026, 12, 14, 0, 10, tzinfo=UTC)),   # Monday
+        bar(datetime(2026, 12, 14, 0, 0, tzinfo=UTC)),   # Monday
     ]
     gaps = find_candle_gaps(candles, timeframe="M5", calendar="weekdays")
     assert gaps == []

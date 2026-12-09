@@ -141,3 +141,23 @@ def load_frame_timestamp(frame_dir: Path, frame_index: int) -> dict[str, Any] | 
         "pts_mapping_delta_ms": record.get("mapping_delta_ms"),
         "source_frame_index": record.get("source_frame_index"),
     }
+
+
+def load_frame_timestamps(frame_dir: Path) -> dict[int, int]:
+    """Load mapped playback timestamps keyed by sampled frame index."""
+    path = frame_dir / "frame_timeline.json"
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    result: dict[int, int] = {}
+    for record in data.get("records", []):
+        if not isinstance(record, dict):
+            continue
+        index = record.get("frame_index")
+        timestamp = record.get("timestamp_ms")
+        if (
+            isinstance(index, int) and not isinstance(index, bool) and index > 0
+            and isinstance(timestamp, int) and not isinstance(timestamp, bool) and timestamp >= 0
+        ):
+            result[index] = timestamp
+    return result

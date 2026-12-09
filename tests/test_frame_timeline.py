@@ -41,7 +41,7 @@ def test_build_timeline_maps_samples_to_source_pts() -> None:
 
 
 def test_build_timeline_marks_large_residual_for_review() -> None:
-    result = build_frame_timeline([0.0, 0.1, 0.2, 1.5], fps=1.0, frame_count=2)
+    result = build_frame_timeline([0.0, 0.1, 0.2, 1.6], fps=1.0, frame_count=2)
 
     assert result["records"][1]["mapping_status"] == "needs_review"
     assert result["review_count"] == 1

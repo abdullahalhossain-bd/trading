@@ -19,11 +19,11 @@ The local API includes CRUD-style registration and retrieval endpoints for trade
 sources, videos, evidence, strategies and append-only strategy versions. Important writes
 append a SHA-256 hash-linked audit event in the same database transaction.
 
-- API docs: `http://127.0.0.1:8000/docs`
-- API prefix: `/api/v1`
-- Run `alembic upgrade head` before using data endpoints.
+- API docs: http://127.0.0.1:8000/docs
+- API prefix: /api/v1
+- Run alembic upgrade head before using data endpoints.
 - The API has no authentication and is intended for local development only. Keep it bound to
-  `127.0.0.1`; do not expose it to the public internet.
+  127.0.0.1; do not expose it to the public internet.
 
 See [docs/FREE_ONLY_POLICY.md](docs/FREE_ONLY_POLICY.md) for the mandatory no-paid-services policy.
 
@@ -43,40 +43,43 @@ deployment approvals are implemented and tested.
 - Python 3.11 or newer
 - FFmpeg and ffprobe available on PATH
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev,video,speech]"
-Copy-Item .env.example .env
-alembic upgrade head
-```
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    pip install -e ".[dev,video,speech,youtube]"
+    Copy-Item .env.example .env
+    alembic upgrade head
 
 ## Run the API
 
-```powershell
-uvicorn trading_intelligence.api.main:app --reload
-```
+    uvicorn trading_intelligence.api.main:app --reload
 
-Open `http://127.0.0.1:8000/health` and Swagger at `http://127.0.0.1:8000/docs`.
+Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 
 ## Video and speech intelligence
 
-Upload a video using `POST /api/v1/videos/upload`, then call
-`POST /api/v1/videos/{id}/probe` and `POST /api/v1/videos/{id}/extract-frames`.
-Optionally inspect frames with `POST /api/v1/videos/{id}/inspect-frames`.
+A local video can be uploaded using POST /api/v1/videos/upload. A user-provided YouTube
+video URL can be imported using POST /api/v1/videos/import-youtube with JSON
+{"url":"https://www.youtube.com/watch?v=VIDEO_ID"}. The YouTube importer uses optional
+yt-dlp locally, rejects non-YouTube hosts and playlists, stores a generated local filename,
+records a SHA-256 checksum, and is idempotent by YouTube video ID.
 
-Call `POST /api/v1/videos/{id}/transcribe` to extract mono 16 kHz WAV audio and run local
-multilingual transcription with faster-whisper. The default model is `base` on CPU/INT8;
-the first run downloads model weights. The endpoint returns timestamped segments and saves
-the transcript under `data/videos/processed/video_<id>/audio/`. No paid API is used.
+After import, use the returned video_id with:
+- POST /api/v1/videos/{id}/probe to inspect media streams and duration.
+- POST /api/v1/videos/{id}/extract-frames to sample visual frames.
+- POST /api/v1/videos/{id}/transcribe to run local multilingual faster-whisper.
+- POST /api/v1/videos/{id}/analyze-transcript to extract timestamped trading terminology.
+- GET /api/v1/videos/{id}/timeline to combine transcript and persisted visual events.
 
-See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) for the full workflow and limitations.
+The YouTube importer does not bypass DRM, sign-in restrictions or private-video access controls.
+Only import videos you have permission to download and store. YouTube availability and download
+compatibility can change independently of this project. Keep the API bound to localhost.
+
+See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) and
+[docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for workflow details and limitations.
 
 ## Tests and checks
 
-```powershell
-pytest
-ruff check .
-ruff format --check .
-```
+    pytest
+    ruff check .
+    ruff format --check .

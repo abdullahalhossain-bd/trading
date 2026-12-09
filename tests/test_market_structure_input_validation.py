@@ -35,8 +35,9 @@ def test_market_structure_rejects_non_object_candles(invalid_candle):
     ],
 )
 def test_market_structure_rejects_non_integer_window_parameters(parameter, value, message):
+    kwargs = {"left_bars": 1, "right_bars": 1, parameter: value}
     with pytest.raises(ValueError, match=message):
-        analyze_market_structure(_candles(), left_bars=1, right_bars=1, **{parameter: value})
+        analyze_market_structure(_candles(), **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -51,8 +52,9 @@ def test_market_structure_rejects_non_integer_window_parameters(parameter, value
     ],
 )
 def test_market_structure_rejects_non_finite_or_non_numeric_parameters(parameter, value):
+    kwargs = {"left_bars": 1, "right_bars": 1, parameter: value}
     with pytest.raises(ValueError, match=f"{parameter} must be a finite number"):
-        analyze_market_structure(_candles(), left_bars=1, right_bars=1, **{parameter: value})
+        analyze_market_structure(_candles(), **kwargs)
 
 
 def test_market_structure_rejects_boolean_ohlc_values():

@@ -1,8 +1,7 @@
-"""Conservative pixel-geometry proposals for colored candlesticks.
+"""Reviewable candlestick pixel geometry for colored and monochrome chart themes.
 
-This detector intentionally emits pixel coordinates only. It does not infer
-timestamps, prices, or verified OHLC values; callers must calibrate both axes
-and compare reconstructed values with an independent market-data source.
+Outputs remain pixel candidates. Prices/timestamps require independent axis
+calibration, and OHLC must be compared against timestamp-aligned broker history.
 """
 
 from __future__ import annotations
@@ -10,6 +9,8 @@ from __future__ import annotations
 from math import ceil
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 
 class CandleGeometryUnavailableError(RuntimeError):
@@ -35,27 +36,31 @@ def extract_candle_geometry(
     *,
     roi: dict[str, int] | None = None,
     min_height: int = 5,
+    min_width: int = 3,
     max_width: int = 32,
     max_column_gap: int = 2,
     saturation_threshold: int = 45,
     value_threshold: int = 35,
+    include_monochrome: bool = True,
 ) -> dict[str, Any]:
-    """Propose colored candle silhouettes inside an explicit chart ROI.
+    """Propose candle silhouettes, including hollow/outline monochrome candles.
 
-    The detector works in original-image pixel coordinates. It supports common
-    saturated red/green themes, including dark and light backgrounds. Low-
-    saturation monochrome candles are intentionally not guessed.
+    Monochrome segmentation uses Otsu contrast against the ROI border median.
+    It is deliberately conservative and should be run on a plot-area ROI;
+    gridlines/overlays can still create false positives.
     """
-    integer_thresholds = (min_height, max_width, max_column_gap)
+    integer_thresholds = (min_height, min_width, max_width, max_column_gap)
     if any(isinstance(value, bool) or not isinstance(value, int) for value in integer_thresholds):
         raise ValueError("Geometry thresholds must be integers.")
-    if min_height < 3 or max_width < 1 or max_column_gap < 0:
+    if min_height < 3 or min_width < 2 or max_width < min_width or max_column_gap < 0:
         raise ValueError("Geometry thresholds must be positive and valid.")
     hsv_thresholds = (saturation_threshold, value_threshold)
     if any(isinstance(value, bool) or not isinstance(value, int) for value in hsv_thresholds):
         raise ValueError("HSV thresholds must be integers.")
     if any(not 0 <= value <= 255 for value in hsv_thresholds):
         raise ValueError("HSV thresholds must be between 0 and 255.")
+    if not isinstance(include_monochrome, bool):
+        raise ValueError("include_monochrome must be boolean.")
 
     cv2 = _load_cv2()
     image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
@@ -82,16 +87,29 @@ def extract_candle_geometry(
 
     crop = image[y0 : y0 + height, x0 : x0 + width]
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    mask = cv2.inRange(
-        hsv,
-        (0, saturation_threshold, value_threshold),
-        (179, 255, 255),
+    color_mask = cv2.inRange(
+        hsv, (0, saturation_threshold, value_threshold), (179, 255, 255)
     )
-    # A column must contain at least one saturated pixel. Tiny gaps are bridged
-    # only along the x-axis to tolerate antialiasing without merging wide groups.
+    mask = color_mask.copy()
+    monochrome_pixels = 0
+    if include_monochrome:
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        border = np.concatenate((gray[0, :], gray[-1, :], gray[:, 0], gray[:, -1]))
+        background_level = float(np.median(border))
+        threshold, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        neutral = cv2.inRange(hsv, (0, 0, 0), (179, saturation_threshold - 1, 255))
+        if background_level >= threshold:
+            contrast_mask = cv2.threshold(
+                gray, threshold, 255, cv2.THRESH_BINARY_INV
+            )[1]
+        else:
+            contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY)[1]
+        monochrome_mask = cv2.bitwise_and(contrast_mask, neutral)
+        monochrome_pixels = cv2.countNonZero(monochrome_mask)
+        mask = cv2.bitwise_or(mask, monochrome_mask)
+
     active_columns = (cv2.countNonZero(mask[:, x : x + 1]) > 0 for x in range(width))
     columns = [index for index, active in enumerate(active_columns) if active]
-
     groups: list[list[int]] = []
     for column in columns:
         if groups and column - groups[-1][-1] <= max_column_gap + 1:
@@ -103,7 +121,7 @@ def extract_candle_geometry(
     for group in groups:
         left, right = group[0], group[-1]
         group_width = right - left + 1
-        if group_width > max_width:
+        if not min_width <= group_width <= max_width:
             continue
         submask = mask[:, left : right + 1]
         row_counts = [cv2.countNonZero(submask[y : y + 1, :]) for y in range(height)]
@@ -115,10 +133,9 @@ def extract_candle_geometry(
         if candle_height < min_height:
             continue
 
-        body_min_pixels = max(2, ceil(group_width * 0.45))
-        body_rows = [
-            y for y, count in enumerate(row_counts) if count >= body_min_pixels
-        ]
+        # Outline/hollow bodies occupy fewer pixels per row than filled bodies.
+        body_min_pixels = max(2, ceil(group_width * 0.25))
+        body_rows = [y for y, count in enumerate(row_counts) if count >= body_min_pixels]
         body_runs: list[list[int]] = []
         for row in body_rows:
             if body_runs and row == body_runs[-1][-1] + 1:
@@ -130,16 +147,27 @@ def extract_candle_geometry(
         body_bottom = body_run[-1] if len(body_run) >= 2 else None
 
         pixels = hsv[top : bottom + 1, left : right + 1]
-        hues = pixels[:, :, 0][mask[top : bottom + 1, left : right + 1] > 0]
+        local_color_mask = color_mask[top : bottom + 1, left : right + 1]
+        hues = pixels[:, :, 0][local_color_mask > 0]
         green_ratio = float(((hues >= 35) & (hues <= 95)).mean()) if hues.size else 0.0
         red_ratio = float(((hues <= 12) | (hues >= 168)).mean()) if hues.size else 0.0
         if green_ratio >= 0.65:
             direction = "bullish_color_candidate"
+            pixel_class = "saturated_green"
         elif red_ratio >= 0.65:
             direction = "bearish_color_candidate"
+            pixel_class = "saturated_red"
+        elif hues.size:
+            direction = "unknown_color"
+            pixel_class = "other_saturated_color"
         else:
             direction = "unknown_color"
+            pixel_class = "monochrome"
 
+        body_detected = body_top is not None
+        confidence = 0.55 if body_detected else 0.30
+        if candle_height >= group_width * 1.5:
+            confidence += 0.10
         candidates.append(
             {
                 "x_left": x0 + left,
@@ -147,21 +175,21 @@ def extract_candle_geometry(
                 "x_center": x0 + (left + right) / 2.0,
                 "high_y": y0 + top,
                 "low_y": y0 + bottom,
-                "body_top_y": y0 + body_top if body_top is not None else None,
-                "body_bottom_y": y0 + body_bottom if body_bottom is not None else None,
+                "body_top_y": y0 + body_top if body_detected else None,
+                "body_bottom_y": y0 + body_bottom if body_detected else None,
                 "width_px": group_width,
                 "height_px": candle_height,
+                "pixel_class": pixel_class,
                 "direction_candidate": direction,
-                "body_status": (
-                    "body_candidate" if body_top is not None else "wick_only_or_unresolved"
-                ),
+                "body_status": "body_candidate" if body_detected else "wick_only_or_unresolved",
+                "geometry_confidence_heuristic": round(min(confidence, 0.85), 3),
                 "status": "pixel_geometry_candidate_needs_review",
             }
         )
 
     candidates.sort(key=lambda item: item["x_center"])
     return {
-        "detector": "opencv_hsv_column_geometry_v1",
+        "detector": "opencv_hsv_otsu_column_geometry_v2",
         "source_image": Path(image_path).name,
         "image_width": image_width,
         "image_height": image_height,
@@ -169,13 +197,15 @@ def extract_candle_geometry(
         "candidate_count": len(candidates),
         "candles": candidates,
         "coordinate_space": "original_image_pixels",
+        "monochrome_enabled": include_monochrome,
+        "monochrome_pixel_count": monochrome_pixels,
         "status": "needs_review" if candidates else "no_candle_candidate",
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Only saturated colored candle pixels are detected; monochrome candles may be missed.",
-            "Indicators, annotations, and other saturated overlays can create false candidates.",
-            "Body and wick boundaries are geometric proposals, not exact OHLC values.",
-            "Price and time axes require independent calibration.",
-            "No candidate is verified until compared with timestamp-aligned broker OHLC data.",
+            "Otsu monochrome segmentation can include gridlines and annotations; use a plot-area ROI.",
+            "Hollow/outline bodies may be unresolved when their edges are thinner than the configured threshold.",
+            "Indicators, annotations, and saturated overlays can create false candidates.",
+            "Geometry confidence is a heuristic score, not a calibrated probability.",
+            "Price/time axes require independent calibration; no candidate is verified until MT5 comparison.",
         ],
     }

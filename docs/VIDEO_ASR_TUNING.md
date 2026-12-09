@@ -32,11 +32,10 @@ python scripts/benchmark_speech.py `
   --start-seconds 432 --duration-seconds 120 --model base --language hi --beam-size 1
 ```
 
-Repeat with `--beam-size 3` and `--beam-size 5`. Compare `real_time_factor`,
-`elapsed_seconds`, detected language, and the text preview. A real-time factor below 1.0
-means the sample was transcribed faster than its playback duration. The benchmark includes
-model loading time, so run each configuration twice and compare the second run as well
-(model caches may improve repeat runs).
+Repeat with `--beam-size 3` and `--beam-size 5`. Compare `real_time_factor`, `elapsed_seconds`, detected language, and the text preview. A
+real-time factor below 1.0 means the sample was transcribed faster than its playback duration.
+The benchmark includes model loading time; each invocation starts a fresh process, so compare
+like-for-like runs and do not interpret the result as a warm in-memory inference speed.
 
 To compare a quantized whisper.cpp build, use the same extracted WAV and model family. Build
 and benchmark whisper.cpp from <https://github.com/ggml-org/whisper.cpp>; record the exact

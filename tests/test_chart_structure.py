@@ -109,8 +109,6 @@ def test_chart_structure_rejects_flat_colored_overlay_as_candle(tmp_path) -> Non
     )
     assert result["interpretation_status"] == "unverified_pixel_geometry"
 
-
-
 def test_chart_structure_preserves_hollow_body_as_low_quality_candidate(tmp_path) -> None:
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")

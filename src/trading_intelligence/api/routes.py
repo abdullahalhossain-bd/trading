@@ -55,7 +55,12 @@ from trading_intelligence.video.events import (
     EventFrameReadError,
     detect_visual_events,
 )
-from trading_intelligence.video.frame_timeline import build_frame_timeline, load_frame_timestamp, write_frame_timeline\nfrom trading_intelligence.video.ffmpeg import (
+from trading_intelligence.video.frame_timeline import (
+    build_frame_timeline,
+    load_frame_timestamp,
+    load_frame_timestamps,
+    write_frame_timeline,
+)\nfrom trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
@@ -586,7 +591,12 @@ def detect_video_events(
         raise HTTPException(status_code=404, detail="Extracted frame directory was not found.")
 
     try:
-        result = detect_visual_events(frame_dir, fps=float(fps), max_frames=max_frames)
+        result = detect_visual_events(
+            frame_dir,
+            fps=float(fps),
+            max_frames=max_frames,
+            frame_timestamps_ms=load_frame_timestamps(frame_dir),
+        )
     except EventDetectionUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except EventFrameReadError as exc:
@@ -679,7 +689,13 @@ def analyze_video_chart_frame(
     except ChartFrameReadError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
+    timestamp_info = load_frame_timestamp(frame_dir, frame_index) or {
+        "timestamp_ms": round((frame_index - 1) * 1000 / float(fps)),
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "pts_mapping_status": "not_available",
+        "pts_mapping_delta_ms": None,
+    }
+    timestamp_ms = timestamp_info["timestamp_ms"]
     session.execute(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,
@@ -697,6 +713,7 @@ def analyze_video_chart_frame(
             "detector": "tesseract_chart_ocr_v1",
             "frame_index": frame_index,
             **result,
+            **timestamp_info,
         },
         confidence=None,
     )

@@ -145,6 +145,7 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
 
     monkeypatch.setattr(youtube_routes, "download_youtube_video", fake_download)
+    monkeypatch.setattr(youtube_routes, "process_video_pipeline", lambda _video_id: None)
     app.dependency_overrides[get_db] = override_get_db
 
     try:
@@ -155,7 +156,7 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
         assert first.status_code == 201
         body = first.json()
-        assert body["status"] == "stored"
+        assert body["status"] == "stored_processing_queued"
         assert body["video"]["source_uri"] == "https://www.youtube.com/watch?v=abc123"
         assert body["video"]["sha256"]
         stored_path = tmp_path / body["video"]["storage_uri"].removeprefix("local-video://")

@@ -53,7 +53,13 @@ def test_video_timeline_merges_speech_and_visual_events(monkeypatch, tmp_path) -
                     "transcription": {
                         "status": "completed",
                         "transcript_path": "processed/video_1/audio/transcript.json",
-                    }
+                    },
+                    "frame_extraction": {
+                        "source_pts_mapping": {
+                            "status": "completed",
+                            "mapping_coverage": 1.0,
+                        }
+                    },
                 },
             )
             session.add(video)
@@ -74,6 +80,8 @@ def test_video_timeline_merges_speech_and_visual_events(monkeypatch, tmp_path) -
         assert response.status_code == 200
         body = response.json()
         assert body["timeline_status"] == "ready"
+        assert body["timeline_basis"] == "video_playback_time"
+        assert body["frame_timestamp_mapping"]["mapping_coverage"] == 1.0
         assert body["item_count"] == 3
         assert [item["timestamp_ms"] for item in body["items"]] == [800, 2000, 2500]
         assert [item["source_kind"] for item in body["items"]] == [

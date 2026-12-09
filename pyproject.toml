@@ -22,6 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 video = [
   "opencv-python-headless>=4.10,<5.0",
+  "numpy>=1.26,<3.0",
 ]
 youtube = [
   "yt-dlp>=2024.10.22,<2027.0",
@@ -61,4 +62,9 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["UP042"]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+extend-immutable-calls = [
+  "fastapi.Body",
+  "fastapi.Depends",
+  "fastapi.File",
+  "fastapi.Query",
+]

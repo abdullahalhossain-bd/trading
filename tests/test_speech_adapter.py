@@ -17,17 +17,16 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
         no_speech_prob = 0.01
 
     class FakeModel:
-        def __init__(self, model_size, device, compute_type):
+        def __init__(self, model_size, device, compute_type, **kwargs):
             assert (model_size, device, compute_type) == ("base", "cpu", "int8")
+            assert kwargs == {"cpu_threads": 6, "num_workers": 1}
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["vad_filter"] is True
+            assert kwargs["beam_size"] == 1
             assert "XAUUSD" in kwargs["initial_prompt"]
             assert kwargs["condition_on_previous_text"] is False
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="hi",
-                language_probability=0.96,
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="hi", language_probability=0.96)
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
@@ -45,6 +44,46 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][1]["language"] == "hi"
     assert result["segments"][1]["chunk_index"] == 1
     assert len(result["chunk_languages"]) == 2
+
+
+def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:
+    audio_path = tmp_path / "audio.wav"
+    audio_path.write_bytes(b"stable audio fixture")
+    checkpoint_dir = tmp_path / "checkpoints"
+    chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    calls = []
+
+    class FakeSegment:
+        start = 0.5
+        end = 1.0
+        text = "gold"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, audio_path, **kwargs):
+            calls.append(audio_path)
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+    first = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    assert len(calls) == 2
+    assert len(first["segments"]) == 2
+
+    # A complete resume must not even instantiate WhisperModel.
+    def forbidden_whisper(*args, **kwargs):
+        pytest.fail("WhisperModel must not be instantiated when every chunk is checkpointed")
+
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper)
+    )
+    resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+
+    assert resumed == first
 
 
 def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_path: Path) -> None:
@@ -68,3 +107,13 @@ def test_transcribe_audio_rejects_unknown_model(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_chunk_size(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="chunk_seconds"):
         speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=10)
+
+
+def test_transcribe_audio_rejects_unsafe_beam_size(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="beam_size"):
+        speech.transcribe_audio(tmp_path / "audio.wav", beam_size=0)
+
+
+def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="cpu_threads"):
+        speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)

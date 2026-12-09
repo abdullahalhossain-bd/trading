@@ -1,0 +1,129 @@
+"""Application service for transcribing a stored video."""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from trading_intelligence.core.settings import get_settings
+from trading_intelligence.database.models import Video
+from trading_intelligence.governance.audit import append_audit
+from trading_intelligence.video.audio import AudioProcessingError, extract_audio
+from trading_intelligence.video.speech import (
+    SpeechRecognitionError,
+    SpeechRecognitionUnavailableError,
+    transcribe_audio,
+)
+from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+
+
+def transcribe_video(
+    video_id: int,
+    session: Session,
+    *,
+    model_size: str,
+    language: str | None = None,
+) -> dict:
+    """Extract local audio and persist a timestamped, resumable transcript."""
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    if not video.storage_uri:
+        raise HTTPException(status_code=409, detail="Video has no local storage file.")
+
+    storage = VideoStorage()
+    try:
+        source_path = storage.resolve_uri(video.storage_uri)
+        output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
+        audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
+        settings = get_settings()
+        result = transcribe_audio(
+            audio_path,
+            model_size=model_size,
+            language=language,
+            device=settings.speech_device,
+            compute_type=settings.speech_compute_type,
+            chunk_seconds=settings.speech_chunk_seconds,
+            checkpoint_dir=output_dir / "transcription_chunks",
+            beam_size=settings.speech_beam_size,
+            cpu_threads=settings.speech_cpu_threads,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except SpeechRecognitionUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    transcript_path = output_dir / "transcript.json"
+    temporary_path = transcript_path.with_suffix(".json.tmp")
+    temporary_path.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temporary_path.replace(transcript_path)
+
+    updated_metadata = dict(video.metadata_json or {})
+    updated_metadata["audio_extraction"] = {
+        "status": "completed",
+        "path": audio_path.relative_to(storage.root).as_posix(),
+        "sample_rate_hz": 16000,
+        "channels": 1,
+    }
+    updated_metadata["transcription"] = {
+        "status": "completed",
+        "model": model_size,
+        "beam_size": settings.speech_beam_size,
+        "cpu_threads": settings.speech_cpu_threads,
+        "chunk_seconds": settings.speech_chunk_seconds,
+        "language": result["language"],
+        "language_probability": result["language_probability"],
+        "segment_count": len(result["segments"]),
+        "chunk_count": len(result.get("chunk_languages", [])),
+        "checkpointing": "enabled",
+        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
+    }
+    video.language = result["language"]
+    video.metadata_json = updated_metadata
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.transcribed",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "model": model_size,
+            "beam_size": settings.speech_beam_size,
+            "cpu_threads": settings.speech_cpu_threads,
+            "chunk_seconds": settings.speech_chunk_seconds,
+            "language": result["language"],
+            "segment_count": len(result["segments"]),
+            "chunk_count": len(result.get("chunk_languages", [])),
+        },
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=("The record conflicts with an existing record or references a missing record."),
+        ) from exc
+    except Exception:
+        session.rollback()
+        raise
+    return {
+        "video_id": video.id,
+        "status": "completed",
+        "model": model_size,
+        "language": result["language"],
+        "language_probability": result["language_probability"],
+        "segment_count": len(result["segments"]),
+        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
+        "segments": result["segments"],
+    }

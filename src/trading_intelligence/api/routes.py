@@ -482,7 +482,7 @@ def extract_video_frames(
         "output_dir": relative_dir,
         "timestamp_basis": timeline["timestamp_basis"],
         "source_pts_mapping": {
-            "status": "completed",
+            "status": "completed" if timeline["review_count"] == 0 else "completed_needs_review",
             "mapping_method": timeline["mapping_method"],
             "mapped_count": timeline["mapped_count"],
             "review_count": timeline["review_count"],
@@ -885,6 +885,7 @@ def analyze_calibrated_chart_frame(
         "event_id": event.id,
         "frame_index": frame_index,
         "timestamp_ms": timestamp_ms,
+        **timestamp_info,
         **result,
     }
 

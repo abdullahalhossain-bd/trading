@@ -107,9 +107,7 @@ def test_missing_count_is_total_when_timestamps_are_truncated():
         bar(datetime(2026, 12, 8, 10, 0, tzinfo=UTC)),
         bar(datetime(2026, 12, 8, 11, 0, tzinfo=UTC)),
     ]
-    gaps = find_candle_gaps(
-        candles, timeframe="M5", calendar="continuous", max_reported=3
-    )
+    gaps = find_candle_gaps(candles, timeframe="M5", calendar="continuous", max_reported=3)
     assert gaps[0]["missing_count"] == 11
     assert len(gaps[0]["missing_timestamps"]) == 3
     assert gaps[0]["truncated"] is True
@@ -120,9 +118,7 @@ def test_missing_count_is_exact_at_reporting_limit():
         bar(datetime(2026, 12, 8, 10, 0, tzinfo=UTC)),
         bar(datetime(2026, 12, 8, 10, 20, tzinfo=UTC)),
     ]
-    gaps = find_candle_gaps(
-        candles, timeframe="M5", calendar="continuous", max_reported=3
-    )
+    gaps = find_candle_gaps(candles, timeframe="M5", calendar="continuous", max_reported=3)
     assert gaps[0]["missing_count"] == 3
     assert len(gaps[0]["missing_timestamps"]) == 3
     assert gaps[0]["truncated"] is False

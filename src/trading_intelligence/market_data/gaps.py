@@ -1,13 +1,29 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
 from typing import Literal
 
 TIMEFRAME_SECONDS = {
-    "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,
-    "M6": 360, "M10": 600, "M12": 720, "M15": 900, "M20": 1200,
-    "M30": 1800, "H1": 3600, "H2": 7200, "H3": 10800, "H4": 14400,
-    "H6": 21600, "H8": 28800, "H12": 43200, "D1": 86400, "W1": 604800,
+    "M1": 60,
+    "M2": 120,
+    "M3": 180,
+    "M4": 240,
+    "M5": 300,
+    "M6": 360,
+    "M10": 600,
+    "M12": 720,
+    "M15": 900,
+    "M20": 1200,
+    "M30": 1800,
+    "H1": 3600,
+    "H2": 7200,
+    "H3": 10800,
+    "H4": 14400,
+    "H6": 21600,
+    "H8": 28800,
+    "H12": 43200,
+    "D1": 86400,
+    "W1": 604800,
 }
 
 
@@ -66,11 +82,7 @@ def find_candle_gaps(
 
     for candle in candles:
         raw = candle["timestamp"]
-        parsed = (
-            datetime.fromisoformat(raw.replace("Z", "+00:00"))
-            if isinstance(raw, str)
-            else raw
-        )
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00")) if isinstance(raw, str) else raw
         timestamps.append(_utc(parsed))
 
     ordered = sorted(set(timestamps))
@@ -89,13 +101,15 @@ def find_candle_gaps(
             expected += interval
 
         if missing_count:
-            gaps.append({
-                "from": previous.isoformat(),
-                "to": current.isoformat(),
-                "missing_count": missing_count,
-                "missing_timestamps": missing_timestamps,
-                "truncated": missing_count > max_reported,
-                "calendar": calendar,
-            })
+            gaps.append(
+                {
+                    "from": previous.isoformat(),
+                    "to": current.isoformat(),
+                    "missing_count": missing_count,
+                    "missing_timestamps": missing_timestamps,
+                    "truncated": missing_count > max_reported,
+                    "calendar": calendar,
+                }
+            )
 
     return gaps

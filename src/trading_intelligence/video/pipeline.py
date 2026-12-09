@@ -16,7 +16,10 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.latency import summarize_durations
 from trading_intelligence.video.observation_ledger import build_observation_ledger
-from trading_intelligence.video.sampling import (\n    plan_frame_sampling,\n    select_chart_ocr_frame_indices,\n)
+from trading_intelligence.video.sampling import (
+    plan_frame_sampling,
+    select_chart_ocr_frame_indices,
+)
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 

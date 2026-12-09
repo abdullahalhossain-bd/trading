@@ -210,7 +210,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             body_height >= 3
             and body_width >= 3
             and body_fill_ratio < 0.55
-            and border_occupancy >= 0.65
+            and border_occupancy >= 0.35
         )
         small_body_candidate = body_height < 3 and body_width <= max_body_width
         full_range_height = max(1, y1 - y0)

@@ -98,6 +98,15 @@ def main() -> int:
         elapsed = time.perf_counter() - started
         rss_after_mb = process.memory_info().rss / (1024 * 1024) if process else None
 
+    transcript_text = "".join(
+        f"[{args.start_seconds + segment.start:.2f}s - "
+        f"{args.start_seconds + segment.end:.2f}s] {segment.text.strip()}\\n"
+        for segment in segments
+    )
+    if args.transcript_output:
+        args.transcript_output.parent.mkdir(parents=True, exist_ok=True)
+        args.transcript_output.write_text(transcript_text, encoding="utf-8")
+
     result = {
         "backend": "faster-whisper",
         "model": args.model,

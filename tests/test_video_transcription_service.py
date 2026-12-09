@@ -48,6 +48,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
             "language": "en",
             "language_probability": 0.99,
             "chunk_languages": [{"chunk_index": 0, "language": "en"}],
+            "memory_preflight": {"minimum_available_mb": 1536},
             "segments": [{"start_ms": 0, "end_ms": 1000, "text": "gold"}],
         }
 
@@ -58,7 +59,14 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     monkeypatch.setattr(
         transcription,
         "get_settings",
-        lambda: SimpleNamespace(speech_device="cpu", speech_compute_type="int8"),
+        lambda: SimpleNamespace(
+            speech_device="cpu",
+            speech_compute_type="int8",
+            speech_chunk_seconds=300,
+            speech_beam_size=1,
+            speech_cpu_threads=6,
+            speech_min_available_memory_mb=1536,
+        ),
     )
 
     result = transcription.transcribe_video(video.id, session, model_size="base")
@@ -68,7 +76,11 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "language": None,
         "device": "cpu",
         "compute_type": "int8",
+        "chunk_seconds": 300,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
+        "beam_size": 1,
+        "cpu_threads": 6,
+        "minimum_available_memory_mb": 1536,
     }
     assert result["model"] == "base"
     assert result["segment_count"] == 1
@@ -76,4 +88,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     assert video.metadata_json["transcription"]["model"] == "base"
     assert video.metadata_json["transcription"]["chunk_count"] == 1
     assert video.metadata_json["transcription"]["checkpointing"] == "enabled"
+    assert video.metadata_json["transcription"]["memory_preflight"] == {
+        "minimum_available_mb": 1536
+    }
     assert (storage_root / "processed/video_7/audio/transcript.json").is_file()

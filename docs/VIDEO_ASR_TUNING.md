@@ -39,6 +39,19 @@ real-time factor below 1.0 means the sample was transcribed faster than its play
 The benchmark includes model loading time; each invocation starts a fresh process, so compare
 like-for-like runs and do not interpret the result as a warm in-memory inference speed.
 
+The benchmark also reports average segment log probability, average no-speech probability,
+the number of segments flagged by a conservative diagnostic heuristic, and the longest segment.
+These values are review signals only: flagged segments are never deleted automatically.
+The timestamped text export uses one line per segment. Use `--prompt-mode none` to compare
+the trading terminology prompt against an unprompted baseline; keep the sample, language,
+beam size, and CPU thread count identical when comparing runs.
+
+For example, run a prompt-free baseline with:
+
+```powershell
+python scripts/benchmark_speech.py `.\\data\\videos\\processed\\video_3\\audio\\speech_16khz_mono.wav` --start-seconds 432 --duration-seconds 120 --model base --language hi --beam-size 1 --prompt-mode none
+```
+
 To compare a quantized whisper.cpp build, use the same extracted WAV and model family. Build
 and benchmark whisper.cpp from <https://github.com/ggml-org/whisper.cpp>; record the exact
 quantization (for example Q5) and command-line options alongside the result. Do not compare

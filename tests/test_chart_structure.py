@@ -23,9 +23,8 @@ def test_chart_structure_returns_pixel_candidates_without_price_claims(tmp_path)
     assert result["interpretation_status"] == "unverified_pixel_geometry"
     assert result["counts"]["candle_geometry_candidates"] >= 2
     geometry = result["candle_geometry_candidates"]
-    assert all(
-        item["geometry_quality"] in {"medium_heuristic", "low_heuristic"} for item in geometry
-    )
+    assert all(item["geometry_quality"] == "medium_heuristic" for item in geometry)
+    assert all(item["validation_status"] == "passed_heuristic_filters" for item in geometry)
     assert all(item["body"]["fill_ratio"] > 0 for item in geometry)
     for item in geometry:
         metrics = item["shape_metrics"]
@@ -86,3 +85,27 @@ def test_single_horizontal_line_is_not_a_chart_region(tmp_path) -> None:
     result = analyze_chart_structure(frame)
     assert result["chart_region_candidate"] is None
     assert result["candle_search_scope"] == "full_frame_fallback"
+
+
+
+def test_chart_structure_rejects_flat_colored_overlay_as_candle(tmp_path) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    # A short, wide colored overlay can form a connected component but is not
+    # plausible candle-body geometry under the conservative shape filters.
+    cv2.rectangle(image, (120, 100), (150, 105), (0, 220, 0), -1)
+    frame = tmp_path / "flat_overlay.jpg"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    assert result["counts"]["color_components"] >= 1
+    assert result["counts"]["candle_geometry_candidates"] == 0
+    assert result["counts"]["candle_geometry_rejected"] >= 1
+    rejected = result["candle_geometry_rejected_candidates"]
+    assert any(
+        "body_width_exceeds_candle_limit" in item["rejection_reasons"]
+        or "body_shape_too_flat_for_candle" in item["rejection_reasons"]
+        for item in rejected
+    )
+    assert result["interpretation_status"] == "unverified_pixel_geometry"

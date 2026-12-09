@@ -298,3 +298,56 @@ def walk_forward_research_evaluation(
             ),
         ],
     }
+
+
+def evaluate_cost_sensitivity(
+    candles: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    scenarios: list[dict[str, float]],
+    quantity: float = 1.0,
+) -> dict[str, Any]:
+    """Re-run a fixed signal set under explicit broker-cost scenarios."""
+    if not isinstance(scenarios, list) or not scenarios:
+        raise BacktestInputError("scenarios must be a non-empty list.")
+    reports = []
+    for index, scenario in enumerate(scenarios):
+        if not isinstance(scenario, dict):
+            raise BacktestInputError(f"scenarios[{index}] must be an object.")
+        allowed = {"name", "spread_bps", "slippage_bps", "commission_bps"}
+        if set(scenario) - allowed:
+            raise BacktestInputError(f"scenarios[{index}] contains unsupported fields.")
+        name = scenario.get("name", f"scenario_{index + 1}")
+        if not isinstance(name, str) or not name.strip():
+            raise BacktestInputError(f"scenarios[{index}].name must be a non-empty string.")
+        result = run_ohlc_research_backtest(
+            candles,
+            signals,
+            quantity=quantity,
+            spread_bps=scenario.get("spread_bps", 0.0),
+            slippage_bps=scenario.get("slippage_bps", 0.0),
+            commission_bps=scenario.get("commission_bps", 0.0),
+        )
+        reports.append(
+            {
+                "name": name,
+                "trade_count": result["trade_count"],
+                "net_pnl": result["net_pnl"],
+                "profit_factor": result["profit_factor"],
+                "win_rate": result["win_rate"],
+                "expectancy_per_trade": result["expectancy_per_trade"],
+                "max_drawdown_absolute": result["max_drawdown_absolute"],
+                "cost_model_bps": result["cost_model_bps"],
+            }
+        )
+    return {
+        "schema_version": "cost_sensitivity_v1",
+        "status": "research_only",
+        "scenario_count": len(reports),
+        "reports": reports,
+        "limitations": [
+            "Cost assumptions are user-supplied scenarios, not verified broker quotes.",
+            "All scenarios use identical fixed signals and OHLC fill assumptions.",
+            "A profitable scenario does not imply live tradability.",
+        ],
+    }

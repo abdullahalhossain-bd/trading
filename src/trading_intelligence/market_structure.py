@@ -485,21 +485,41 @@ def analyze_market_structure(
     pivot_timestamp identifies where the extreme occurred; confirmation_timestamp
     identifies when the information became available.
     """
-    if not isinstance(candles, list) or len(candles) < left_bars + right_bars + 1:
+    if not isinstance(candles, list):
+        raise ValueError("candles must be a list.")
+    for name, value in (
+        ("left_bars", left_bars),
+        ("right_bars", right_bars),
+        ("displacement_atr_period", displacement_atr_period),
+        ("inducement_max_bars", inducement_max_bars),
+    ):
+        if type(value) is not int:
+            raise ValueError(f"{name} must be an integer.")
+    for name, value in (
+        ("equal_tolerance_price", equal_tolerance_price),
+        ("min_fvg_gap_price", min_fvg_gap_price),
+        ("liquidity_sweep_buffer_price", liquidity_sweep_buffer_price),
+        ("displacement_atr_multiplier", displacement_atr_multiplier),
+        ("displacement_min_body_ratio", displacement_min_body_ratio),
+        ("displacement_close_location_threshold", displacement_close_location_threshold),
+    ):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            raise ValueError(f"{name} must be a finite number.")
+    if len(candles) < left_bars + right_bars + 1:
         raise ValueError("Not enough candles for the selected left_bars/right_bars.")
     if len(candles) > 10000:
         raise ValueError("At most 10000 candles can be analyzed per request.")
     if not 1 <= left_bars <= 100 or not 1 <= right_bars <= 100:
         raise ValueError("left_bars and right_bars must be between 1 and 100.")
-    if not isfinite(equal_tolerance_price) or equal_tolerance_price < 0:
+    if equal_tolerance_price < 0:
         raise ValueError("equal_tolerance_price must be a finite non-negative number.")
-    if not isfinite(min_fvg_gap_price) or min_fvg_gap_price < 0:
+    if min_fvg_gap_price < 0:
         raise ValueError("min_fvg_gap_price must be a finite non-negative number.")
-    if not isfinite(liquidity_sweep_buffer_price) or liquidity_sweep_buffer_price < 0:
+    if liquidity_sweep_buffer_price < 0:
         raise ValueError("liquidity_sweep_buffer_price must be a finite non-negative number.")
     if not 1 <= displacement_atr_period <= 200:
         raise ValueError("displacement_atr_period must be between 1 and 200.")
-    if not isfinite(displacement_atr_multiplier) or displacement_atr_multiplier <= 0:
+    if displacement_atr_multiplier <= 0:
         raise ValueError("displacement_atr_multiplier must be a finite positive number.")
     if not 0 < displacement_min_body_ratio <= 1:
         raise ValueError("displacement_min_body_ratio must be between 0 and 1.")
@@ -511,6 +531,8 @@ def analyze_market_structure(
     normalized: list[dict[str, Any]] = []
     previous_timestamp: datetime | None = None
     for index, candle in enumerate(candles):
+        if not isinstance(candle, dict):
+            raise ValueError(f"candles[{index}] must be an object.")
         timestamp = _parse_timestamp(candle.get("timestamp"), index)
         if previous_timestamp is not None and timestamp <= previous_timestamp:
             raise ValueError("Candle timestamps must be strictly increasing and unique.")
@@ -518,7 +540,10 @@ def analyze_market_structure(
         values: dict[str, float] = {}
         for field in ("open", "high", "low", "close"):
             try:
-                number = float(candle[field])
+                raw_value = candle[field]
+                if isinstance(raw_value, bool):
+                    raise TypeError
+                number = float(raw_value)
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"candles[{index}].{field} must be numeric.") from exc
             if not isfinite(number):

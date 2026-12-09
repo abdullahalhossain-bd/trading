@@ -56,6 +56,7 @@ from trading_intelligence.video.events import (
     detect_visual_events,
 )
 from trading_intelligence.video.frame_timeline import (
+    build_estimated_frame_timeline,
     build_frame_timeline,
     load_frame_timestamp,
     load_frame_timestamps,
@@ -457,13 +458,21 @@ def extract_video_frames(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "frames"
         frame_paths = extract_frames(source_path, output_dir, fps=fps, max_frames=max_frames)
-        source_pts = probe_frame_pts(source_path)
-        timeline = build_frame_timeline(
-            source_pts,
-            fps=fps,
-            frame_count=len(frame_paths),
-            filenames=[path.name for path in frame_paths],
-        )
+        try:
+            source_pts = probe_frame_pts(source_path)
+            timeline = build_frame_timeline(
+                source_pts,
+                fps=fps,
+                frame_count=len(frame_paths),
+                filenames=[path.name for path in frame_paths],
+            )
+        except (FFmpegUnavailableError, MediaProcessingError, ValueError) as exc:
+            timeline = build_estimated_frame_timeline(
+                fps=fps,
+                frame_count=len(frame_paths),
+                filenames=[path.name for path in frame_paths],
+                reason=str(exc),
+            )
         write_frame_timeline(output_dir / "frame_timeline.json", timeline)
     except FFmpegUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -482,12 +491,19 @@ def extract_video_frames(
         "output_dir": relative_dir,
         "timestamp_basis": timeline["timestamp_basis"],
         "source_pts_mapping": {
-            "status": "completed" if timeline["review_count"] == 0 else "completed_needs_review",
+            "status": (
+                "unavailable"
+                if timeline["mapping_method"] == "cfr_index_estimate_fallback"
+                else "completed"
+                if timeline["review_count"] == 0
+                else "completed_needs_review"
+            ),
             "mapping_method": timeline["mapping_method"],
             "mapped_count": timeline["mapped_count"],
             "review_count": timeline["review_count"],
             "mapping_coverage": timeline["mapping_coverage"],
             "timeline_file": "frame_timeline.json",
+            "mapping_error": timeline.get("mapping_error"),
         },
     }
     video.metadata_json = updated_metadata

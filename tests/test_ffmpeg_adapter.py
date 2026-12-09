@@ -149,7 +149,7 @@ def test_probe_frame_pts_uses_best_effort_timestamps(monkeypatch, tmp_path) -> N
     result = ffmpeg.probe_frame_pts(tmp_path / "sample.mp4")
     assert result == [0.0, 0.033367, 0.066733]
     assert "-show_frames" in calls[0]
-    assert "best_effort_timestamp_time" in calls[0]
+    assert any("best_effort_timestamp_time" in item for item in calls[0])
 
 
 def test_probe_frame_pts_rejects_empty_timestamps(monkeypatch, tmp_path) -> None:

@@ -25,8 +25,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
             assert "XAUUSD" in kwargs["initial_prompt"]
             assert kwargs["condition_on_previous_text"] is False
             return iter([FakeSegment()]), SimpleNamespace(
-                language="hi",
-                language_probability=0.96,
+                language="hi", language_probability=0.96
             )
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
@@ -45,6 +44,42 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][1]["language"] == "hi"
     assert result["segments"][1]["chunk_index"] == 1
     assert len(result["chunk_languages"]) == 2
+
+
+def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:
+    audio_path = tmp_path / "audio.wav"
+    audio_path.write_bytes(b"stable audio fixture")
+    checkpoint_dir = tmp_path / "checkpoints"
+    chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    calls = []
+
+    class FakeSegment:
+        start = 0.5
+        end = 1.0
+        text = "gold"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, audio_path, **kwargs):
+            calls.append(audio_path)
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="en", language_probability=0.99
+            )
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+    first = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    assert len(calls) == 2
+    assert len(first["segments"]) == 2
+
+    calls.clear()
+    resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    assert calls == []
+    assert resumed == first
 
 
 def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_path: Path) -> None:

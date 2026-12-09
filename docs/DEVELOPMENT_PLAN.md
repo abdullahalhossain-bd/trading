@@ -58,6 +58,11 @@ See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer imp
 - [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards
 - [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference
+- [x] Map sampled video frames to source best-effort presentation timestamps with residual review states
+- [x] Preserve PTS provenance in visual events, chart OCR and observation ledger records
+- [x] Detect chart viewport-shift candidates with phase correlation
+- [x] Bound chart OCR to regular coverage frames plus visual event frames
+- [ ] Benchmark PTS mapping coverage and chart-state recall on labelled real recordings
 - No trading actions in this milestone.
 
 ## Milestone 4 — XAUUSD reconstruction

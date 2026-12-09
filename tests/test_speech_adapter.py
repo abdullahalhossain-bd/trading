@@ -24,9 +24,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
             assert kwargs["vad_filter"] is True
             assert "XAUUSD" in kwargs["initial_prompt"]
             assert kwargs["condition_on_previous_text"] is False
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="hi", language_probability=0.96
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="hi", language_probability=0.96)
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
@@ -67,9 +65,7 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
 
         def transcribe(self, audio_path, **kwargs):
             calls.append(audio_path)
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.99
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     first = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)

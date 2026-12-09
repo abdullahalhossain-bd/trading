@@ -71,9 +71,14 @@ See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer imp
 - Evidence-backed trade reconstruction and verification states.
 
 ## Milestone 5 — Strategy learning and validation
-- Original strategy profiles and versioning.
-- Backtesting, out-of-sample and walk-forward evaluation.
-- Demo validation.
+- [x] Confirmed multi-timeframe structure context; unfinished higher-timeframe bars are excluded as of the analysis timestamp.
+- [x] Evidence-linked strategy hypotheses from sweep → displacement → confirmed structure-break sequences.
+- [x] Conservative OHLC research backtest: next-bar-open entries, explicit stop/target, stop-first ambiguous fills, spread/slippage/commission costs.
+- [x] Chronological expanding walk-forward evaluation for fixed, pre-specified signals.
+- [ ] Strategy profile persistence, narration-to-rule semantic review and human approval workflow.
+- [ ] Real MT5 historical-data evaluation, symbol-specific contract costs, swap, margin, tick-level fills and broker execution constraints.
+- [ ] Robustness analysis, parameter sensitivity, benchmark comparisons and minimum-sample acceptance gates.
+- [ ] Demo validation.
 
 ## Milestone 6 — Governed execution
 - Broker compatibility checks and MT5 adapter.

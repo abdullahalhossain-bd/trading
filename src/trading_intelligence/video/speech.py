@@ -4,11 +4,18 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from threading import Lock
 from typing import Any
+
+from trading_intelligence.video.memory import InsufficientMemoryError, require_available_memory
 
 
 class SpeechRecognitionUnavailableError(RuntimeError):
     """Raised when the optional faster-whisper package is unavailable."""
+
+
+class SpeechRecognitionBusyError(RuntimeError):
+    """Raised when another local ASR job already owns the model slot."""
 
 
 class SpeechRecognitionError(RuntimeError):
@@ -17,6 +24,8 @@ class SpeechRecognitionError(RuntimeError):
 
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
+DEFAULT_MINIMUM_AVAILABLE_MEMORY_MB = 1536
+_ASR_MODEL_LOCK = Lock()
 TRADING_TERMINOLOGY_PROMPT = (
     "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
     "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
@@ -37,29 +46,10 @@ def _split_audio(audio_path: Path, output_dir: Path, chunk_seconds: int) -> list
     output_dir.mkdir(parents=True, exist_ok=True)
     pattern = output_dir / "chunk_%05d.wav"
     command = [
-        binary,
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(audio_path),
-        "-map",
-        "0:a:0",
-        "-f",
-        "segment",
-        "-segment_time",
-        str(chunk_seconds),
-        "-reset_timestamps",
-        "1",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "-c:a",
-        "pcm_s16le",
-        "-y",
-        str(pattern),
+        binary, "-nostdin", "-hide_banner", "-loglevel", "error",
+        "-i", str(audio_path), "-map", "0:a:0", "-f", "segment",
+        "-segment_time", str(chunk_seconds), "-reset_timestamps", "1",
+        "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-y", str(pattern),
     ]
     try:
         completed = subprocess.run(
@@ -105,7 +95,9 @@ def _read_chunk_checkpoint(path: Path) -> dict[str, Any] | None:
 def _write_chunk_checkpoint(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = path.with_suffix(".json.tmp")
-    temporary_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary_path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     temporary_path.replace(path)
 
 
@@ -120,8 +112,9 @@ def transcribe_audio(
     checkpoint_dir: Path | None = None,
     beam_size: int = 1,
     cpu_threads: int = 6,
+    minimum_available_memory_mb: int = DEFAULT_MINIMUM_AVAILABLE_MEMORY_MB,
 ) -> dict[str, Any]:
-    """Transcribe bounded-memory chunks, checkpoint each result, and resume safely."""
+    """Transcribe bounded-memory chunks with RAM preflight and single-job admission."""
     if model_size not in SUPPORTED_MODELS:
         raise ValueError(f"model_size must be one of: {', '.join(sorted(SUPPORTED_MODELS))}")
     if not 30 <= chunk_seconds <= 900:
@@ -130,6 +123,9 @@ def transcribe_audio(
         raise ValueError("beam_size must be between 1 and 10.")
     if not 1 <= cpu_threads <= 8:
         raise ValueError("cpu_threads must be between 1 and 8.")
+    if not 0 <= minimum_available_memory_mb <= 65536:
+        raise ValueError("minimum_available_memory_mb must be between 0 and 65536.")
+
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -137,6 +133,8 @@ def transcribe_audio(
             'Speech dependencies are missing. Install with: pip install -e ".[speech]"'
         ) from exc
 
+    model_lock_acquired = False
+    model = None
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
             chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
@@ -160,7 +158,6 @@ def transcribe_audio(
                 config_id = hashlib.sha256(config).hexdigest()
                 active_checkpoint_dir = Path(checkpoint_dir) / config_id
 
-            model = None
             all_segments: list[dict[str, Any]] = []
             detected_language = language
             language_probability = 0.0
@@ -173,10 +170,19 @@ def transcribe_audio(
                     else None
                 )
                 checkpoint = (
-                    _read_chunk_checkpoint(checkpoint_path) if checkpoint_path is not None else None
+                    _read_chunk_checkpoint(checkpoint_path)
+                    if checkpoint_path is not None
+                    else None
                 )
                 if checkpoint is None:
                     if model is None:
+                        if not _ASR_MODEL_LOCK.acquire(blocking=False):
+                            raise SpeechRecognitionBusyError(
+                                "Another local speech-recognition job is already running. "
+                                "Wait for it to finish before starting another ASR job."
+                            )
+                        model_lock_acquired = True
+                        require_available_memory(minimum_available_memory_mb)
                         model = WhisperModel(
                             model_size,
                             device=device,
@@ -228,13 +234,22 @@ def transcribe_audio(
                     detected_language = info_language
                     language_probability = info_probability
                 all_segments.extend(checkpoint["segments"])
+    except (InsufficientMemoryError, SpeechRecognitionBusyError):
+        raise
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
+    finally:
+        if model_lock_acquired:
+            model = None
+            _ASR_MODEL_LOCK.release()
 
     return {
         "language": detected_language or "unknown",
         "language_probability": language_probability,
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
+        "memory_preflight": {
+            "minimum_available_mb": minimum_available_memory_mb,
+        },
         "segments": all_segments,
     }

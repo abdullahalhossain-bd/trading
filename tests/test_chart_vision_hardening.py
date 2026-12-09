@@ -1,0 +1,76 @@
+from pathlib import Path
+
+import pytest
+
+cv2 = pytest.importorskip("cv2")
+import numpy as np
+
+from trading_intelligence.video.chart_image_quality import (
+    ChartImageReadError,
+    prepare_chart_image,
+)
+from trading_intelligence.video.chart_region_detection import (
+    ChartRegionDetectionError,
+    detect_chart_regions,
+)
+
+
+def _synthetic_chart(path: Path) -> None:
+    image = np.full((480, 800, 3), 245, dtype=np.uint8)
+    cv2.rectangle(image, (80, 40), (730, 420), (30, 30, 30), 2)
+    for y in range(100, 400, 50):
+        cv2.line(image, (80, y), (730, y), (180, 180, 180), 1)
+    for x in range(120, 700, 35):
+        cv2.line(image, (x, 180), (x, 250), (20, 120, 20), 3)
+        cv2.rectangle(image, (x - 5, 195), (x + 5, 230), (20, 120, 20), -1)
+    assert cv2.imwrite(str(path), image)
+
+
+def test_chart_image_quality_returns_preprocessing_variants(tmp_path) -> None:
+    image_path = tmp_path / "synthetic.png"
+    _synthetic_chart(image_path)
+
+    result = prepare_chart_image(str(image_path))
+
+    assert result["width"] == 800
+    assert result["height"] == 480
+    assert result["quality_flag"] in {
+        "usable",
+        "low_sharpness",
+        "low_contrast",
+        "extreme_brightness",
+    }
+    assert set(result["variants"]) == {
+        "grayscale",
+        "clahe",
+        "adaptive_threshold",
+        "otsu_threshold",
+    }
+    assert result["coordinate_space"] == "original_image_pixels"
+
+
+def test_chart_region_detector_returns_reviewable_candidates(tmp_path) -> None:
+    image_path = tmp_path / "synthetic.png"
+    _synthetic_chart(image_path)
+
+    result = detect_chart_regions(str(image_path))
+
+    assert result["detector"] == "opencv_line_geometry_candidate_v1"
+    assert result["image_width"] == 800
+    assert result["image_height"] == 480
+    assert result["status"] in {"needs_review", "no_region_candidate"}
+    assert result["candidate_count"] == len(result["regions"])
+
+
+def test_chart_image_quality_rejects_invalid_image(tmp_path) -> None:
+    image_path = tmp_path / "invalid.png"
+    image_path.write_bytes(b"not-an-image")
+    with pytest.raises(ChartImageReadError):
+        prepare_chart_image(str(image_path))
+
+
+def test_chart_region_detector_rejects_invalid_image(tmp_path) -> None:
+    image_path = tmp_path / "invalid.png"
+    image_path.write_bytes(b"not-an-image")
+    with pytest.raises(ChartRegionDetectionError):
+        detect_chart_regions(str(image_path))

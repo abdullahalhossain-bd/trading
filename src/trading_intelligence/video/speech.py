@@ -119,6 +119,7 @@ def transcribe_audio(
     chunk_seconds: int = DEFAULT_CHUNK_SECONDS,
     checkpoint_dir: Path | None = None,
     beam_size: int = 1,
+    cpu_threads: int = 6,
 ) -> dict[str, Any]:
     """Transcribe bounded-memory chunks, checkpoint each result, and resume safely."""
     if model_size not in SUPPORTED_MODELS:
@@ -127,6 +128,8 @@ def transcribe_audio(
         raise ValueError("chunk_seconds must be between 30 and 900.")
     if not 1 <= beam_size <= 10:
         raise ValueError("beam_size must be between 1 and 10.")
+    if not 1 <= cpu_threads <= 8:
+        raise ValueError("cpu_threads must be between 1 and 8.")
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -149,6 +152,7 @@ def transcribe_audio(
                         "compute_type": compute_type,
                         "chunk_seconds": chunk_seconds,
                         "beam_size": beam_size,
+                        "cpu_threads": cpu_threads,
                         "prompt_version": "trading_terminology_prompt_v1",
                     },
                     sort_keys=True,
@@ -173,7 +177,13 @@ def transcribe_audio(
                 )
                 if checkpoint is None:
                     if model is None:
-                        model = WhisperModel(model_size, device=device, compute_type=compute_type)
+                        model = WhisperModel(
+                            model_size,
+                            device=device,
+                            compute_type=compute_type,
+                            cpu_threads=cpu_threads,
+                            num_workers=1,
+                        )
                     segments_iter, info = model.transcribe(
                         str(chunk_path),
                         language=language,

@@ -68,3 +68,12 @@ python scripts/collect_mt5_market_data.py --broker "Exness-Demo" --symbols "XAUU
 Use `--once` to perform one cycle and exit. The process requests closed candles only, reconnects through the local terminal each cycle, upserts duplicates safely, and records success/partial/failure plus per-symbol/timeframe errors in `market_data_runs`. The API exposes `GET /api/v1/market-data/mt5/runs?limit=20` for recent collector health records.
 
 This is an explicitly launched polling process, not an automatically spawned API background task. Keep it on the same Windows host as MT5; the Python MT5 integration does not directly control a Linux-hosted terminal. Polling at 60 seconds is a starting operational cadence, not a guarantee of tick-level capture. The collector currently stores closed bars, not every raw tick, and does not yet claim complete gap detection or real-time streaming. Compare stored candles against MT5 before using them in backtests.
+
+
+## Sampled raw quotes and candidate gap monitoring
+
+The collector now samples the latest MT5 quote once per configured collection cycle and stores it in `market_ticks`, deduplicated by broker, exact symbol and MT5 millisecond timestamp. This is **sampled quote storage**, not a complete tick tape: a 60-second collector interval will not capture every market tick. For full tick history, a separate lower-level MT5 tick-history/backfill or terminal bridge is still required.
+
+Candle timestamp jumps larger than 1.5 expected timeframe intervals are recorded in the run's `details.gaps` and counted in `gaps_detected`. These are deliberately classified as `candidate_gap_session_unaware`: weekends, broker maintenance and instrument trading sessions can produce legitimate gaps. Do not treat the count as confirmed data loss until a broker-session calendar and expected-bar schedule are applied.
+
+The run health endpoint now includes `ticks_received`, `ticks_upserted` and `gaps_detected`. Apply all migrations with `alembic upgrade head` before launching the updated collector.

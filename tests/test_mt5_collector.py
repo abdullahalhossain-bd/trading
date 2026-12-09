@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from trading_intelligence.database.models.market_candle import MarketCandle
 from trading_intelligence.database.models.market_data_run import MarketDataRun
+from trading_intelligence.database.models.market_tick import MarketTick
 from trading_intelligence.market_data.collector import MT5MarketDataCollector
 
 
@@ -38,6 +39,18 @@ class FakeAdapter:
             }
         ]
 
+    def latest_tick(self, symbol: str) -> dict:
+        return {
+            "symbol": symbol,
+            "timestamp": datetime(2026, 12, 9, 6, 0, tzinfo=UTC).isoformat(),
+            "timestamp_msc": 1796796000000,
+            "bid": 100.0,
+            "ask": 100.1,
+            "last": 100.05,
+            "volume": 1.0,
+            "source": "mt5",
+        }
+
     def close(self) -> None:
         self.closed = True
 
@@ -47,6 +60,7 @@ def session_factory() -> sessionmaker[Session]:
     engine = create_engine("sqlite:///:memory:")
     MarketCandle.__table__.create(engine)
     MarketDataRun.__table__.create(engine)
+    MarketTick.__table__.create(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -70,6 +84,7 @@ def test_collector_persists_closed_candles_and_run_health(
     assert adapter.closed is True
     with session_factory() as session:
         assert len(session.scalars(select(MarketCandle)).all()) == 1
+        assert len(session.scalars(select(MarketTick)).all()) == 1
         run = session.scalar(select(MarketDataRun))
         assert run is not None
         assert run.status == "success"
@@ -94,3 +109,26 @@ def test_collector_records_partial_failure_and_continues_other_symbols(
     assert result["candles_upserted"] == 1
     assert len(result["errors"]) == 1
     assert adapter.closed is True
+
+
+def test_candidate_gap_detection_flags_time_jumps_without_claiming_session_loss() -> None:
+    candles = [
+        {"timestamp": "2026-12-09T06:00:00+00:00"},
+        {"timestamp": "2026-12-09T06:05:00+00:00"},
+        {"timestamp": "2026-12-09T06:20:00+00:00"},
+    ]
+
+    gaps = MT5MarketDataCollector._find_candidate_gaps("XAUUSDm", "M5", candles)
+
+    assert len(gaps) == 1
+    assert gaps[0]["estimated_missing_intervals"] == 2
+    assert gaps[0]["classification"] == "candidate_gap_session_unaware"
+
+
+def test_gap_detection_ignores_unknown_timeframe() -> None:
+    candles = [
+        {"timestamp": "2026-12-09T06:00:00+00:00"},
+        {"timestamp": "2026-12-09T08:00:00+00:00"},
+    ]
+
+    assert MT5MarketDataCollector._find_candidate_gaps("XAUUSDm", "UNKNOWN", candles) == []

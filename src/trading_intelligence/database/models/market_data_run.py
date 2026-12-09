@@ -20,5 +20,8 @@ class MarketDataRun(TimestampMixin, Base):
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     candles_received: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     candles_upserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ticks_received: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    ticks_upserted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gaps_detected: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

@@ -54,3 +54,47 @@ def plan_frame_sampling(
         "timestamp_basis": "constant_rate_playback_estimate",
         "source_pts_mapping": "not_implemented",
     }
+
+
+def select_chart_ocr_frame_indices(
+    frame_count: int,
+    *,
+    fps: float,
+    event_frame_indices: list[int] | None = None,
+    interval_seconds: float = 10.0,
+    max_frames: int = 800,
+) -> list[int]:
+    """Select a bounded OCR set with regular coverage plus visual-change frames."""
+    if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count < 0:
+        raise ValueError("frame_count must be a non-negative integer.")
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+        raise ValueError("fps must be a finite positive number.")
+    if not math.isfinite(interval_seconds) or interval_seconds <= 0:
+        raise ValueError("interval_seconds must be positive.")
+    if not isinstance(max_frames, int) or isinstance(max_frames, bool) or max_frames < 1:
+        raise ValueError("max_frames must be a positive integer.")
+    if frame_count == 0:
+        return []
+
+    stride = max(1, round(float(fps) * interval_seconds))
+    regular = set(range(1, frame_count + 1, stride))
+    events = {
+        index
+        for index in (event_frame_indices or [])
+        if isinstance(index, int) and not isinstance(index, bool) and 1 <= index <= frame_count
+    }
+    selected = sorted(regular | events)
+    if len(selected) <= max_frames:
+        return selected
+
+    # Preserve event frames first; fill remaining capacity with evenly spaced coverage.
+    priority = sorted(events)
+    if len(priority) >= max_frames:
+        positions = [round(i * (len(priority) - 1) / max(max_frames - 1, 1)) for i in range(max_frames)]
+        return sorted({priority[position] for position in positions})
+    remaining = max_frames - len(priority)
+    candidates = [index for index in selected if index not in events]
+    if remaining and candidates:
+        positions = [round(i * (len(candidates) - 1) / max(remaining - 1, 1)) for i in range(remaining)]
+        priority.extend(candidates[position] for position in positions)
+    return sorted(set(priority))[:max_frames]

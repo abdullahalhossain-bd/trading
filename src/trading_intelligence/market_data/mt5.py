@@ -142,3 +142,43 @@ class MetaTrader5Adapter:
             "volume": float(tick.volume),
             "source": "mt5",
         }
+
+    def ticks(self, symbol: str, *, lookback_seconds: int = 120) -> list[dict[str, Any]]:
+        """Fetch an overlapping recent tick window; persistence deduplicates replays."""
+        from datetime import timedelta
+
+        if not 1 <= lookback_seconds <= 3600:
+            raise ValueError("lookback_seconds must be between 1 and 3600.")
+        self._select_symbol(symbol)
+        start = datetime.now(UTC) - timedelta(seconds=lookback_seconds)
+        flag = getattr(self._mt5, "COPY_TICKS_ALL", None)
+        if flag is None:
+            raise MetaTrader5UnavailableError("MT5 COPY_TICKS_ALL flag is unavailable.")
+        rows = self._mt5.copy_ticks_from(symbol, start, 10000, flag)
+        if rows is None:
+            raise MetaTrader5UnavailableError(f"MT5 tick history request failed: {self._mt5.last_error()}")
+        result = []
+        for row in rows:
+            timestamp_ms = int(row["time_msc"])
+            bid, ask, last = (float(row[key]) for key in ("bid", "ask", "last"))
+            volume = float(row["volume"])
+            volume_real = float(row["volume_real"])
+            if not all(isfinite(value) for value in (bid, ask, last, volume, volume_real)):
+                continue
+            if timestamp_ms <= 0 or volume < 0 or volume_real < 0:
+                continue
+            result.append(
+                {
+                    "symbol": symbol,
+                    "timestamp_ms": timestamp_ms,
+                    "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
+                    "bid": bid,
+                    "ask": ask,
+                    "last": last,
+                    "volume": volume,
+                    "volume_real": volume_real,
+                    "flags": int(row["flags"]),
+                    "source": "mt5",
+                }
+            )
+        return result

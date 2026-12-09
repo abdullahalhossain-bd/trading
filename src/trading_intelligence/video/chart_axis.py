@@ -6,10 +6,7 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
-from trading_intelligence.video.chart_matching import (
-    ChartMappingError,
-    price_at_pixel,
-)
+from trading_intelligence.video.chart_matching import ChartMappingError, price_at_pixel
 
 
 def calibrate_time_axis(pixel_time_anchors: list[dict[str, Any]]) -> dict[str, Any]:

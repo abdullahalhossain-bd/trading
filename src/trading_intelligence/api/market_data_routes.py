@@ -19,12 +19,11 @@ def _adapter() -> MetaTrader5Adapter:
 
 @router.get("/status")
 def mt5_status() -> dict[str, object]:
-    adapter = _adapter()
+    adapter = MetaTrader5Adapter()
     try:
-        return adapter.connect() if False else {
-            "connected": True,
-            "data_source": "MetaTrader5 terminal",
-        }
+        return adapter.connect()
+    except MetaTrader5UnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     finally:
         adapter.close()
 

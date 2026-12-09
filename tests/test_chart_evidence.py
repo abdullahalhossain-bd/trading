@@ -62,3 +62,17 @@ def test_rejects_non_finite_evidence_values(tmp_path):
             source_image_path=str(source),
             geometry={"bad_value": float("nan")},
         )
+
+
+def test_mismatched_mt5_counts_cannot_verify_evidence(tmp_path):
+    source = tmp_path / "chart.png"
+    source.write_bytes(b"chart")
+
+    result = persist_chart_evidence(
+        str(tmp_path / "partial.json"),
+        source_image_path=str(source),
+        geometry={"status": "needs_review"},
+        mt5_verification={"status": "verified", "matched_count": 1, "candidate_count": 2},
+    )
+
+    assert result["overall_status"] == "needs_review"

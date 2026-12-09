@@ -38,9 +38,7 @@ def prepare_chart_image(image_path: str) -> dict[str, Any]:
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     gray_for_metrics = gray
     if max(width, height) < 1600:
-        gray_for_metrics = cv2.resize(
-            gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC
-        )
+        gray_for_metrics = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
 
     sharpness = float(cv2.Laplacian(gray_for_metrics, cv2.CV_64F).var())
     brightness = float(gray.mean())
@@ -58,9 +56,7 @@ def prepare_chart_image(image_path: str) -> dict[str, Any]:
         31,
         11,
     )
-    otsu = cv2.threshold(
-        enhanced, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
-    )[1]
+    otsu = cv2.threshold(enhanced, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
 
     if sharpness < 35:
         quality = "low_sharpness"

@@ -1,5 +1,7 @@
 # Development Plan
 
+See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer implementation status, remaining work, priorities and end-to-end definition of done.
+
 ## Milestone 1 — Foundation
 - [x] New clean-room repository scaffold
 - [x] Configuration and logging

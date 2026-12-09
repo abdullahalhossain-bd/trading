@@ -503,7 +503,13 @@ def analyze_market_structure(
         ("displacement_min_body_ratio", displacement_min_body_ratio),
         ("displacement_close_location_threshold", displacement_close_location_threshold),
     ):
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a finite number.")
+        try:
+            finite = isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite:
             raise ValueError(f"{name} must be a finite number.")
     if len(candles) < left_bars + right_bars + 1:
         raise ValueError("Not enough candles for the selected left_bars/right_bars.")
@@ -544,7 +550,7 @@ def analyze_market_structure(
                 if isinstance(raw_value, bool):
                     raise TypeError
                 number = float(raw_value)
-            except (KeyError, TypeError, ValueError) as exc:
+            except (KeyError, TypeError, ValueError, OverflowError) as exc:
                 raise ValueError(f"candles[{index}].{field} must be numeric.") from exc
             if not isfinite(number):
                 raise ValueError(f"candles[{index}].{field} must be finite.")

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, Index, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, Float, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trading_intelligence.database.base import Base
@@ -26,7 +26,7 @@ class MarketTick(TimestampMixin, Base):
     broker: Mapped[str] = mapped_column(String(64), nullable=False)
     symbol: Mapped[str] = mapped_column(String(64), nullable=False)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    timestamp_msc: Mapped[int] = mapped_column(Integer, nullable=False)
+    timestamp_msc: Mapped[int] = mapped_column(BigInteger, nullable=False)
     bid: Mapped[float] = mapped_column(Float, nullable=False)
     ask: Mapped[float] = mapped_column(Float, nullable=False)
     last: Mapped[float] = mapped_column(Float, nullable=False)

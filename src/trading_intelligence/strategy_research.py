@@ -139,7 +139,9 @@ def extract_strategy_hypotheses(
         sweep_index = sequence.get("sweep_index")
         displacement_index = sequence.get("displacement_index")
         break_index = sequence.get("structure_break_index")
-        if not all(type(value) is int for value in (sweep_index, displacement_index, break_index)):
+        if not all(
+            type(value) is int for value in (sweep_index, displacement_index, break_index)
+        ):
             continue
         if not sweep_index < displacement_index < break_index:
             continue

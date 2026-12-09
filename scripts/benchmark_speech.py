@@ -54,9 +54,8 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
     for segment in segments:
         logprob = getattr(segment, "avg_logprob", None)
         no_speech_probability = getattr(segment, "no_speech_prob", None)
-        if (
-            (logprob is not None and logprob < -1.0)
-            or (no_speech_probability is not None and no_speech_probability > 0.5)
+        if (logprob is not None and logprob < -1.0) or (
+            no_speech_probability is not None and no_speech_probability > 0.5
         ):
             low_confidence_count += 1
 
@@ -86,6 +85,12 @@ def main() -> int:
         choices=("trading", "none"),
         default="trading",
         help="Compare trading terminology guidance against an unprompted baseline.",
+    )
+    parser.add_argument(
+        "--vad-mode",
+        choices=("on", "off"),
+        default="on",
+        help="Enable or disable voice activity detection.",
     )
     parser.add_argument(
         "--transcript-output",
@@ -121,7 +126,7 @@ def main() -> int:
             audio_seconds = wav_file.getnframes() / wav_file.getframerate()
         process = psutil.Process() if psutil else None
         rss_before_mb = process.memory_info().rss / (1024 * 1024) if process else None
-        started = time.perf_counter()
+        model_started = time.perf_counter()
         model = WhisperModel(
             args.model,
             device="cpu",
@@ -129,19 +134,21 @@ def main() -> int:
             cpu_threads=args.cpu_threads,
             num_workers=1,
         )
+        model_load_seconds = time.perf_counter() - model_started
+
+        inference_started = time.perf_counter()
         segments_iter, info = model.transcribe(
             str(sample),
             language=None if args.language.lower() == "auto" else args.language,
             beam_size=args.beam_size,
-            vad_filter=True,
+            vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
-            initial_prompt=(
-                TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None
-            ),
+            initial_prompt=(TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None),
             word_timestamps=False,
         )
         segments = list(segments_iter)
-        elapsed = time.perf_counter() - started
+        inference_seconds = time.perf_counter() - inference_started
+        elapsed = model_load_seconds + inference_seconds
         rss_after_mb = process.memory_info().rss / (1024 * 1024) if process else None
 
     transcript_text = "".join(
@@ -163,10 +170,13 @@ def main() -> int:
         "language_detected": info.language,
         "language_probability": round(info.language_probability, 4),
         "prompt_mode": args.prompt_mode,
+        "vad_mode": args.vad_mode,
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "audio_seconds": round(audio_seconds, 3),
         "elapsed_seconds": round(elapsed, 3),
+        "model_load_seconds": round(model_load_seconds, 3),
+        "inference_seconds": round(inference_seconds, 3),
         "real_time_factor": round(elapsed / audio_seconds, 3),
         "segment_count": len(segments),
         "transcript_char_count": sum(len(segment.text.strip()) for segment in segments),

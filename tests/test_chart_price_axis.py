@@ -114,6 +114,7 @@ def test_calibration_does_not_map_without_chart_region_or_ticks() -> None:
     assert result["status"] == "chart_region_unavailable"
     assert result["price_candidates"] == []
 
+
 def test_axis_calibration_skips_malformed_and_non_finite_ocr_words() -> None:
     ocr = {
         "image_width": 800,
@@ -157,9 +158,7 @@ def test_axis_calibration_rejects_chart_region_outside_image() -> None:
     result = calibrate_chart_price_axis(
         {"image_width": 100, "image_height": 100, "words": []},
         {
-            "chart_region_candidate": {
-                "bbox": {"x": 80, "y": 10, "width": 30, "height": 50}
-            },
+            "chart_region_candidate": {"bbox": {"x": 80, "y": 10, "width": 30, "height": 50}},
             "candle_geometry_candidates": [],
         },
     )

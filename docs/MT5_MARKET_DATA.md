@@ -75,3 +75,14 @@ This is an explicitly launched polling process, not an automatically spawned API
 Migration `0004_market_ticks` adds append-only `market_ticks` storage. The collector fetches an overlapping 120-second MT5 tick window per symbol on each polling cycle, then deduplicates observations using a SHA-256 fingerprint over the millisecond timestamp, quote fields, volumes and MT5 flags. The overlap is intentional: it reduces loss around process restarts and transient polling delays. Multiple distinct quote updates sharing the same millisecond are retained when their fields or flags differ.
 
 Tick history requests are capped at 10,000 observations per symbol per cycle. This is not a guarantee of lossless tick streaming: a busy symbol can exceed the cap, and terminal/broker history availability is outside the collector's control. The persisted `volume` and `volume_real` retain MT5's source semantics; do not interpret OTC/CFD tick volume as centralized traded volume. The collector run details now include tick counts.
+
+
+## Candle gap detection and historical reconciliation
+
+Every collector cycle fetches an overlapping recent history window (the configured candle count, default 500) and upserts it by broker/symbol/timeframe/open timestamp. This is the historical reconciliation mechanism: revised or previously missed bars inside that overlap are refreshed from MT5. It does not backfill arbitrarily old gaps beyond the fetched window; increase the configured count or run a dedicated historical fetch for older ranges.
+
+The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=continuous&broker=Exness-Demo` reports missing expected bar-open timestamps from persisted closed candles. Supported generic calendars:
+- `continuous`: every interval is expected (appropriate for continuously traded markets such as BTC, subject to the actual provider feed).
+- `weekdays`: bars are expected Monday-Friday; weekends are excluded.
+
+Important: these are generic calendars, not a definitive Exness contract schedule. Gold/CFD instruments can have daily maintenance breaks, daylight-saving changes and broker holidays. Do not run Gold gap checks with a generic calendar and treat the result as confirmed loss until the exact Exness symbol session schedule is configured. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.

@@ -59,3 +59,40 @@ The upload worker currently extracts frames and persists chart OCR observations.
 - Report candidate coverage, exact timestamp match ratio, OHLC MAE, maximum absolute error and false verification rate.
 - Test daylight-saving transitions and broker server-time offsets against known bars.
 - Never use pixel-derived OHLC for live orders or strategy learning without separate human approval and evidence review.
+
+
+## API: analyze one sampled frame
+
+After frame extraction, the calibrated API endpoint can run the same chart
+pipeline and persist a VideoEvent plus a source-hashed evidence manifest:
+
+    POST /api/v1/videos/{video_id}/analyze-chart-frame/{frame_index}/calibrated
+
+The JSON body accepts the same calibration keys plus an optional broker_candles
+array (each candle must include an exact timezone-aware timestamp and OHLC).
+For large broker histories, prefer the offline benchmark CLI rather than
+sending thousands of candles in an API request. Example:
+
+    {
+      "broker": "Broker display name",
+      "symbol": "EURUSD",
+      "calibration_id": "eurusd-m5-layout-a",
+      "timeframe_seconds": 300,
+      "roi": {"x": 180, "y": 35, "width": 1100, "height": 620},
+      "price_axis_anchors": [
+        {"pixel_y": 80, "price": 1.105},
+        {"pixel_y": 580, "price": 1.100}
+      ],
+      "time_axis_anchors": [
+        {"pixel_x": 220, "market_time": "2026-12-09T08:00:00Z"},
+        {"pixel_x": 1020, "market_time": "2026-12-09T13:00:00Z"}
+      ],
+      "color_direction_map": {"green": "bullish", "red": "bearish"},
+      "price_tolerance": 0.00002,
+      "broker_candles": []
+    }
+
+The endpoint is deliberately opt-in; the automatic upload worker cannot
+manufacture broker/time-axis calibration. Calibrated chart events are included
+in the observation ledger on the next ledger build. The extraction pipeline
+continues to mark video output as review-required.

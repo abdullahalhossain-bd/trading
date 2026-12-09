@@ -74,8 +74,13 @@ def select_chart_ocr_frame_indices(
         or fps <= 0
     ):
         raise ValueError("fps must be a finite positive number.")
-    if not math.isfinite(interval_seconds) or interval_seconds <= 0:
-        raise ValueError("interval_seconds must be positive.")
+    if (
+        not isinstance(interval_seconds, (int, float))
+        or isinstance(interval_seconds, bool)
+        or not math.isfinite(interval_seconds)
+        or interval_seconds <= 0
+    ):
+        raise ValueError("interval_seconds must be a finite positive number.")
     if not isinstance(max_frames, int) or isinstance(max_frames, bool) or max_frames < 1:
         raise ValueError("max_frames must be a positive integer.")
     if frame_count == 0:

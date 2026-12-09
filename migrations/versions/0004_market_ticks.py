@@ -31,9 +31,7 @@ def upgrade() -> None:
             "source", "broker", "symbol", "fingerprint", name="uq_market_tick_identity"
         ),
     )
-    op.create_index(
-        "ix_market_ticks_symbol_time", "market_ticks", ["symbol", "timestamp_ms"]
-    )
+    op.create_index("ix_market_ticks_symbol_time", "market_ticks", ["symbol", "timestamp_ms"])
 
 
 def downgrade() -> None:

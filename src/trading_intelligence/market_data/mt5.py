@@ -156,7 +156,9 @@ class MetaTrader5Adapter:
             raise MetaTrader5UnavailableError("MT5 COPY_TICKS_ALL flag is unavailable.")
         rows = self._mt5.copy_ticks_from(symbol, start, 10000, flag)
         if rows is None:
-            raise MetaTrader5UnavailableError(\n                f"MT5 tick history request failed: {self._mt5.last_error()}"\n            )
+            raise MetaTrader5UnavailableError(
+                f"MT5 tick history request failed: {self._mt5.last_error()}"
+            )
         result = []
         for row in rows:
             timestamp_ms = int(row["time_msc"])
@@ -171,7 +173,7 @@ class MetaTrader5Adapter:
                 {
                     "symbol": symbol,
                     "timestamp_ms": timestamp_ms,
-                    "timestamp": datetime.fromtimestamp(\n                        timestamp_ms / 1000, tz=UTC\n                    ).isoformat(),
+                    "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
                     "bid": bid,
                     "ask": ask,
                     "last": last,

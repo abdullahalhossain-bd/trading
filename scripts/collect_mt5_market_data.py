@@ -11,9 +11,7 @@ logger = logging.getLogger("mt5_collector")
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Opt-in Exness MT5 closed-candle collector."
-    )
+    parser = argparse.ArgumentParser(description="Opt-in Exness MT5 closed-candle collector.")
     parser.add_argument("--broker", default="Exness-Demo")
     parser.add_argument("--symbols", default="XAUUSDm,BTCUSDm")
     parser.add_argument("--timeframes", default="M5,M15")
@@ -32,9 +30,7 @@ def main() -> None:
         get_session_factory(),
         broker=args.broker,
         symbols=[item.strip() for item in args.symbols.split(",") if item.strip()],
-        timeframes=[
-            item.strip() for item in args.timeframes.split(",") if item.strip()
-        ],
+        timeframes=[item.strip() for item in args.timeframes.split(",") if item.strip()],
         candle_count=args.count,
     )
     while True:

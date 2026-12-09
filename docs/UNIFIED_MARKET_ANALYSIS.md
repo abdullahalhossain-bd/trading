@@ -33,3 +33,8 @@ The complete standalone detector outputs are retained under `market_structure` a
 ## Interpretation limits
 
 This is an evidence aggregation layer, not a strategy, probability model or trade-signal generator. The response status is `analysis_only_no_trade_signal`. All observations remain `ohlc_derived_unverified` and require validation against correctly sourced market data, instrument/timeframe-specific methodology and out-of-sample backtests. No entry, exit, position sizing or execution instruction is produced.
+
+
+## Timestamp handling
+
+ISO-8601 timestamps are compared as UTC instants. Timestamps with an explicit UTC offset are converted to UTC for ordering checks; timestamps without an offset are interpreted as UTC. Original timestamp strings are preserved in the analysis output.

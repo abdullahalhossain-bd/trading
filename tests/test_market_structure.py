@@ -410,3 +410,24 @@ def test_displacement_and_inducement_parameters_are_validated():
         analyze_market_structure(candles, left_bars=1, right_bars=1, displacement_atr_period=0)
     with pytest.raises(ValueError, match="inducement_max_bars"):
         analyze_market_structure(candles, left_bars=1, right_bars=1, inducement_max_bars=0)
+
+
+def test_market_structure_accepts_mixed_naive_and_aware_timestamps():
+    candles = _candles([10, 12, 11], [5, 6, 4])
+    candles[0]["timestamp"] = "2026-01-01T00:00:00"
+    candles[1]["timestamp"] = "2026-01-01T06:01:00+06:00"
+    candles[2]["timestamp"] = "2026-01-01T00:02:00Z"
+
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+    assert result["candle_count"] == 3
+
+
+def test_market_structure_compares_timestamps_by_utc_instant():
+    candles = _candles([10, 12, 11], [5, 6, 4])
+    candles[0]["timestamp"] = "2026-01-01T00:00:00Z"
+    candles[1]["timestamp"] = "2026-01-01T06:00:00+06:00"
+    candles[2]["timestamp"] = "2026-01-01T00:02:00Z"
+
+    with pytest.raises(ValueError, match="strictly increasing"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1)

@@ -63,3 +63,21 @@ def test_market_structure_rejects_boolean_ohlc_values():
 
     with pytest.raises(ValueError, match=r"candles\[1\]\.close must be numeric"):
         analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+
+def test_market_structure_rejects_numeric_parameter_that_overflows_float_conversion():
+    with pytest.raises(ValueError, match="displacement_atr_multiplier must be a finite number"):
+        analyze_market_structure(
+            _candles(),
+            left_bars=1,
+            right_bars=1,
+            displacement_atr_multiplier=10**1000,
+        )
+
+
+def test_market_structure_rejects_ohlc_integer_that_overflows_float_conversion():
+    candles = _candles()
+    candles[1]["close"] = 10**1000
+
+    with pytest.raises(ValueError, match=r"candles\\[1\\]\\.close must be numeric"):
+        analyze_market_structure(candles, left_bars=1, right_bars=1)

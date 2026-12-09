@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Literal
 
 TIMEFRAME_SECONDS = {
@@ -36,18 +36,27 @@ def _utc(value: datetime) -> datetime:
 def is_expected_bar_open(
     timestamp: datetime,
     *,
-    calendar: Literal["continuous", "weekdays"],
+    calendar: Literal["continuous", "weekdays", "exness_xauusd"],
 ) -> bool:
-    """Return whether a UTC bar-open timestamp belongs to the configured schedule.
-
-    'weekdays' is intentionally only a generic weekday calendar. Broker-specific
-    daily breaks/holidays must be supplied by a future explicit session schedule.
-    """
+    """Check whether a UTC bar-open belongs to the configured schedule."""
     value = _utc(timestamp)
+
     if calendar == "continuous":
         return True
     if calendar == "weekdays":
         return value.weekday() < 5
+    if calendar == "exness_xauusd":
+        weekday = value.weekday()
+        clock = value.time().replace(tzinfo=None)
+
+        if weekday <= 3:
+            return clock < time(21, 58) or clock >= time(23, 0)
+        if weekday == 4:
+            return clock < time(21, 58)
+        if weekday == 5:
+            return False
+        return clock >= time(23, 1)
+
     raise ValueError(f"Unsupported market calendar: {calendar}")
 
 
@@ -55,14 +64,15 @@ def find_candle_gaps(
     candles: list[dict],
     *,
     timeframe: str,
-    calendar: Literal["continuous", "weekdays"],
+    calendar: Literal["continuous", "weekdays", "exness_xauusd"],
     max_reported: int = 500,
 ) -> list[dict]:
-    """Find absent expected candle opens without fabricating replacement bars."""
+    """Find missing expected candle opens without fabricating replacement bars."""
     timeframe = timeframe.upper()
+
     if timeframe not in TIMEFRAME_SECONDS:
         raise ValueError(f"Unsupported timeframe: {timeframe}")
-    if calendar not in {"continuous", "weekdays"}:
+    if calendar not in {"continuous", "weekdays", "exness_xauusd"}:
         raise ValueError(f"Unsupported market calendar: {calendar}")
     if max_reported < 1:
         raise ValueError("max_reported must be positive")

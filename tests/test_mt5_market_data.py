@@ -16,11 +16,15 @@ class FakeMT5:
         self.closed = False
         self.selected = []
 
-    def initialize(self):
+    def initialize(self, **kwargs):
+        self.initialize_kwargs = kwargs
         return True
 
     def terminal_info(self):
         return SimpleNamespace(connected=True, trade_allowed=False)
+
+    def account_info(self):
+        return SimpleNamespace(server="Exness-Demo")
 
     def shutdown(self):
         self.closed = True

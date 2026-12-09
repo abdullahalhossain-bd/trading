@@ -27,6 +27,14 @@ pip install -e ".[dev,video,mt5]"
 
 Keep the API bound to `127.0.0.1`. Do not put MT5 account passwords in source code or commit them to `.env`; this adapter uses the already authenticated local terminal session.
 
+If automatic terminal discovery fails (for example, when multiple MT5 installations exist), set the explicit executable path for the current PowerShell session before running the collector or backfill:
+
+```powershell
+$env:MT5_TERMINAL_PATH = "C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+```
+
+The adapter passes this path to `MetaTrader5.initialize(path=...)`. The variable is session-scoped and does not contain account credentials.
+
 ## API
 
 - `GET /api/v1/market-data/mt5/status`
@@ -81,8 +89,30 @@ Tick history requests are capped at 10,000 observations per symbol per cycle. Th
 
 Every collector cycle fetches an overlapping recent history window (the configured candle count, default 500) and upserts it by broker/symbol/timeframe/open timestamp. This is the historical reconciliation mechanism: revised or previously missed bars inside that overlap are refreshed from MT5. It does not backfill arbitrarily old gaps beyond the fetched window; increase the configured count or run a dedicated historical fetch for older ranges.
 
-The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=continuous&broker=Exness-Demo` reports missing expected bar-open timestamps from persisted closed candles. Supported generic calendars:
+The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=continuous&broker=Exness-Demo` reports missing expected bar-open timestamps from persisted closed candles. Supported calendars:
 - `continuous`: every interval is expected (appropriate for continuously traded markets such as BTC, subject to the actual provider feed).
 - `weekdays`: bars are expected Monday-Friday; weekends are excluded.
+- `exness_xauusd`: an explicit XAUUSDm session approximation based on the Exness symbol specification observed for this account: Monday-Thursday 00:00-21:58 and 23:00-24:00 UTC; Friday 00:00-21:58 UTC; Saturday closed; Sunday from 23:01 UTC.
 
-Important: these are generic calendars, not a definitive Exness contract schedule. Gold/CFD instruments can have daily maintenance breaks, daylight-saving changes and broker holidays. Do not run Gold gap checks with a generic calendar and treat the result as confirmed loss until the exact Exness symbol session schedule is configured. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.
+Use `calendar=exness_xauusd` only for the matching Exness XAUUSDm feed, for example `GET /api/v1/market-data/mt5/gaps/XAUUSDm?timeframe=M5&calendar=exness_xauusd&broker=Exness-MT5Trial14`. The schedule is a broker-specification snapshot, not a holiday calendar; confirm the current contract specification after broker schedule or daylight-saving changes. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.
+
+
+## Bounded historical candle backfill
+
+Use `scripts/backfill_mt5_candles.py` on the Windows machine with the Exness MT5 terminal open and logged in. The command fetches actual broker candles in bounded date batches and upserts them using the same broker/symbol/timeframe/open-time identity as the collector. Re-running an interval is safe and refreshes revised candle values; no synthetic bars are generated.
+
+Example:
+
+```powershell
+python scripts/backfill_mt5_candles.py `
+  --broker Exness-Demo `
+  --symbols XAUUSDm,BTCUSDm `
+  --timeframes M5,M15 `
+  --start 2026-01-01T00:00:00Z `
+  --end 2026-02-01T00:00:00Z `
+  --batch-days 7
+```
+
+Both boundaries must be timezone-aware ISO-8601 values. Start is inclusive and end is exclusive. Keep the end at a completed-bar boundary; the script also filters out bars whose nominal timeframe has not elapsed yet. Batches are limited to 1–31 days (default 7) to avoid one unbounded history request. Failed symbol/timeframe batches are logged and cause a non-zero process exit after the remaining batches are attempted. The backfill supports M1 through W1 timeframes; monthly candles are not included because their duration is calendar-dependent.
+
+This script is an explicitly launched historical repair tool. It does not run from the API, does not place trades, and does not alter risk settings. Actual history depth remains subject to MT5 terminal/broker availability and the terminal's chart-history settings.

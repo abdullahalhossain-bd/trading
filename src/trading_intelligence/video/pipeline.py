@@ -271,8 +271,7 @@ def process_video_pipeline(video_id: int) -> None:
                 }
                 target = (
                     ocr
-                    if event.event_type
-                    in {"chart_ocr_observation", "chart_pipeline_observation"}
+                    if event.event_type in {"chart_ocr_observation", "chart_pipeline_observation"}
                     else visual
                 )
                 target.append(item)

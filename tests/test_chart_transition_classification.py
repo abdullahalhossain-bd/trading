@@ -8,9 +8,10 @@ def test_classifies_small_change_as_minor() -> None:
 
 
 def test_classifies_large_shift_as_viewport_candidate() -> None:
-    assert classify_chart_transition(
-        20.0, shift_x=8.0, shift_y=-1.0, phase_response=0.8
-    ) == "chart_viewport_shift_candidate"
+    assert (
+        classify_chart_transition(20.0, shift_x=8.0, shift_y=-1.0, phase_response=0.8)
+        == "chart_viewport_shift_candidate"
+    )
 
 
 def test_scene_change_has_priority_over_viewport_shift() -> None:

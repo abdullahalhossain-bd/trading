@@ -49,7 +49,9 @@ def align_narration_to_chart_events(
         if not isinstance(text, str):
             raise ValueError(f"speech_segments[{segment_index}].text must be a string.")
         matched_terms = [
-            term for term, patterns in compiled.items() if any(pattern.search(text) for pattern in patterns)
+            term
+            for term, patterns in compiled.items()
+            if any(pattern.search(text) for pattern in patterns)
         ]
         if not matched_terms:
             continue
@@ -59,12 +61,17 @@ def align_narration_to_chart_events(
             timestamp = event.get("timestamp_ms")
             if type(timestamp) is not int or timestamp < 0:
                 raise ValueError(f"chart_events[{event_index}].timestamp_ms must be non-negative.")
-            distance = 0 if start <= timestamp <= end else min(abs(timestamp - start), abs(timestamp - end))
+            distance = (
+                0
+                if start <= timestamp <= end
+                else min(abs(timestamp - start), abs(timestamp - end))
+            )
             if distance > tolerance_ms:
                 continue
             event_type = str(event.get("event_type", ""))
             payload = event.get("payload") if isinstance(event.get("payload"), dict) else {}
-            event_terms = set(payload.get("concepts", [])) if isinstance(payload.get("concepts"), list) else set()
+            concepts = payload.get("concepts", [])
+            event_terms = set(concepts) if isinstance(concepts, list) else set()
             event_terms.add(event_type)
             overlap = sorted(term for term in matched_terms if term in event_terms)
             links.append(

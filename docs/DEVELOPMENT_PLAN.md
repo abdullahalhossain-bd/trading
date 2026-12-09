@@ -78,8 +78,11 @@ See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer imp
 - [x] Chronological expanding walk-forward evaluation for fixed, pre-specified signals.
 - [x] Cost-sensitivity evaluation for identical fixed signals under multiple spread/slippage/commission assumptions.
 - [x] End-to-end strategy research orchestration from multi-timeframe closed-bar structure to evidence-linked hypotheses.
-- [x] Append-only SQLite strategy version registry with content hashes, human approval/rejection/revocation records and immutable version rows.\n- [ ] Narration-to-rule semantic review workflow and API integration for the registry.
-- [x] Broker/MT5 CSV OHLC importer with explicit broker timezone and UTC normalization; CLI available at `scripts/import_mt5_history.py`.\n- [x] Cost sensitivity evaluation across fixed spread/slippage/commission scenarios.\n- [ ] Run imported real MT5 history and calibrate symbol-specific contract costs, swap, margin, tick-level fills and broker execution constraints.
+- [x] Append-only SQLite strategy version registry with content hashes, human approval/rejection/revocation records and immutable version rows.
+- [ ] Narration-to-rule semantic review workflow and API integration for the registry.
+- [x] Broker/MT5 CSV OHLC importer with explicit broker timezone and UTC normalization; CLI available at `scripts/import_mt5_history.py`.
+- [x] Cost sensitivity evaluation across fixed spread/slippage/commission scenarios.
+- [ ] Run imported real MT5 history and calibrate symbol-specific contract costs, swap, margin, tick-level fills and broker execution constraints.
 - [ ] Parameter sensitivity, benchmark comparisons, minimum-sample acceptance gates and stress tests against real labelled broker history.
 - [ ] Demo validation.
 

@@ -11,9 +11,7 @@ def test_evaluate_chart_frame_scores_ticks_and_candle_price_errors() -> None:
                 {"price": 4300.0, "y_px": 100.0},
                 {"price": 4200.0, "y_px": 200.0},
             ],
-            "candles": [
-                {"x_px": 250.0, "high_price": 4280.0, "low_price": 4260.0}
-            ],
+            "candles": [{"x_px": 250.0, "high_price": 4280.0, "low_price": 4260.0}],
         },
         {
             "status": "calibrated_multi_tick_unverified",

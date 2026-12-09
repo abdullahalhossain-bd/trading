@@ -131,3 +131,33 @@ def test_frame_extraction_preserves_completed_chunks_on_timeout(monkeypatch, tmp
         "frame_000001.jpg",
         "frame_000002.jpg",
     ]
+
+
+def test_probe_frame_pts_uses_best_effort_timestamps(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(ffmpeg, "_require_binary", lambda _name: "ffprobe")
+    calls = []
+
+    def fake_run(command, **_kwargs):
+        calls.append(command)
+        return Mock(
+            returncode=0,
+            stdout="0.000000\\n0.033367\\n0.066733\\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
+    result = ffmpeg.probe_frame_pts(tmp_path / "sample.mp4")
+    assert result == [0.0, 0.033367, 0.066733]
+    assert "-show_frames" in calls[0]
+    assert "best_effort_timestamp_time" in calls[0]
+
+
+def test_probe_frame_pts_rejects_empty_timestamps(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(ffmpeg, "_require_binary", lambda _name: "ffprobe")
+    monkeypatch.setattr(
+        ffmpeg.subprocess,
+        "run",
+        lambda *args, **kwargs: Mock(returncode=0, stdout="N/A\\n", stderr=""),
+    )
+    with pytest.raises(ffmpeg.MediaProcessingError, match="usable source frame PTS"):
+        ffmpeg.probe_frame_pts(tmp_path / "sample.mp4")

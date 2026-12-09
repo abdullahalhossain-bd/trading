@@ -100,7 +100,9 @@ def select_chart_ocr_frame_indices(
     # Preserve event frames first; fill remaining capacity with evenly spaced coverage.
     priority = sorted(events)
     if len(priority) >= max_frames:
-        positions = [round(i * (len(priority) - 1) / max(max_frames - 1, 1)) for i in range(max_frames)]
+        positions = [
+            round(i * (len(priority) - 1) / max(max_frames - 1, 1)) for i in range(max_frames)
+        ]
         return sorted({priority[position] for position in positions})
     remaining = max_frames - len(priority)
     candidates = [index for index in selected if index not in events]

@@ -54,7 +54,8 @@ No live-trading capability should be enabled until the validation, backtest, por
 9. Report expectancy, profit factor, drawdown, trade count, exposure and confidence intervals; reject strategies that fail minimum sample/robustness criteria.
 
 ### P2 — make the platform usable and reliable
-10. Run imported MT5 history through the research package; validate symbol, timezone/DST, gaps and costs against the terminal.\n11. Build local evidence search/RAG with citations and contradiction handling.
+10. Run imported MT5 history through the research package; validate symbol, timezone/DST, gaps and costs against the terminal.
+11. Build local evidence search/RAG with citations and contradiction handling.
 12. Add durable jobs, progress/cancellation/retry and resource-aware worker scheduling.
 13. Build the dashboard and review workflow.
 14. Harden authentication, authorization, backups, monitoring and release automation.

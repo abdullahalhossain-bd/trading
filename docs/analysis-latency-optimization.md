@@ -2,7 +2,7 @@
 
 ## Why this phase exists
 
-Historical video processing and live market analysis have different workloads, but both need measurable latency and reliable event handling. The current video pipeline is stage-sequential; transcription accumulates all chunk segments before writing the transcript, and chart OCR iterates over frames serially. Stage-only progress also hides work inside long stages.
+Historical video processing and live market analysis have different workloads, but both need measurable latency and reliable event handling. The video pipeline is stage-sequential; transcription and chart OCR are long-running stages that need item-level progress, safe resume, and bounded resource use.
 
 ## Two execution modes
 
@@ -24,20 +24,23 @@ Every stage and work item should distinguish:
 
 Report throughput (audio-seconds per wall-clock second, frames per second), wall-clock duration, queue wait, failure/retry counts, and P50/P95 latency when sample volume is sufficient.
 
-## Initial implementation delivered
+## Implemented
 
-- Added dependency-free nearest-rank percentile and duration-summary helpers.
-- Pipeline metadata now records per-stage start/end timestamps and elapsed milliseconds when a stage completes or fails.
-- Pipeline metadata records total wall-clock processing time.
-- Chart OCR records per-frame latency sample count, mean, P50, P95, maximum, requested/processed/failed frame counts.
-- Added unit tests for empty samples, nearest-rank percentiles, invalid percentile bounds, and duration summaries.
+- Dependency-free nearest-rank percentile and duration-summary helpers.
+- Per-stage start/end timestamps and elapsed milliseconds.
+- Total pipeline wall-clock processing time.
+- Per-frame chart OCR latency and requested/processed/failed frame counts.
+- Incremental transcription checkpoints: each completed audio chunk is written to an atomic JSON file immediately.
+- Resume skips valid completed chunks and transcribes only missing or invalid checkpoints.
+- Checkpoint directories are keyed by the audio SHA-256 and transcription configuration (model, language, device, compute type, chunk duration, prompt version), preventing reuse against changed audio or settings.
+- Transcript JSON is still assembled and atomically published only after every chunk is available.
 
-These metrics are persisted under `automatic_processing.stage_metrics`, `automatic_processing.total_processing_ms`, and `automatic_processing.ocr_frame_latency`. They become complete as stages finish; a currently running stage exposes its start time but not a final duration yet.
+Checkpoint files live under `processed/video_<id>/audio/transcription_chunks/<config-hash>/`. A retry re-extracts/splits audio, hashes the WAV, then reuses matching chunk outputs. This favors correctness over avoiding the audio hashing and FFmpeg split overhead. A checkpoint is considered complete only when its JSON is valid and contains a language, probability, and segment list.
 
 ## Delivery sequence
 
-1. Baseline instrumentation and benchmark fixture.
-2. Incremental transcription checkpoints and resume.
+1. Baseline instrumentation.
+2. Incremental transcription checkpoints and resume (implemented).
 3. Bounded parallel frame/OCR workers with isolated DB sessions.
 4. Smart frame scheduling with explicit sampling provenance.
 5. Timestamp-preserving historical replay at 1x/5x/10x/50x.
@@ -55,9 +58,9 @@ These metrics are persisted under `automatic_processing.stage_metrics`, `automat
 
 ## Acceptance checklist
 
+- [x] Completed transcription chunks are persisted atomically and resumed safely.
 - [ ] Stage, chunk, and frame timings are persisted and queryable.
 - [ ] Queue wait is separated from processing time.
-- [ ] Transcription saves completed chunks atomically and resumes safely.
 - [ ] OCR worker count is configurable and bounded.
 - [ ] Output ordering and source timestamps remain deterministic.
 - [ ] Replay speed changes wall-clock playback only, never event timestamps.

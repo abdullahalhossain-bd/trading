@@ -72,3 +72,40 @@ def test_rejects_invalid_image(tmp_path) -> None:
 
     with pytest.raises(CandleGeometryError, match="decode"):
         extract_candle_geometry(str(path))
+
+
+
+def test_detects_blue_candle_as_unknown_direction_on_dark_background(tmp_path) -> None:
+    image = np.full((160, 200, 3), 18, dtype=np.uint8)
+    cv2.line(image, (100, 25), (100, 130), (220, 100, 25), 3)
+    cv2.rectangle(image, (94, 65), (106, 105), (220, 100, 25), -1)
+    path = tmp_path / "dark_blue_chart.png"
+    assert cv2.imwrite(str(path), image)
+
+    result = extract_candle_geometry(str(path))
+
+    assert result["candidate_count"] == 1
+    assert result["candles"][0]["direction_candidate"] == "unknown_color"
+    assert result["candles"][0]["status"] == "pixel_geometry_candidate_needs_review"
+
+
+def test_rejects_boolean_or_non_integer_geometry_thresholds(tmp_path) -> None:
+    path = tmp_path / "chart.png"
+    _chart(path)
+
+    with pytest.raises(ValueError, match="integers"):
+        extract_candle_geometry(str(path), min_height=True)
+
+    with pytest.raises(ValueError, match="integers"):
+        extract_candle_geometry(str(path), saturation_threshold=45.5)
+
+
+def test_rejects_non_integer_roi_coordinates(tmp_path) -> None:
+    path = tmp_path / "chart.png"
+    _chart(path)
+
+    with pytest.raises(CandleGeometryError, match="integers"):
+        extract_candle_geometry(
+            str(path),
+            roi={"x": 1.5, "y": 0, "width": 100, "height": 100},
+        )

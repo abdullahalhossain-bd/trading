@@ -1,7 +1,6 @@
 import builtins
 import sys
 from pathlib import Path
-from threading import Thread
 from types import SimpleNamespace
 
 import pytest

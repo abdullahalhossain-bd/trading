@@ -11,6 +11,7 @@ from trading_intelligence.video.chart_image_quality import (  # noqa: E402
 )
 from trading_intelligence.video.chart_region_detection import (  # noqa: E402
     ChartRegionDetectionError,
+    crop_chart_region,
     detect_chart_regions,
 )
 
@@ -55,7 +56,7 @@ def test_chart_region_detector_returns_reviewable_candidates(tmp_path) -> None:
 
     result = detect_chart_regions(str(image_path))
 
-    assert result["detector"] == "opencv_line_geometry_candidate_v1"
+    assert result["detector"] == "opencv_line_geometry_candidate_v2"
     assert result["image_width"] == 800
     assert result["image_height"] == 480
     assert result["status"] in {"needs_review", "no_region_candidate"}
@@ -74,3 +75,52 @@ def test_chart_region_detector_rejects_invalid_image(tmp_path) -> None:
     image_path.write_bytes(b"not-an-image")
     with pytest.raises(ChartRegionDetectionError):
         detect_chart_regions(str(image_path))
+
+
+
+def test_chart_region_detector_rejects_full_frame_candidate(tmp_path) -> None:
+    image_path = tmp_path / "full_frame.png"
+    image = np.full((480, 800, 3), 255, dtype=np.uint8)
+    cv2.rectangle(image, (0, 0), (799, 479), (0, 0, 0), 3)
+    for y in range(20, 460, 20):
+        cv2.line(image, (5, y), (795, y), (0, 0, 0), 1)
+    assert cv2.imwrite(str(image_path), image)
+
+    result = detect_chart_regions(str(image_path))
+
+    assert result["status"] == "no_region_candidate"
+    assert result["candidate_count"] == 0
+
+
+def test_crop_chart_region_writes_padded_crop_and_coordinates(tmp_path) -> None:
+    image_path = tmp_path / "source.png"
+    output_path = tmp_path / "crops" / "roi.png"
+    _synthetic_chart(image_path)
+
+    result = crop_chart_region(
+        str(image_path),
+        {"x": 100, "y": 80, "width": 200, "height": 120},
+        str(output_path),
+        padding=10,
+    )
+
+    crop = cv2.imread(str(output_path))
+    assert crop is not None
+    assert crop.shape[:2] == (140, 220)
+    assert result["x"] == 90
+    assert result["y"] == 70
+    assert result["width"] == 220
+    assert result["height"] == 140
+    assert result["coordinate_space"] == "original_image_pixels"
+
+
+def test_crop_chart_region_rejects_out_of_bounds_region(tmp_path) -> None:
+    image_path = tmp_path / "source.png"
+    _synthetic_chart(image_path)
+
+    with pytest.raises(ChartRegionDetectionError):
+        crop_chart_region(
+            str(image_path),
+            {"x": 900, "y": 10, "width": 50, "height": 50},
+            str(tmp_path / "outside.png"),
+        )

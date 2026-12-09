@@ -50,19 +50,22 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
         if getattr(segment, "no_speech_prob", None) is not None
     ]
     durations = [max(0.0, float(segment.end) - float(segment.start)) for segment in segments]
+    low_confidence_count = 0
+    for segment in segments:
+        logprob = getattr(segment, "avg_logprob", None)
+        no_speech_probability = getattr(segment, "no_speech_prob", None)
+        if (
+            (logprob is not None and logprob < -1.0)
+            or (no_speech_probability is not None and no_speech_probability > 0.5)
+        ):
+            low_confidence_count += 1
+
     return {
         "avg_segment_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
         "avg_no_speech_probability": (
             round(sum(no_speech) / len(no_speech), 4) if no_speech else None
         ),
-        "low_confidence_segment_count": sum(
-            1
-            for segment in segments
-            if (
-                getattr(segment, "avg_logprob", 0.0) < -1.0
-                or getattr(segment, "no_speech_prob", 0.0) > 0.5
-            )
-        ),
+        "low_confidence_segment_count": low_confidence_count,
         "max_segment_duration_seconds": round(max(durations), 2) if durations else 0.0,
     }
 

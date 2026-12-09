@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from math import isfinite
 from itertools import combinations
 from typing import Any
 
@@ -16,7 +17,7 @@ def _parse_tick_price(text: str) -> float | None:
         parsed = float(value.replace(",", ""))
     except ValueError:
         return None
-    return parsed if parsed > 0 else None
+    return parsed if isfinite(parsed) and parsed > 0 else None
 
 
 def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]:
@@ -125,7 +126,14 @@ def calibrate_chart_price_axis(
     width = ocr.get("image_width")
     height = ocr.get("image_height")
     region = chart_structure.get("chart_region_candidate")
-    if not isinstance(width, int) or not isinstance(height, int) or width <= 0 or height <= 0:
+    if (
+        isinstance(width, bool)
+        or isinstance(height, bool)
+        or not isinstance(width, int)
+        or not isinstance(height, int)
+        or width <= 0
+        or height <= 0
+    ):
         return {"detector": DETECTOR_VERSION, "status": "invalid_image_dimensions", "ticks": []}
     if not isinstance(region, dict) or not isinstance(region.get("bbox"), dict):
         return {
@@ -136,9 +144,19 @@ def calibrate_chart_price_axis(
         }
 
     bbox = region["bbox"]
-    x0, y0 = int(bbox["x"]), int(bbox["y"])
-    region_width, region_height = int(bbox["width"]), int(bbox["height"])
-    if region_width <= 0 or region_height <= 0:
+    try:
+        x0, y0 = int(bbox["x"]), int(bbox["y"])
+        region_width, region_height = int(bbox["width"]), int(bbox["height"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return {"detector": DETECTOR_VERSION, "status": "invalid_chart_region", "ticks": []}
+    if (
+        x0 < 0
+        or y0 < 0
+        or region_width <= 0
+        or region_height <= 0
+        or x0 + region_width > width
+        or y0 + region_height > height
+    ):
         return {"detector": DETECTOR_VERSION, "status": "invalid_chart_region", "ticks": []}
 
     # Price labels normally sit just to the right of the plotting area. Keep the
@@ -147,14 +165,29 @@ def calibrate_chart_price_axis(
     y_min = max(0, y0 - max(5, int(region_height * 0.04)))
     y_max = min(height, y0 + region_height + max(5, int(region_height * 0.04)))
     ticks = []
-    for word in ocr.get("words", [])[:500]:
-        if not isinstance(word, dict) or float(word.get("confidence", 0)) < 0.45:
+    words = ocr.get("words", [])
+    if not isinstance(words, list):
+        words = []
+    for word in words[:500]:
+        if not isinstance(word, dict):
             continue
-        box = word.get("box") or {}
         try:
+            confidence = float(word.get("confidence", 0))
+            box = word.get("box") or {}
             left, top = int(box["left"]), int(box["top"])
             word_width, word_height = int(box["width"]), int(box["height"])
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if (
+            not isfinite(confidence)
+            or confidence < 0.45
+            or left < 0
+            or top < 0
+            or word_width <= 0
+            or word_height <= 0
+            or left + word_width > width
+            or top + word_height > height
+        ):
             continue
         center_x = left + word_width / 2
         center_y = top + word_height / 2
@@ -169,7 +202,7 @@ def calibrate_chart_price_axis(
                 "price": price,
                 "x_px": round(center_x, 2),
                 "y_px": round(center_y, 2),
-                "ocr_confidence": float(word["confidence"]),
+                "ocr_confidence": confidence,
             }
         )
 

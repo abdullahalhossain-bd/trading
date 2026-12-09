@@ -1,6 +1,7 @@
 """Automatic video-processing status and retry endpoints."""
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
+
 from trading_intelligence.database.models.video import Video
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video.pipeline import process_video_pipeline

@@ -113,3 +113,76 @@ def test_calibration_does_not_map_without_chart_region_or_ticks() -> None:
     )
     assert result["status"] == "chart_region_unavailable"
     assert result["price_candidates"] == []
+
+
+
+def test_axis_calibration_skips_malformed_and_non_finite_ocr_words() -> None:
+    ocr = {
+        "image_width": 800,
+        "image_height": 500,
+        "words": [
+            {"text": "4300.0", "confidence": "bad", "box": {}},
+            {
+                "text": "4300.0",
+                "confidence": float("nan"),
+                "box": {"left": 740, "top": 90, "width": 45, "height": 12},
+            },
+            {
+                "text": "4300.0",
+                "confidence": 0.99,
+                "box": {"left": 790, "top": 90, "width": 45, "height": 12},
+            },
+            {
+                "text": "4300.0",
+                "confidence": 0.99,
+                "box": {"left": 740, "top": 90, "width": 45, "height": 12},
+            },
+            {
+                "text": "4200.0",
+                "confidence": 0.99,
+                "box": {"left": 740, "top": 190, "width": 45, "height": 12},
+            },
+        ],
+    }
+    structure = {
+        "chart_region_candidate": {"bbox": {"x": 100, "y": 50, "width": 650, "height": 300}},
+        "candle_geometry_candidates": [],
+    }
+
+    result = calibrate_chart_price_axis(ocr, structure)
+
+    assert result["status"] == "calibrated_unverified"
+    assert [tick["price"] for tick in result["ticks"]] == [4300.0, 4200.0]
+
+
+def test_axis_calibration_rejects_chart_region_outside_image() -> None:
+    result = calibrate_chart_price_axis(
+        {"image_width": 100, "image_height": 100, "words": []},
+        {
+            "chart_region_candidate": {
+                "bbox": {"x": 80, "y": 10, "width": 30, "height": 50}
+            },
+            "candle_geometry_candidates": [],
+        },
+    )
+
+    assert result["status"] == "invalid_chart_region"
+    assert result["ticks"] == []
+
+
+def test_axis_calibration_rejects_boolean_image_dimensions_and_bad_word_list() -> None:
+    invalid_dimensions = calibrate_chart_price_axis(
+        {"image_width": True, "image_height": 100, "words": []},
+        {"chart_region_candidate": None},
+    )
+    assert invalid_dimensions["status"] == "invalid_image_dimensions"
+
+    malformed_words = calibrate_chart_price_axis(
+        {"image_width": 100, "image_height": 100, "words": "not-a-list"},
+        {"chart_region_candidate": {"bbox": {"x": 0, "y": 0, "width": 100, "height": 100}}},
+    )
+    assert malformed_words["status"] == "insufficient_axis_ticks"
+
+
+def test_parse_axis_price_rejects_float_overflow() -> None:
+    assert _parse_tick_price("9" * 400) is None

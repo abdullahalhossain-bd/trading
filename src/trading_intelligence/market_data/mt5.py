@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from math import isfinite
-import os
 from typing import Any
 
 TIMEFRAMES: dict[str, str] = {

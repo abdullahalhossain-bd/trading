@@ -53,7 +53,10 @@ def run_benchmark(
     required = ("broker", "symbol", "timeframe_seconds", "price_axis_anchors")
     missing = [key for key in required if key not in config]
     if missing or ("time_axis_anchors" not in config and "frame_overrides" not in config):
-        raise ValueError("Calibration requires broker, symbol, timeframe, price anchors and time anchors or frame overrides.")
+        raise ValueError(
+            "Calibration requires broker, symbol, timeframe, price anchors "
+            "and time anchors or frame overrides."
+        )
     frames = sorted(frame_dir.glob("frame_*.jpg"))[::every_n][:limit]
     if not frames:
         raise ValueError(f"No sampled frame_*.jpg files found in {frame_dir}")
@@ -118,7 +121,10 @@ def run_benchmark(
         },
         "frames": reports,
         "limitations": [
-            "Moving charts require frame-specific time-axis anchors; static anchors are not reused silently.",
+            (
+                "Moving charts require frame-specific time-axis anchors; "
+                "static anchors are not reused silently."
+            ),
             "Broker CSV must use exact bar-open timestamps and broker-native OHLC prices.",
             "No nearest-timestamp matching or timezone guessing is performed.",
             "Results are extraction diagnostics, not trading signals or execution authorization.",

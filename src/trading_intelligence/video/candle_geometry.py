@@ -57,8 +57,8 @@ def extract_candle_geometry(
     hsv_thresholds = (saturation_threshold, value_threshold)
     if any(isinstance(value, bool) or not isinstance(value, int) for value in hsv_thresholds):
         raise ValueError("HSV thresholds must be integers.")
-    if any(not 0 <= value <= 255 for value in hsv_thresholds):
-        raise ValueError("HSV thresholds must be between 0 and 255.")
+    if saturation_threshold < 1 or any(not 0 <= value <= 255 for value in hsv_thresholds):
+        raise ValueError("HSV thresholds must be valid values between 0 and 255.")
     if not isinstance(include_monochrome, bool):
         raise ValueError("include_monochrome must be boolean.")
 
@@ -98,7 +98,7 @@ def extract_candle_geometry(
         background_level = float(np.median(border))
         threshold, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         neutral = cv2.inRange(hsv, (0, 0, 0), (179, saturation_threshold - 1, 255))
-        if background_level >= threshold:
+        if background_level > threshold:
             contrast_mask = cv2.threshold(
                 gray, threshold, 255, cv2.THRESH_BINARY_INV
             )[1]

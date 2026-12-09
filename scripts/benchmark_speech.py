@@ -43,10 +43,11 @@ def main() -> int:
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
-    parser.add_argument("--model", choices=("tiny", "base", "small"), default="base")
+    parser.add_argument("--model", choices=("tiny", "base"), default="base")
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=6)
+    parser.add_argument("--transcript-output", type=Path, help="Optional path to save the full timestamped transcript")
     args = parser.parse_args()
 
     if not args.audio.is_file():

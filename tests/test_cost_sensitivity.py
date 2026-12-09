@@ -8,7 +8,12 @@ def test_cost_sensitivity_compares_same_signals_under_multiple_costs():
         {"timestamp": "2026-01-01T00:02:00Z", "open": 105, "high": 108, "low": 104, "close": 107},
     ]
     signals = [
-        {"timestamp": "2026-01-01T00:00:00Z", "direction": "long", "stop_price": 98, "target_price": 104}
+        {
+            "timestamp": "2026-01-01T00:00:00Z",
+            "direction": "long",
+            "stop_price": 98,
+            "target_price": 104,
+        }
     ]
     result = evaluate_cost_sensitivity(
         candles,

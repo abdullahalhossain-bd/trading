@@ -1,4 +1,5 @@
 """Local background orchestration for automatic video analysis."""
+
 from __future__ import annotations
 
 import json
@@ -167,9 +168,7 @@ def process_video_pipeline(video_id: int) -> None:
                 if storage.root in transcript_path.parents and transcript_path.is_file():
                     data = json.loads(transcript_path.read_text(encoding="utf-8"))
                     speech = [
-                        segment
-                        for segment in data.get("segments", [])
-                        if isinstance(segment, dict)
+                        segment for segment in data.get("segments", []) if isinstance(segment, dict)
                     ]
 
             ledger = build_observation_ledger(

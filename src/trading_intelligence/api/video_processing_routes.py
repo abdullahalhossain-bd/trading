@@ -1,4 +1,5 @@
 """Automatic video-processing status and retry endpoints."""
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -10,8 +11,9 @@ router = APIRouter(prefix="/api/v1/videos", tags=["video-processing"])
 
 
 @router.post("/{video_id}/process", status_code=202)
-def start_video_processing(video_id: int, background_tasks: BackgroundTasks,
-                           session: Session = Depends(get_db)) -> dict:
+def start_video_processing(
+    video_id: int, background_tasks: BackgroundTasks, session: Session = Depends(get_db)
+) -> dict:
     video = session.get(Video, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found.")
@@ -25,13 +27,19 @@ def start_video_processing(video_id: int, background_tasks: BackgroundTasks,
 
 
 @router.get("/{video_id}/processing")
-def get_video_processing_status(video_id: int,
-                                session: Session = Depends(get_db)) -> dict:
+def get_video_processing_status(video_id: int, session: Session = Depends(get_db)) -> dict:
     video = session.get(Video, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found.")
     metadata = video.metadata_json or {}
     state = metadata.get("automatic_processing") or {
-        "status": "not_started", "progress_percent": 0, "completed_stages": []}
-    return {"video_id": video_id, "video_status": video.status,
-            "processing": state, "observation_ledger": metadata.get("observation_ledger")}
+        "status": "not_started",
+        "progress_percent": 0,
+        "completed_stages": [],
+    }
+    return {
+        "video_id": video_id,
+        "video_status": video.status,
+        "processing": state,
+        "observation_ledger": metadata.get("observation_ledger"),
+    }

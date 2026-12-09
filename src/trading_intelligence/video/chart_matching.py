@@ -3,6 +3,7 @@
 All market timestamps must be explicitly anchored to timezone-aware UTC values.
 The module never infers a market date or timezone from video playback time.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -84,12 +85,14 @@ def match_chart_candles(
         timestamp = _parse_utc(candidate["timestamp"])
         source = indexed.get(timestamp)
         if source is None:
-            results.append({
-                "timestamp": timestamp.isoformat(),
-                "status": "unmatched_no_exact_mt5_bar",
-                "mt5_timestamp": None,
-                "max_ohlc_error": None,
-            })
+            results.append(
+                {
+                    "timestamp": timestamp.isoformat(),
+                    "status": "unmatched_no_exact_mt5_bar",
+                    "mt5_timestamp": None,
+                    "max_ohlc_error": None,
+                }
+            )
             continue
         errors = {
             key: abs(float(candidate[key]) - float(source[key]))
@@ -100,14 +103,16 @@ def match_chart_candles(
         maximum = max(errors.values())
         ok = maximum <= price_tolerance
         matched += int(ok)
-        results.append({
-            "timestamp": timestamp.isoformat(),
-            "status": "verified_match" if ok else "ohlc_mismatch",
-            "mt5_timestamp": timestamp.isoformat(),
-            "ohlc_absolute_errors": errors,
-            "max_ohlc_error": maximum,
-            "price_tolerance": price_tolerance,
-        })
+        results.append(
+            {
+                "timestamp": timestamp.isoformat(),
+                "status": "verified_match" if ok else "ohlc_mismatch",
+                "mt5_timestamp": timestamp.isoformat(),
+                "ohlc_absolute_errors": errors,
+                "max_ohlc_error": maximum,
+                "price_tolerance": price_tolerance,
+            }
+        )
     return {
         "status": "verified" if results and matched == len(results) else "needs_review",
         "matched_count": matched,
@@ -126,9 +131,7 @@ def match_chart_candles(
 
 def _parse_utc(value: datetime | str) -> datetime:
     parsed = (
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if isinstance(value, str)
-        else value
+        datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
     )
     if parsed.tzinfo is None:
         raise ChartMappingError("Candle timestamps must be timezone-aware.")

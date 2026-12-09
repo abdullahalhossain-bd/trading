@@ -16,9 +16,7 @@ def test_ledger_merges_modalities_in_playback_order_and_preserves_provenance() -
                 "mean_word_confidence": 0.91,
             }
         ],
-        speech_segments=[
-            {"start_ms": 1000, "end_ms": 1800, "text": "gold on five minute"}
-        ],
+        speech_segments=[{"start_ms": 1000, "end_ms": 1800, "text": "gold on five minute"}],
         transcript_observations=[
             {
                 "timestamp_ms": 1000,

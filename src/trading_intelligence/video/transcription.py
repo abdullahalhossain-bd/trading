@@ -1,4 +1,5 @@
 """Application service for transcribing a stored video."""
+
 from __future__ import annotations
 
 import json
@@ -98,9 +99,7 @@ def transcribe_video(
         session.rollback()
         raise HTTPException(
             status_code=409,
-            detail=(
-                "The record conflicts with an existing record or references a missing record."
-            ),
+            detail=("The record conflicts with an existing record or references a missing record."),
         ) from exc
     except Exception:
         session.rollback()

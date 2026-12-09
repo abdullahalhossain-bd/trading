@@ -179,8 +179,10 @@ def load_frame_timestamps(frame_dir: Path) -> dict[int, int]:
             continue
         index = record.get("frame_index")
         timestamp = record.get("timestamp_ms")
+        mapping_status = record.get("mapping_status")
         if (
-            isinstance(index, int)
+            mapping_status == "mapped"
+            and isinstance(index, int)
             and not isinstance(index, bool)
             and index > 0
             and isinstance(timestamp, int)

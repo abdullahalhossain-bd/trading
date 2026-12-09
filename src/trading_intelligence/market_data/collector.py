@@ -89,7 +89,7 @@ class MT5MarketDataCollector:
                             )
             if result["errors"]:
                 result["status"] = (
-                    "partial" if (result["candles_upserted"] or result["ticks_inserted"]) else "failed"
+                    "partial"\n                    if (result["candles_upserted"] or result["ticks_inserted"])\n                    else "failed"
                 )
             else:
                 result["status"] = "success"
@@ -102,7 +102,7 @@ class MT5MarketDataCollector:
                 except Exception as exc:
                     result["errors"].append({"scope": "shutdown", "error": str(exc)})
             if result["errors"] and result["status"] == "success":
-                result["status"] = "partial" if (result["candles_upserted"] or result["ticks_inserted"]) else "failed"
+                result["status"] = (\n                    "partial"\n                    if (result["candles_upserted"] or result["ticks_inserted"])\n                    else "failed"\n                )
             result["finished_at"] = datetime.now(UTC).isoformat()
         self._record_run(result)
         return result

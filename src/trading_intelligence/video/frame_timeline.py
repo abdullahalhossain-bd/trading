@@ -28,7 +28,7 @@ def parse_ffprobe_frame_pts(output: str) -> list[float]:
             timestamp = float(value)
         except ValueError:
             continue
-        if not math.isfinite(timestamp) or timestamp < 0:
+        if not math.isfinite(timestamp):
             continue
         if timestamps and timestamp < timestamps[-1]:
             raise FrameTimelineError("Source frame PTS values must be non-decreasing.")
@@ -85,8 +85,8 @@ def build_frame_timeline(
             "frame_index": index + 1,
             "file": filenames[index] if filenames else f"frame_{index + 1:06d}.jpg",
             "sample_target_ms": round(index * interval_ms, 3),
-            "source_pts_seconds": round(pts, 9),
-            "timestamp_ms": round(pts * 1000),
+            "source_pts_seconds": round(pts, 9),\n            "source_pts_origin_seconds": round(source_pts_seconds[0], 9),
+            "timestamp_ms": round((pts - source_pts_seconds[0]) * 1000),
             "source_frame_index": nearest_index,
             "mapping_delta_ms": round(delta_ms, 3),
             "mapping_status": status,

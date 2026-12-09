@@ -46,6 +46,7 @@ def persist_chart_evidence(
         if mt5_verification
         and mt5_verification.get("status") == "verified"
         and isinstance(candidate_count, int)
+        and not isinstance(candidate_count, bool)
         and candidate_count > 0
         and verified_count == candidate_count
         else "needs_review"

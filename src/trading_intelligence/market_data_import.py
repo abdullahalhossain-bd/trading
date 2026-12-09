@@ -200,7 +200,8 @@ def audit_candle_series(
             )
         timestamps.append(parsed.astimezone(UTC))
     gaps = []
-    for index, (previous, current) in enumerate(zip(timestamps, timestamps[1:], strict=False), start=1):
+    intervals = zip(timestamps, timestamps[1:], strict=False)
+    for index, (previous, current) in enumerate(intervals, start=1):
         elapsed = int((current - previous).total_seconds())
         if elapsed <= 0:
             raise MarketDataImportError("Candle timestamps must be strictly increasing and unique.")

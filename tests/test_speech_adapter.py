@@ -30,6 +30,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(speech, "require_available_memory", lambda minimum_mb: 4096)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
     result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300)
@@ -52,6 +53,7 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     checkpoint_dir = tmp_path / "checkpoints"
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(speech, "require_available_memory", lambda minimum_mb: 4096)
     calls = []
 
     class FakeSegment:
@@ -117,3 +119,23 @@ def test_transcribe_audio_rejects_unsafe_beam_size(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="cpu_threads"):
         speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)
+
+
+def test_transcribe_audio_blocks_model_load_when_memory_is_low(monkeypatch, tmp_path: Path) -> None:
+    chunks = [tmp_path / "chunk_00000.wav"]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+
+    def reject_memory(minimum_mb: int) -> None:
+        raise speech.InsufficientMemoryError("400 MiB available, 1024 MiB required")
+
+    monkeypatch.setattr(speech, "require_available_memory", reject_memory)
+
+    def forbidden_model(*args, **kwargs):
+        pytest.fail("WhisperModel must not load when the memory preflight rejects the job")
+
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_model)
+    )
+
+    with pytest.raises(speech.InsufficientMemoryError, match="400 MiB available"):
+        speech.transcribe_audio(tmp_path / "audio.wav", minimum_available_memory_mb=1024)

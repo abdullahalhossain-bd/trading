@@ -54,9 +54,8 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
     for segment in segments:
         logprob = getattr(segment, "avg_logprob", None)
         no_speech_probability = getattr(segment, "no_speech_prob", None)
-        if (
-            (logprob is not None and logprob < -1.0)
-            or (no_speech_probability is not None and no_speech_probability > 0.5)
+        if (logprob is not None and logprob < -1.0) or (
+            no_speech_probability is not None and no_speech_probability > 0.5
         ):
             low_confidence_count += 1
 
@@ -81,6 +80,8 @@ def main() -> int:
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=6)
+    parser.add_argument("--vad-mode", choices=("on", "off"), default="on")
+    parser.add_argument("--minimum-available-memory-mb", type=int, default=1024)
     parser.add_argument(
         "--prompt-mode",
         choices=("trading", "none"),
@@ -100,12 +101,15 @@ def main() -> int:
         parser.error("Start must be >= 0 and duration must be > 0.")
     if not 1 <= args.cpu_threads <= 8:
         parser.error("--cpu-threads must be between 1 and 8.")
+    if not 0 <= args.minimum_available_memory_mb <= 65536:
+        parser.error("--minimum-available-memory-mb must be between 0 and 65536.")
 
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise SystemExit('Install speech extras first: pip install -e ".[speech]"') from exc
 
+    from trading_intelligence.video.memory import InsufficientMemoryError, require_available_memory
     from trading_intelligence.video.speech import TRADING_TERMINOLOGY_PROMPT
 
     try:
@@ -121,7 +125,12 @@ def main() -> int:
             audio_seconds = wav_file.getnframes() / wav_file.getframerate()
         process = psutil.Process() if psutil else None
         rss_before_mb = process.memory_info().rss / (1024 * 1024) if process else None
-        started = time.perf_counter()
+        try:
+            require_available_memory(args.minimum_available_memory_mb)
+        except InsufficientMemoryError as exc:
+            raise SystemExit(str(exc)) from exc
+
+        model_started = time.perf_counter()
         model = WhisperModel(
             args.model,
             device="cpu",
@@ -129,19 +138,20 @@ def main() -> int:
             cpu_threads=args.cpu_threads,
             num_workers=1,
         )
+        model_load_seconds = time.perf_counter() - model_started
+        inference_started = time.perf_counter()
         segments_iter, info = model.transcribe(
             str(sample),
             language=None if args.language.lower() == "auto" else args.language,
             beam_size=args.beam_size,
-            vad_filter=True,
+            vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
-            initial_prompt=(
-                TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None
-            ),
+            initial_prompt=(TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None),
             word_timestamps=False,
         )
         segments = list(segments_iter)
-        elapsed = time.perf_counter() - started
+        inference_seconds = time.perf_counter() - inference_started
+        elapsed = model_load_seconds + inference_seconds
         rss_after_mb = process.memory_info().rss / (1024 * 1024) if process else None
 
     transcript_text = "".join(
@@ -163,6 +173,10 @@ def main() -> int:
         "language_detected": info.language,
         "language_probability": round(info.language_probability, 4),
         "prompt_mode": args.prompt_mode,
+        "vad_mode": args.vad_mode,
+        "minimum_available_memory_mb": args.minimum_available_memory_mb,
+        "model_load_seconds": round(model_load_seconds, 3),
+        "inference_seconds": round(inference_seconds, 3),
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "audio_seconds": round(audio_seconds, 3),

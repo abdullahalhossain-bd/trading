@@ -109,3 +109,34 @@ def test_rejects_non_integer_roi_coordinates(tmp_path) -> None:
             str(path),
             roi={"x": 1.5, "y": 0, "width": 100, "height": 100},
         )
+
+
+def test_detects_monochrome_hollow_candle_on_light_background(tmp_path) -> None:
+    image = np.full((180, 220, 3), 245, dtype=np.uint8)
+    # Hollow candle outline and wick use neutral dark pixels.
+    cv2.line(image, (100, 25), (100, 145), (25, 25, 25), 2)
+    cv2.rectangle(image, (93, 65), (107, 110), (25, 25, 25), 2)
+    path = tmp_path / "hollow_monochrome.png"
+    assert cv2.imwrite(str(path), image)
+
+    result = extract_candle_geometry(str(path))
+
+    assert result["candidate_count"] == 1
+    candle = result["candles"][0]
+    assert candle["pixel_class"] == "monochrome"
+    assert candle["direction_candidate"] == "unknown_color"
+    assert candle["body_status"] == "body_candidate"
+
+
+def test_detects_monochrome_candle_on_dark_background(tmp_path) -> None:
+    image = np.full((180, 220, 3), 15, dtype=np.uint8)
+    cv2.line(image, (100, 25), (100, 145), (235, 235, 235), 2)
+    cv2.rectangle(image, (93, 65), (107, 110), (235, 235, 235), -1)
+    path = tmp_path / "dark_monochrome.png"
+    assert cv2.imwrite(str(path), image)
+
+    result = extract_candle_geometry(str(path))
+
+    assert result["candidate_count"] == 1
+    assert result["candles"][0]["pixel_class"] == "monochrome"
+    assert result["candles"][0]["body_status"] == "body_candidate"

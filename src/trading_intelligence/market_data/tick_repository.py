@@ -24,31 +24,35 @@ class MarketTickRepository:
         if not rows:
             return 0
         dialect = self.session.get_bind().dialect.name
-        if dialect == "sqlite":
-            statement = sqlite_insert(MarketTick).values(rows)
-            statement = statement.on_conflict_do_nothing(
-                index_elements=["source", "broker", "symbol", "fingerprint"]
-            )
-        elif dialect == "postgresql":
-            statement = pg_insert(MarketTick).values(rows)
-            statement = statement.on_conflict_do_nothing(
-                constraint="uq_market_tick_identity"
-            )
-        else:
-            for row in rows:
-                exists = self.session.query(MarketTick.id).filter_by(
-                    source=row["source"],
-                    broker=row["broker"],
-                    symbol=row["symbol"],
-                    fingerprint=row["fingerprint"],
-                ).first()
-                if exists is None:
-                    self.session.add(MarketTick(**row))
-            self.session.commit()
-            return len(rows)
-        result = self.session.execute(statement)
+        inserted = 0
+        for offset in range(0, len(rows), 500):
+            batch = rows[offset : offset + 500]
+            if dialect == "sqlite":
+                statement = sqlite_insert(MarketTick).values(batch)
+                statement = statement.on_conflict_do_nothing(
+                    index_elements=["source", "broker", "symbol", "fingerprint"]
+                )
+            elif dialect == "postgresql":
+                statement = pg_insert(MarketTick).values(batch)
+                statement = statement.on_conflict_do_nothing(
+                    constraint="uq_market_tick_identity"
+                )
+            else:
+                for row in batch:
+                    exists = self.session.query(MarketTick.id).filter_by(
+                        source=row["source"],
+                        broker=row["broker"],
+                        symbol=row["symbol"],
+                        fingerprint=row["fingerprint"],
+                    ).first()
+                    if exists is None:
+                        self.session.add(MarketTick(**row))
+                        inserted += 1
+                continue
+            result = self.session.execute(statement)
+            inserted += max(result.rowcount or 0, 0)
         self.session.commit()
-        return max(result.rowcount or 0, 0)
+        return inserted
 
     def _normalize(self, item: dict) -> dict:
         timestamp_ms = int(item["timestamp_ms"])

@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     speech_beam_size: int = Field(default=1, ge=1, le=10)
     speech_cpu_threads: int = Field(default=6, ge=1, le=8)
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
+    speech_min_available_memory_mb: int = Field(default=1024, ge=0, le=65536)
 
     @property
     def is_development(self) -> bool:

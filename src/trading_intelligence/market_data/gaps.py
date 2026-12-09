@@ -40,9 +40,8 @@ def is_expected_bar_open(
 ) -> bool:
     """Return whether a UTC bar-open timestamp belongs to the configured schedule.
 
-    'weekdays' is a generic weekday calendar.
-    'exness_xauusd' is an approximate XAUUSD session calendar.
-    Broker holidays and daylight-saving/session changes require updates.
+    'weekdays' is intentionally only a generic weekday calendar. Broker-specific
+    daily breaks/holidays must be supplied by a future explicit session schedule.
     """
     value = _utc(timestamp)
 
@@ -51,26 +50,6 @@ def is_expected_bar_open(
 
     if calendar == "weekdays":
         return value.weekday() < 5
-
-    if calendar == "exness_xauusd":
-        weekday = value.weekday()
-        clock = value.time().replace(tzinfo=None)
-
-        # Monday-Thursday: 00:00-21:58 and 23:00-24:00 UTC.
-        if weekday <= 3:
-            return clock < time(21, 58) or clock >= time(23, 0)
-
-        # Friday: 00:00-21:58 UTC.
-        if weekday == 4:
-            return clock < time(21, 58)
-
-        # Saturday: closed.
-        if weekday == 5:
-            return False
-
-        # Sunday: session starts at 23:01 UTC.
-        return clock >= time(23, 1)
-
     raise ValueError(f"Unsupported market calendar: {calendar}")
 
 

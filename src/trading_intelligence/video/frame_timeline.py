@@ -82,9 +82,7 @@ def build_frame_timeline(
         else interval_ms
     )
     allowed_delta_ms = (
-        tolerance_ms
-        if tolerance_ms is not None
-        else source_frame_interval_ms / 2 + 2.0
+        tolerance_ms if tolerance_ms is not None else source_frame_interval_ms / 2 + 2.0
     )
     if (
         not isinstance(allowed_delta_ms, (int, float))

@@ -17,7 +17,7 @@ def upgrade() -> None:
         sa.Column("broker", sa.String(64), nullable=False),
         sa.Column("symbol", sa.String(64), nullable=False),
         sa.Column("timestamp", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("timestamp_msc", sa.Integer(), nullable=False),
+        sa.Column("timestamp_msc", sa.BigInteger(), nullable=False),
         sa.Column("bid", sa.Float(), nullable=False),
         sa.Column("ask", sa.Float(), nullable=False),
         sa.Column("last", sa.Float(), nullable=False),

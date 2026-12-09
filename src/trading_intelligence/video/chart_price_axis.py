@@ -110,7 +110,10 @@ def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]
     y_offsets = [item["y_px"] - mean_y for item in best]
     price_offsets = [item["price"] - mean_price for item in best]
     denominator = sum(offset * offset for offset in y_offsets)
-    numerator = sum(y_offset * price_offset for y_offset, price_offset in zip(y_offsets, price_offsets, strict=True))
+    numerator = sum(
+        y_offset * price_offset
+        for y_offset, price_offset in zip(y_offsets, price_offsets, strict=True)
+    )
     if not isfinite(denominator) or not isfinite(numerator):
         return {
             "status": "axis_numeric_overflow",

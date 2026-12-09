@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -13,6 +13,7 @@ from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.pipeline import process_video_pipeline
 from trading_intelligence.video.youtube import (
     YouTubeDownloadError,
     YouTubeUnavailableError,
@@ -29,6 +30,7 @@ class YouTubeImportRequest(BaseModel):
 @router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
 def import_youtube_video(
     payload: YouTubeImportRequest,
+    background_tasks: BackgroundTasks,
     response: Response,
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
@@ -55,6 +57,9 @@ def import_youtube_video(
                 )
                 if existing_video is not None:
                     response.status_code = status.HTTP_200_OK
+                    state = (existing_video.metadata_json or {}).get("automatic_processing") or {}
+                    if state.get("status") not in {"processing", "completed_needs_review"}:
+                        background_tasks.add_task(process_video_pipeline, existing_video.id)
                     return {
                         "video_id": existing_video.id,
                         "status": "already_imported",
@@ -113,9 +118,10 @@ def import_youtube_video(
             )
             session.commit()
             session.refresh(video)
+            background_tasks.add_task(process_video_pipeline, video.id)
             return {
                 "video_id": video.id,
-                "status": "stored",
+                "status": "stored_processing_queued",
                 "video": {
                     "id": video.id,
                     "title": video.title,
@@ -125,11 +131,7 @@ def import_youtube_video(
                     "sha256": video.sha256,
                     "status": video.status,
                 },
-                "next_steps": [
-                    f"/api/v1/videos/{video.id}/probe",
-                    f"/api/v1/videos/{video.id}/extract-frames",
-                    f"/api/v1/videos/{video.id}/transcribe",
-                ],
+                "processing_status_url": f"/api/v1/videos/{video.id}/processing",
             }
     except VideoStorageError as exc:
         session.rollback()

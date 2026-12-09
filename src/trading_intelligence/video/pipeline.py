@@ -27,7 +27,10 @@ def _progress(session: Any, video_id: int, status: str, stage: str,
                   "completed_stages": list(completed),
                   "progress_percent": round(100 * len(completed) / len(STAGES)),
                   "updated_at": datetime.now(UTC).isoformat(), "error": error})
-    if status == "processing":
+    if status == "processing" and stage == "probe":
+        state["started_at"] = datetime.now(UTC).isoformat()
+        state.pop("finished_at", None)
+    elif status == "processing":
         state.setdefault("started_at", datetime.now(UTC).isoformat())
     if status in {"failed", "completed_needs_review"}:
         state["finished_at"] = datetime.now(UTC).isoformat()

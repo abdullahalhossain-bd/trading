@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Any
 
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from sqlalchemy import select
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
+from trading_intelligence.video.latency import summarize_durations
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.sampling import plan_frame_sampling
 from trading_intelligence.video.storage import VideoStorage
@@ -43,6 +45,29 @@ def _progress(
 
     metadata = dict(video.metadata_json or {})
     state = dict(metadata.get("automatic_processing") or {})
+    now = datetime.now(UTC)
+    now_iso = now.isoformat()
+    metrics = dict(state.get("stage_metrics") or {})
+    previous_stage = state.get("stage")
+    previous_started = state.get("stage_started_at")
+    if previous_started and previous_stage and previous_stage != stage:
+        try:
+            elapsed_ms = max(
+                0.0,
+                (now - datetime.fromisoformat(previous_started)).total_seconds() * 1000,
+            )
+        except (TypeError, ValueError):
+            elapsed_ms = None
+        previous = dict(metrics.get(previous_stage) or {})
+        previous.update(
+            {
+                "status": "completed",
+                "finished_at": now_iso,
+                "duration_ms": round(elapsed_ms, 3) if elapsed_ms is not None else None,
+            }
+        )
+        metrics[previous_stage] = previous
+
     state.update(
         {
             "status": status,
@@ -50,17 +75,43 @@ def _progress(
             "stages": STAGES,
             "completed_stages": list(completed),
             "progress_percent": round(100 * len(completed) / len(STAGES)),
-            "updated_at": datetime.now(UTC).isoformat(),
+            "updated_at": now_iso,
             "error": error,
+            "stage_metrics": metrics,
         }
     )
-    if status == "processing" and stage == "probe":
-        state["started_at"] = datetime.now(UTC).isoformat()
-        state.pop("finished_at", None)
-    elif status == "processing":
-        state.setdefault("started_at", datetime.now(UTC).isoformat())
-    if status in {"failed", "completed_needs_review"}:
-        state["finished_at"] = datetime.now(UTC).isoformat()
+    if status == "processing":
+        if stage == "probe":
+            state["started_at"] = now_iso
+            state.pop("finished_at", None)
+        else:
+            state.setdefault("started_at", now_iso)
+        if previous_stage != stage or not previous_started:
+            state["stage_started_at"] = now_iso
+            metrics[stage] = {
+                "status": "running",
+                "started_at": now_iso,
+                "finished_at": None,
+                "duration_ms": None,
+            }
+    elif status == "failed":
+        if previous_started and previous_stage:
+            try:
+                elapsed_ms = max(
+                    0.0,
+                    (now - datetime.fromisoformat(previous_started)).total_seconds() * 1000,
+                )
+            except (TypeError, ValueError):
+                elapsed_ms = None
+            metrics[previous_stage] = {
+                **dict(metrics.get(previous_stage) or {}),
+                "status": "failed",
+                "finished_at": now_iso,
+                "duration_ms": round(elapsed_ms, 3) if elapsed_ms is not None else None,
+            }
+        state["finished_at"] = now_iso
+        state["stage_started_at"] = None
+    state["stage_metrics"] = metrics
 
     metadata["automatic_processing"] = state
     video.metadata_json = metadata
@@ -79,6 +130,8 @@ def process_video_pipeline(video_id: int) -> None:
 
     factory = get_session_factory()
     completed: list[str] = []
+    pipeline_started = perf_counter()
+    ocr_durations_ms: list[float] = []
     try:
         with factory() as session:
             video = session.get(Video, video_id)
@@ -134,6 +187,7 @@ def process_video_pipeline(video_id: int) -> None:
 
         ocr_errors: list[dict[str, Any]] = []
         for frame_index in range(1, frame_count + 1):
+            frame_started = perf_counter()
             try:
                 with factory() as session:
                     analyze_video_chart_frame(video_id, frame_index, session)
@@ -141,7 +195,20 @@ def process_video_pipeline(video_id: int) -> None:
                 ocr_errors.append({"frame_index": frame_index, "error": str(exc)[:500]})
                 if len(ocr_errors) >= 5:
                     break
+            finally:
+                ocr_durations_ms.append((perf_counter() - frame_started) * 1000)
         completed.append("chart_ocr")
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is not None:
+                metadata = dict(video.metadata_json or {})
+                state = dict(metadata.get("automatic_processing") or {})
+                state["ocr_frame_latency"] = summarize_durations(ocr_durations_ms)
+                state["ocr_frame_latency"]["requested_frames"] = frame_count
+                state["ocr_frame_latency"]["failed_frames"] = len(ocr_errors)
+                state["ocr_frame_latency"]["processed_frames"] = len(ocr_durations_ms)
+                video.metadata_json = metadata
+                session.commit()
 
         with factory() as session:
             _progress(session, video_id, "processing", "build_observation_ledger", completed)
@@ -204,15 +271,40 @@ def process_video_pipeline(video_id: int) -> None:
                 "counts_by_modality": ledger["counts_by_modality"],
                 "market_time_mapping": "not_established",
             }
+            finished_at = datetime.now(UTC)
+            processing_state = dict(metadata.get("automatic_processing") or {})
+            stage_metrics = dict(processing_state.get("stage_metrics") or {})
+            active_started = processing_state.get("stage_started_at")
+            if active_started:
+                try:
+                    active_duration = max(
+                        0.0,
+                        (finished_at - datetime.fromisoformat(active_started)).total_seconds()
+                        * 1000,
+                    )
+                except (TypeError, ValueError):
+                    active_duration = None
+                stage_metrics["build_observation_ledger"] = {
+                    "status": "completed",
+                    "started_at": active_started,
+                    "finished_at": finished_at.isoformat(),
+                    "duration_ms": (
+                        round(active_duration, 3) if active_duration is not None else None
+                    ),
+                }
             metadata["automatic_processing"] = {
+                **processing_state,
                 "status": "completed_needs_review",
                 "stage": "completed",
                 "stages": STAGES,
                 "completed_stages": STAGES,
                 "progress_percent": 100,
+                "stage_metrics": stage_metrics,
+                "stage_started_at": None,
+                "total_processing_ms": round((perf_counter() - pipeline_started) * 1000, 3),
                 "ocr_errors": ocr_errors,
-                "updated_at": datetime.now(UTC).isoformat(),
-                "finished_at": datetime.now(UTC).isoformat(),
+                "updated_at": finished_at.isoformat(),
+                "finished_at": finished_at.isoformat(),
                 "next_required": [
                     "establish_chart_market_time_and_timezone",
                     "match_chart_candles_against_MT5_history",

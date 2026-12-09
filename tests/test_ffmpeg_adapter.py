@@ -125,9 +125,7 @@ def test_frame_extraction_preserves_completed_chunks_on_timeout(monkeypatch, tmp
     monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
 
     with pytest.raises(ffmpeg.MediaProcessingError, match="completed frames were preserved"):
-        ffmpeg.extract_frames(
-            Path("video.mp4"), output_dir, fps=1.0, max_frames=4, chunk_frames=2
-        )
+        ffmpeg.extract_frames(Path("video.mp4"), output_dir, fps=1.0, max_frames=4, chunk_frames=2)
 
     assert sorted(path.name for path in output_dir.glob("frame_*.jpg")) == [
         "frame_000001.jpg",

@@ -1,0 +1,56 @@
+"""Duration-aware frame sampling plans for time-sensitive chart analysis."""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+
+def plan_frame_sampling(
+    duration_ms: int | None,
+    *,
+    target_fps: float = 1.0,
+    max_frames: int = 5000,
+) -> dict[str, Any]:
+    """Plan near-1 FPS extraction without exceeding the frame budget.
+
+    The returned FPS is constant-rate and therefore gives estimated playback
+    timestamps. Variable-frame-rate media still requires source-PTS mapping
+    before sub-second market-time synchronization can be claimed.
+    """
+    if not isinstance(target_fps, (int, float)) or isinstance(target_fps, bool):
+        raise ValueError("target_fps must be a number.")
+    if not 0.01 <= float(target_fps) <= 2.0:
+        raise ValueError("target_fps must be between 0.01 and 2.0.")
+    if not isinstance(max_frames, int) or isinstance(max_frames, bool):
+        raise ValueError("max_frames must be an integer.")
+    if not 1 <= max_frames <= 5000:
+        raise ValueError("max_frames must be between 1 and 5000.")
+    if duration_ms is not None and (
+        not isinstance(duration_ms, int) or isinstance(duration_ms, bool) or duration_ms <= 0
+    ):
+        raise ValueError("duration_ms must be a positive integer or None.")
+
+    fps = float(target_fps)
+    if duration_ms is not None:
+        duration_seconds = duration_ms / 1000
+        fps = min(fps, max_frames / duration_seconds)
+
+    if fps < 0.01:
+        raise ValueError(
+            "Video duration exceeds the supported sampling budget; "
+            "increase max_frames or use chunked extraction."
+        )
+
+    estimated_frames = max_frames
+    if duration_ms is not None:
+        estimated_frames = min(max_frames, math.ceil(duration_ms * fps / 1000))
+
+    return {
+        "fps": round(fps, 6),
+        "max_frames": max_frames,
+        "estimated_frame_count": estimated_frames,
+        "target_fps": float(target_fps),
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "source_pts_mapping": "not_implemented",
+    }

@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.database.session import get_db
+from trading_intelligence.governance.audit import append_audit
+from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.youtube import (
+    YouTubeDownloadError,
+    YouTubeUnavailableError,
+    download_youtube_video,
+)
+
+router = APIRouter(prefix="/api/v1/videos", tags=["video-ingestion"])
+
+
+class YouTubeImportRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=2048)
+
+
+@router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
+def import_youtube_video(
+    payload: YouTubeImportRequest,
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    """Import one user-provided YouTube video into the same local pipeline as uploads."""
+    storage = VideoStorage()
+    stored = None
+    try:
+        with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:
+            metadata, downloaded_path = download_youtube_video(
+                payload.url,
+                Path(temporary),
+                max_size_bytes=storage.max_size_bytes,
+            )
+            external_id = str(metadata["youtube_id"])
+            canonical_url = f"https://www.youtube.com/watch?v={external_id}"
+
+            existing_source = session.scalar(
+                select(VideoSource).where(VideoSource.source_uri == canonical_url)
+            )
+            if existing_source is not None:
+                existing_video = session.scalar(
+                    select(Video).where(Video.source_id == existing_source.id)
+                )
+                if existing_video is not None:
+                    return {
+                        "video_id": existing_video.id,
+                        "status": "already_imported",
+                        "video": {
+                            "id": existing_video.id,
+                            "title": existing_video.title,
+                            "source_uri": canonical_url,
+                            "storage_uri": existing_video.storage_uri,
+                            "sha256": existing_video.sha256,
+                        },
+                    }
+
+            with downloaded_path.open("rb") as stream:
+                stored = storage.save_stream(stream, downloaded_path.name)
+
+            source = VideoSource(
+                source_type="youtube",
+                source_uri=canonical_url,
+                title=str(metadata["title"])[:512],
+                metadata_json=metadata,
+            )
+            session.add(source)
+            session.flush()
+
+            video = Video(
+                source_id=source.id,
+                external_id=external_id,
+                title=str(metadata["title"])[:512],
+                duration_ms=metadata.get("duration_ms"),
+                status="stored",
+                storage_uri=stored.uri,
+                sha256=stored.sha256,
+                metadata_json={
+                    "ingestion": {
+                        "status": "stored",
+                        "source": "youtube",
+                        "size_bytes": stored.size_bytes,
+                        "sha256": stored.sha256,
+                        "youtube": metadata,
+                    }
+                },
+            )
+            session.add(video)
+            session.flush()
+            append_audit(
+                session,
+                actor="local-user",
+                action="video.youtube_imported",
+                entity_type="video",
+                entity_id=video.id,
+                details={
+                    "youtube_id": external_id,
+                    "size_bytes": stored.size_bytes,
+                    "sha256": stored.sha256,
+                },
+            )
+            session.commit()
+            session.refresh(video)
+            return {
+                "video_id": video.id,
+                "status": "stored",
+                "video": {
+                    "id": video.id,
+                    "title": video.title,
+                    "duration_ms": video.duration_ms,
+                    "source_uri": canonical_url,
+                    "storage_uri": video.storage_uri,
+                    "sha256": video.sha256,
+                    "status": video.status,
+                },
+                "next_steps": [
+                    f"/api/v1/videos/{video.id}/probe",
+                    f"/api/v1/videos/{video.id}/extract-frames",
+                    f"/api/v1/videos/{video.id}/transcribe",
+                ],
+            }
+    except ValueError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except YouTubeUnavailableError as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except YouTubeDownloadError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except VideoStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        session.rollback()
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        raise HTTPException(status_code=409, detail="This YouTube video is already registered.") from exc
+    except Exception:
+        session.rollback()
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        raise

@@ -1,4 +1,5 @@
 """Import broker/MT5 OHLC CSV exports into normalized UTC candle records."""
+
 from __future__ import annotations
 
 import csv
@@ -94,9 +95,7 @@ def import_mt5_ohlc_csv(
                 raise MarketDataImportError(
                     "CSV needs a timestamp column or separate DATE and TIME columns."
                 )
-            price_cols = {
-                field: find_column(field) for field in ("open", "high", "low", "close")
-            }
+            price_cols = {field: find_column(field) for field in ("open", "high", "low", "close")}
             missing = [field for field, column in price_cols.items() if column is None]
             if missing:
                 raise MarketDataImportError(f"Missing OHLC columns: {', '.join(missing)}.")
@@ -115,9 +114,7 @@ def import_mt5_ohlc_csv(
                         for field, column in price_cols.items()
                     }
                 except (AttributeError, KeyError, TypeError, ValueError) as exc:
-                    raise MarketDataImportError(
-                        f"Invalid data at CSV row {row_number}."
-                    ) from exc
+                    raise MarketDataImportError(f"Invalid data at CSV row {row_number}.") from exc
                 if any(not isfinite(value) for value in values.values()):
                     raise MarketDataImportError(f"Non-finite OHLC at CSV row {row_number}.")
                 if values["high"] < max(values["open"], values["close"], values["low"]):
@@ -170,7 +167,6 @@ def import_mt5_ohlc_csv(
     }
 
 
-
 def audit_candle_series(
     candles: list[dict[str, Any]],
     *,
@@ -191,13 +187,9 @@ def audit_candle_series(
         try:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError as exc:
-            raise MarketDataImportError(
-                f"candles[{index}].timestamp must be ISO-8601."
-            ) from exc
+            raise MarketDataImportError(f"candles[{index}].timestamp must be ISO-8601.") from exc
         if parsed.tzinfo is None:
-            raise MarketDataImportError(
-                f"candles[{index}].timestamp must include a timezone."
-            )
+            raise MarketDataImportError(f"candles[{index}].timestamp must include a timezone.")
         timestamps.append(parsed.astimezone(UTC))
     gaps = []
     intervals = zip(timestamps, timestamps[1:], strict=False)
@@ -227,9 +219,7 @@ def audit_candle_series(
         "candle_count": len(candles),
         "expected_interval_seconds": expected_interval_seconds,
         "gap_count": len(gaps),
-        "estimated_missing_intervals": sum(
-            item["estimated_missing_intervals"] for item in gaps
-        ),
+        "estimated_missing_intervals": sum(item["estimated_missing_intervals"] for item in gaps),
         "gaps": gaps,
         "synthetic_bars_created": 0,
         "limitations": [

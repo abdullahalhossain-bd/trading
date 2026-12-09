@@ -438,7 +438,7 @@ def test_same_candle_high_and_low_pivots_are_consumed_independently():
         {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 12, "low": 4, "close": 10},
         {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
         {"timestamp": "2026-01-01T00:03:00Z", "open": 12, "high": 14, "low": 7, "close": 13},
-        {"timestamp": "2026-01-01T00:04:00Z", "open": 6, "high": 13, "low": 3, "close": 4},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 6, "high": 13, "low": 1, "close": 2},
     ]
 
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)

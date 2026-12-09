@@ -221,7 +221,9 @@ def probe_frame_pts(video_path: Path, timeout_seconds: int = 1800) -> list[float
             timeout=timeout_seconds,
         )
     except subprocess.TimeoutExpired as exc:
-        raise MediaProcessingError("ffprobe timed out while reading source frame timestamps.") from exc
+        raise MediaProcessingError(
+            "ffprobe timed out while reading source frame timestamps."
+        ) from exc
     if result.returncode != 0:
         raise MediaProcessingError(
             result.stderr.strip() or "ffprobe could not read source frame timestamps."

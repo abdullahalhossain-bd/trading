@@ -16,7 +16,8 @@ class FakeMT5:
         self.closed = False
         self.selected = []
 
-    def initialize(self):
+    def initialize(self, **kwargs):
+        self.initialize_kwargs = kwargs
         return True
 
     def terminal_info(self):

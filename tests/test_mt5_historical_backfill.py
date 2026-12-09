@@ -68,7 +68,6 @@ def test_candles_range_requires_aware_ordered_dates():
         adapter.candles_range("XAUUSDm", "M5", start, start)
 
 
-
 def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
     class ConnectFakeMT5:
         def __init__(self):

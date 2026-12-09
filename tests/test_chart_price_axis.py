@@ -183,3 +183,42 @@ def test_axis_calibration_rejects_boolean_image_dimensions_and_bad_word_list() -
 
 def test_parse_axis_price_rejects_float_overflow() -> None:
     assert _parse_tick_price("9" * 400) is None
+
+
+def test_axis_fit_skips_malformed_and_non_finite_ticks() -> None:
+    result = _fit_axis(
+        [
+            {"y_px": 100.0, "price": 4300.0},
+            {"y_px": float("nan"), "price": 4250.0},
+            {"y_px": 200.0, "price": 4200.0},
+            {"y_px": 300.0, "price": float("inf")},
+            {"y_px": True, "price": 4100.0},
+            None,
+        ],
+        300,
+    )
+    assert result["status"] == "calibrated_unverified"
+    assert result["tick_count"] == 2
+    assert result["rejected_tick_count"] == 4
+
+
+def test_axis_fit_rejects_non_finite_regression_intermediates() -> None:
+    result = _fit_axis(
+        [
+            {"y_px": 1e200, "price": 1e308},
+            {"y_px": 2e200, "price": 9e307},
+            {"y_px": 3e200, "price": 8e307},
+        ],
+        300,
+    )
+    assert result["status"] == "axis_numeric_overflow"
+    assert result["mapping"] is None
+
+
+def test_axis_fit_rejects_invalid_region_height() -> None:
+    result = _fit_axis(
+        [{"y_px": 100.0, "price": 4300.0}, {"y_px": 200.0, "price": 4200.0}],
+        float("inf"),
+    )
+    assert result["status"] == "invalid_axis_region"
+    assert result["mapping"] is None

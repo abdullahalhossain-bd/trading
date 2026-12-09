@@ -24,6 +24,16 @@ Every stage and work item should distinguish:
 
 Report throughput (audio-seconds per wall-clock second, frames per second), wall-clock duration, queue wait, failure/retry counts, and P50/P95 latency when sample volume is sufficient.
 
+## Initial implementation delivered
+
+- Added dependency-free nearest-rank percentile and duration-summary helpers.
+- Pipeline metadata now records per-stage start/end timestamps and elapsed milliseconds when a stage completes or fails.
+- Pipeline metadata records total wall-clock processing time.
+- Chart OCR records per-frame latency sample count, mean, P50, P95, maximum, requested/processed/failed frame counts.
+- Added unit tests for empty samples, nearest-rank percentiles, invalid percentile bounds, and duration summaries.
+
+These metrics are persisted under `automatic_processing.stage_metrics`, `automatic_processing.total_processing_ms`, and `automatic_processing.ocr_frame_latency`. They become complete as stages finish; a currently running stage exposes its start time but not a final duration yet.
+
 ## Delivery sequence
 
 1. Baseline instrumentation and benchmark fixture.

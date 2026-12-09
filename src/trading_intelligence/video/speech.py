@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -26,6 +27,70 @@ SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
 DEFAULT_MINIMUM_AVAILABLE_MEMORY_MB = 1536
 _ASR_MODEL_LOCK = Lock()
+_ASR_PROCESS_LOCK_PATH = Path(tempfile.gettempdir()) / "trading_intelligence_asr.lock"
+
+
+def _acquire_process_lock() -> Any:
+    """Acquire a non-blocking OS file lock shared by processes on this host."""
+    handle = _ASR_PROCESS_LOCK_PATH.open("a+b")
+    try:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise
+    return handle
+
+
+def _release_process_lock(handle: Any) -> None:
+    """Release the OS file lock and close its descriptor."""
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        handle.close()
+
+
+def _acquire_asr_model_lock() -> Any:
+    """Acquire both in-process and cross-process ASR admission locks."""
+    if not _ASR_MODEL_LOCK.acquire(blocking=False):
+        raise SpeechRecognitionBusyError(
+            "Another local speech-recognition job is already running. "
+            "Wait for it to finish before starting another ASR job."
+        )
+    try:
+        return _acquire_process_lock()
+    except OSError as exc:
+        _ASR_MODEL_LOCK.release()
+        raise SpeechRecognitionBusyError(
+            "Another local speech-recognition job is already running. "
+            "Wait for it to finish before starting another ASR job."
+        ) from exc
+
+
+def _release_asr_model_lock(handle: Any) -> None:
+    try:
+        _release_process_lock(handle)
+    finally:
+        _ASR_MODEL_LOCK.release()
 TRADING_TERMINOLOGY_PROMPT = (
     "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
     "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
@@ -150,7 +215,7 @@ def transcribe_audio(
             'Speech dependencies are missing. Install with: pip install -e ".[speech]"'
         ) from exc
 
-    model_lock_acquired = False
+    model_lock_handle = None
     model = None
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
@@ -191,12 +256,7 @@ def transcribe_audio(
                 )
                 if checkpoint is None:
                     if model is None:
-                        if not _ASR_MODEL_LOCK.acquire(blocking=False):
-                            raise SpeechRecognitionBusyError(
-                                "Another local speech-recognition job is already running. "
-                                "Wait for it to finish before starting another ASR job."
-                            )
-                        model_lock_acquired = True
+                        model_lock_handle = _acquire_asr_model_lock()
                         require_available_memory(minimum_available_memory_mb)
                         model = WhisperModel(
                             model_size,
@@ -254,9 +314,9 @@ def transcribe_audio(
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
-        if model_lock_acquired:
+        if model_lock_handle is not None:
             model = None
-            _ASR_MODEL_LOCK.release()
+            _release_asr_model_lock(model_lock_handle)
 
     return {
         "language": detected_language or "unknown",

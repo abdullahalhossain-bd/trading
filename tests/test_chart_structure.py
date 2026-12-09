@@ -87,7 +87,6 @@ def test_single_horizontal_line_is_not_a_chart_region(tmp_path) -> None:
     assert result["candle_search_scope"] == "full_frame_fallback"
 
 
-
 def test_chart_structure_rejects_flat_colored_overlay_as_candle(tmp_path) -> None:
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")

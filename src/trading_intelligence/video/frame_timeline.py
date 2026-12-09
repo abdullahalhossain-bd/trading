@@ -138,7 +138,10 @@ def build_frame_timeline(
                 "it does not establish market time."
             ),
             "Duplicate source frame indices can occur when sampling above source frame rate.",
-            "Default residual tolerance is half the median positive source-frame interval plus 2 ms.",
+            (
+                "Default residual tolerance is half the median positive source-frame "
+                "interval plus 2 ms."
+            ),
             "Large mapping residuals are retained as needs_review, not silently rounded away.",
         ],
     }

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.core.settings import get_settings
@@ -93,6 +94,14 @@ def transcribe_video(
     )
     try:
         session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The record conflicts with an existing record or references a missing record."
+            ),
+        ) from exc
     except Exception:
         session.rollback()
         raise

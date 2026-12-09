@@ -15,14 +15,16 @@ def test_classifies_large_shift_as_viewport_candidate() -> None:
 
 
 def test_scene_change_has_priority_over_viewport_shift() -> None:
-    assert classify_chart_transition(35.0, shift_x=15.0, shift_y=2.0, phase_response=0.9) == (
-        "scene_change_candidate"
+    assert (
+        classify_chart_transition(35.0, shift_x=15.0, shift_y=2.0, phase_response=0.9)
+        == "scene_change_candidate"
     )
 
 
 def test_low_phase_response_does_not_claim_viewport_shift() -> None:
-    assert classify_chart_transition(20.0, shift_x=8.0, shift_y=0.0, phase_response=0.01) == (
-        "visual_change_candidate"
+    assert (
+        classify_chart_transition(20.0, shift_x=8.0, shift_y=0.0, phase_response=0.01)
+        == "visual_change_candidate"
     )
 
 

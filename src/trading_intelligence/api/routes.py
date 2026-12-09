@@ -604,7 +604,11 @@ def detect_video_events(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    generated_types = ("visual_change_candidate", "scene_change_candidate")
+    generated_types = (
+        "visual_change_candidate",
+        "scene_change_candidate",
+        "chart_viewport_shift_candidate",
+    )
     session.execute(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,

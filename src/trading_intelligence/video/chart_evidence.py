@@ -66,7 +66,13 @@ def persist_chart_evidence(
         "verification_policy": "only_explicit_verified_mt5_match_can_set_verified",
     }
     try:
-        canonical = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        canonical = json.dumps(
+            manifest,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
         manifest["evidence_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         serialized = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     except (TypeError, ValueError) as exc:

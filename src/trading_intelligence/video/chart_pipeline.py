@@ -48,7 +48,10 @@ def analyze_chart_image(
                 "reconstruction": None,
                 "mt5_verification": None,
                 "limitations": [
-                    "No unique chart ROI was identified; select a plot-area ROI before candle extraction.",
+                    (
+                        "No unique chart ROI was identified; select a plot-area ROI "
+                        "before candle extraction."
+                    ),
                     "OCR observations and ROI proposals are not verified market data.",
                 ],
             }
@@ -129,9 +132,18 @@ def analyze_chart_image(
         "reconstruction": reconstruction,
         "mt5_verification": verification,
         "limitations": [
-            "ROI, OCR, pixel geometry and axis calibration are candidate evidence, not ground truth.",
-            "Open/close requires an explicit color convention; monochrome candles remain incomplete.",
-            "MT5 verification requires exact UTC bar-open matches and all OHLC values within tolerance.",
+            (
+                "ROI, OCR, pixel geometry and axis calibration are candidate "
+                "evidence, not ground truth."
+            ),
+            (
+                "Open/close requires an explicit color convention; monochrome "
+                "candles remain incomplete."
+            ),
+            (
+                "MT5 verification requires exact UTC bar-open matches and all "
+                "OHLC values within tolerance."
+            ),
             "No chart-image output is a trade instruction or profitability claim.",
         ],
     }

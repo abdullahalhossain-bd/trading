@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import pytest
+
+from trading_intelligence.video.frame_timeline import (
+    FrameTimelineError,
+    build_frame_timeline,
+    parse_ffprobe_frame_pts,
+)
+
+
+def test_parse_ffprobe_best_effort_pts_skips_missing_values() -> None:
+    assert parse_ffprobe_frame_pts("0.000000\nN/A\n0.040000\n0.080000\n") == [
+        0.0,
+        0.04,
+        0.08,
+    ]
+
+
+def test_parse_ffprobe_rejects_non_monotonic_pts() -> None:
+    with pytest.raises(FrameTimelineError, match="non-decreasing"):
+        parse_ffprobe_frame_pts("0.0\n0.2\n0.1\n")
+
+
+def test_build_timeline_maps_samples_to_source_pts() -> None:
+    result = build_frame_timeline(
+        [0.0, 0.04, 0.08, 0.12, 0.16, 0.20],
+        fps=2.0,
+        frame_count=2,
+        filenames=["frame_000001.jpg", "frame_000002.jpg"],
+    )
+
+    assert result["timestamp_basis"] == "source_best_effort_presentation_timestamp"
+    assert result["records"][0]["timestamp_ms"] == 0
+    assert result["records"][1]["timestamp_ms"] == 500
+    assert result["mapped_count"] == 2
+
+
+def test_build_timeline_marks_large_residual_for_review() -> None:
+    result = build_frame_timeline([0.0, 0.1, 0.2, 1.5], fps=1.0, frame_count=2)
+
+    assert result["records"][1]["mapping_status"] == "needs_review"
+    assert result["review_count"] == 1
+
+
+@pytest.mark.parametrize(
+    ("pts", "fps", "count"),
+    [
+        ([], 1.0, 1),
+        ([0.0, 0.1], 0.0, 1),
+        ([0.0, 0.1], 1.0, 0),
+        ([0.0, float("nan")], 1.0, 2),
+        ([0.1, 0.0], 1.0, 2),
+    ],
+)
+def test_build_timeline_rejects_invalid_inputs(pts, fps, count) -> None:
+    with pytest.raises(FrameTimelineError):
+        build_frame_timeline(pts, fps=fps, frame_count=count)

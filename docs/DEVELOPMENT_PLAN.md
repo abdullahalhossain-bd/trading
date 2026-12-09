@@ -55,7 +55,8 @@ See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer imp
 - [x] Add equal-high/low liquidity pools and post-confirmation wick-rejection sweep detection
 - [x] Add prior-only ATR displacement candle candidates and sweep-to-displacement-to-break inducement sequences
 - [ ] Validate partial candle extraction on real XAUUSD/BTCUSD frames
-- [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards\n- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
+- [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards
+- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference
 - No trading actions in this milestone.
 

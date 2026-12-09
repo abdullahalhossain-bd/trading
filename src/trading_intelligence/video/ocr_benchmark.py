@@ -244,7 +244,9 @@ def _paddle_words(image_path: Path, adapter: Any) -> list[dict[str, Any]]:
     return adapter.recognize(image_path)["words"]
 
 
-def _variant_paths(image_path: Path, requested: Iterable[str]) -> tuple[dict[str, Path], tempfile.TemporaryDirectory[str]]:
+def _variant_paths(
+    image_path: Path, requested: Iterable[str]
+) -> tuple[dict[str, Path], tempfile.TemporaryDirectory[str]]:
     variants = list(requested)
     if variants == ["original"]:
         return {"original": image_path}, tempfile.TemporaryDirectory(prefix="chart-ocr-")
@@ -410,7 +412,9 @@ def main() -> None:
     )
     if records:
         columns = sorted({key for record in records for key in record})
-        with (args.output_dir / "records.csv").open("w", encoding="utf-8-sig", newline="") as handle:
+        with (args.output_dir / "records.csv").open(
+            "w", encoding="utf-8-sig", newline=""
+        ) as handle:
             writer = csv.DictWriter(handle, fieldnames=columns)
             writer.writeheader()
             writer.writerows(records)

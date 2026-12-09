@@ -5,11 +5,11 @@ import pytest
 
 cv2 = pytest.importorskip("cv2")
 
-from trading_intelligence.video.chart_axis import (
+from trading_intelligence.video.candle_geometry import extract_candle_geometry  # noqa: E402
+from trading_intelligence.video.chart_axis import (  # noqa: E402
     calibrate_time_axis,
     reconstruct_ohlc_candidates,
-)  # noqa: E402
-from trading_intelligence.video.candle_geometry import extract_candle_geometry  # noqa: E402
+)
 from trading_intelligence.video.chart_matching import calibrate_price_axis  # noqa: E402
 from trading_intelligence.video.chart_pipeline import analyze_chart_image  # noqa: E402
 

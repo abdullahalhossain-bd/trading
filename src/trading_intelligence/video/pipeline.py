@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
@@ -15,7 +16,7 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.latency import summarize_durations
 from trading_intelligence.video.observation_ledger import build_observation_ledger
-from trading_intelligence.video.sampling import plan_frame_sampling
+from trading_intelligence.video.sampling import (\n    plan_frame_sampling,\n    select_chart_ocr_frame_indices,\n)
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 
@@ -184,9 +185,33 @@ def process_video_pipeline(video_id: int) -> None:
             video = session.get(Video, video_id)
             extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
             frame_count = int((extraction or {}).get("frame_count") or 0)
+            fps = float((extraction or {}).get("fps") or 1.0)
+            visual_events = list(
+                session.scalars(
+                    select(VideoEvent).where(
+                        VideoEvent.video_id == video_id,
+                        VideoEvent.event_type.in_(
+                            ("visual_change_candidate", "scene_change_candidate")
+                        ),
+                    )
+                ).all()
+            )
+            event_frame_indices = []
+            for event in visual_events:
+                current_frame = (event.payload or {}).get("current_frame")
+                match = re.fullmatch(r"frame_(\\d+)\\.jpg", str(current_frame or ""))
+                if match:
+                    event_frame_indices.append(int(match.group(1)))
+            selected_frame_indices = select_chart_ocr_frame_indices(
+                frame_count,
+                fps=fps,
+                event_frame_indices=event_frame_indices,
+                interval_seconds=10.0,
+                max_frames=800,
+            )
 
         ocr_errors: list[dict[str, Any]] = []
-        for frame_index in range(1, frame_count + 1):
+        for frame_index in selected_frame_indices:
             frame_started = perf_counter()
             try:
                 with factory() as session:
@@ -205,6 +230,9 @@ def process_video_pipeline(video_id: int) -> None:
                 state = dict(metadata.get("automatic_processing") or {})
                 state["ocr_frame_latency"] = summarize_durations(ocr_durations_ms)
                 state["ocr_frame_latency"]["requested_frames"] = frame_count
+                state["ocr_frame_latency"]["selected_frames"] = len(selected_frame_indices)
+                state["ocr_frame_latency"]["selection_interval_seconds"] = 10.0
+                state["ocr_frame_latency"]["selection_policy"] = "regular_plus_visual_events"
                 state["ocr_frame_latency"]["failed_frames"] = len(ocr_errors)
                 state["ocr_frame_latency"]["processed_frames"] = len(ocr_durations_ms)
                 video.metadata_json = metadata

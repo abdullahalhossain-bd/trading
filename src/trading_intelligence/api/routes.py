@@ -462,6 +462,8 @@ def extract_video_frames(
         "max_frames": max_frames,
         "frame_count": len(frame_paths),
         "output_dir": relative_dir,
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "source_pts_mapping": "not_implemented",
     }
     video.metadata_json = updated_metadata
     append_audit(

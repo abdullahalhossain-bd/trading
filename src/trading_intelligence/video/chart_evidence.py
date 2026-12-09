@@ -39,9 +39,15 @@ def persist_chart_evidence(
         raise ChartEvidenceError(f"Source chart image does not exist: {source_image_path}")
     if not isinstance(geometry, dict):
         raise ChartEvidenceError("Geometry evidence must be an object.")
+    verified_count = (mt5_verification or {}).get("matched_count")
+    candidate_count = (mt5_verification or {}).get("candidate_count")
     state = (
         "verified"
-        if mt5_verification and mt5_verification.get("status") == "verified"
+        if mt5_verification
+        and mt5_verification.get("status") == "verified"
+        and isinstance(candidate_count, int)
+        and candidate_count > 0
+        and verified_count == candidate_count
         else "needs_review"
     )
     manifest = {
@@ -60,6 +66,8 @@ def persist_chart_evidence(
         "verification_policy": "only_explicit_verified_mt5_match_can_set_verified",
     }
     try:
+        canonical = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        manifest["evidence_sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         serialized = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     except (TypeError, ValueError) as exc:
         raise ChartEvidenceError(f"Evidence contains non-JSON or non-finite values: {exc}") from exc
@@ -80,5 +88,4 @@ def persist_chart_evidence(
             temporary_path.unlink()
         raise ChartEvidenceError(f"Could not persist chart evidence: {exc}") from exc
 
-    manifest["evidence_sha256"] = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
     return manifest

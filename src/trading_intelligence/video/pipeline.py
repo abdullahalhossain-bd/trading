@@ -191,7 +191,11 @@ def process_video_pipeline(video_id: int) -> None:
                     select(VideoEvent).where(
                         VideoEvent.video_id == video_id,
                         VideoEvent.event_type.in_(
-                            ("visual_change_candidate", "scene_change_candidate")
+                            (
+                                "visual_change_candidate",
+                                "scene_change_candidate",
+                                "chart_viewport_shift_candidate",
+                            )
                         ),
                     )
                 ).all()

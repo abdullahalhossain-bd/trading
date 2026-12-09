@@ -47,6 +47,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         return {
             "language": "en",
             "language_probability": 0.99,
+            "chunk_languages": [{"chunk_index": 0, "language": "en"}],
             "segments": [{"start_ms": 0, "end_ms": 1000, "text": "gold"}],
         }
 
@@ -60,20 +61,19 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         lambda: SimpleNamespace(speech_device="cpu", speech_compute_type="int8"),
     )
 
-    result = transcription.transcribe_video(
-        video.id,
-        session,
-        model_size="base",
-    )
+    result = transcription.transcribe_video(video.id, session, model_size="base")
 
     assert captured == {
         "model_size": "base",
         "language": None,
         "device": "cpu",
         "compute_type": "int8",
+        "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"
     assert result["segment_count"] == 1
     assert session.committed is True
     assert video.metadata_json["transcription"]["model"] == "base"
+    assert video.metadata_json["transcription"]["chunk_count"] == 1
+    assert video.metadata_json["transcription"]["checkpointing"] == "enabled"
     assert (storage_root / "processed/video_7/audio/transcript.json").is_file()

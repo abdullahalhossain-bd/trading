@@ -79,5 +79,5 @@ def test_market_structure_rejects_ohlc_integer_that_overflows_float_conversion()
     candles = _candles()
     candles[1]["close"] = 10**1000
 
-    with pytest.raises(ValueError, match=r"candles\\[1\\]\\.close must be numeric"):
+    with pytest.raises(ValueError, match=r"candles\[1\]\.close must be numeric"):
         analyze_market_structure(candles, left_bars=1, right_bars=1)

@@ -17,9 +17,7 @@ def test_time_axis_calibration_maps_pixel_to_utc_time():
             {"pixel_x": 300, "market_time": "2026-12-08T10:10:00Z"},
         ]
     )
-    assert market_time_at_pixel(200, calibration) == datetime(
-        2026, 12, 8, 10, 5, tzinfo=UTC
-    )
+    assert market_time_at_pixel(200, calibration) == datetime(2026, 12, 8, 10, 5, tzinfo=UTC)
     assert calibration["max_anchor_error_seconds"] == pytest.approx(0)
 
 

@@ -1,4 +1,5 @@
 """Conservative lexical alignment of trading narration to chart observations."""
+
 import re
 from typing import Any
 

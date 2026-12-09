@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scripts import backfill_mt5_candles
 from trading_intelligence.market_data.mt5 import MetaTrader5Adapter
 
 
@@ -97,3 +98,59 @@ def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
     assert result["connected"] is True
     assert result["trade_allowed"] is False
     assert adapter._connected is True
+
+
+
+def test_backfill_cli_requires_explicit_broker(monkeypatch):
+    import sys
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "backfill_mt5_candles",
+            "--start",
+            "2026-12-08T00:00:00Z",
+            "--end",
+            "2026-12-09T00:00:00Z",
+        ],
+    )
+
+    with pytest.raises(SystemExit):
+        backfill_mt5_candles.parse_args()
+
+
+def test_backfill_refuses_broker_mismatch_before_database_write(monkeypatch):
+    start = datetime(2026, 12, 8, 0, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 9, 0, 0, tzinfo=UTC)
+    args = SimpleNamespace(
+        broker="Exness-Demo",
+        symbols="XAUUSDm",
+        timeframes="M5",
+        start=start,
+        end=end,
+        batch_days=1,
+    )
+
+    class FakeAdapter:
+        closed = False
+
+        def connect(self):
+            return {"broker": "Exness-MT5Trial14"}
+
+        def close(self):
+            self.closed = True
+
+    adapter = FakeAdapter()
+    monkeypatch.setattr(backfill_mt5_candles, "parse_args", lambda: args)
+    monkeypatch.setattr(backfill_mt5_candles, "MetaTrader5Adapter", lambda: adapter)
+    monkeypatch.setattr(
+        backfill_mt5_candles,
+        "get_session_factory",
+        lambda: pytest.fail("Database must not be accessed on broker mismatch."),
+    )
+
+    with pytest.raises(SystemExit, match="does not match connected MT5 server"):
+        backfill_mt5_candles.main()
+
+    assert adapter.closed is True

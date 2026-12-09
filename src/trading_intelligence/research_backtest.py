@@ -5,7 +5,7 @@ bar open. This is a research harness, not a broker simulator or live executor.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 

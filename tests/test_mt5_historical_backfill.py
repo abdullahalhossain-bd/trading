@@ -104,7 +104,6 @@ def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
     assert adapter._connected is True
 
 
-
 def test_backfill_cli_requires_explicit_broker(monkeypatch):
     import sys
 

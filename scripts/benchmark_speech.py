@@ -54,9 +54,8 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
     for segment in segments:
         logprob = getattr(segment, "avg_logprob", None)
         no_speech_probability = getattr(segment, "no_speech_prob", None)
-        if (
-            (logprob is not None and logprob < -1.0)
-            or (no_speech_probability is not None and no_speech_probability > 0.5)
+        if (logprob is not None and logprob < -1.0) or (
+            no_speech_probability is not None and no_speech_probability > 0.5
         ):
             low_confidence_count += 1
 
@@ -147,9 +146,7 @@ def main() -> int:
             beam_size=args.beam_size,
             vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
-            initial_prompt=(
-                TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None
-            ),
+            initial_prompt=(TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None),
             word_timestamps=False,
         )
         segments = list(segments_iter)

@@ -72,9 +72,15 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     assert len(calls) == 2
     assert len(first["segments"]) == 2
 
-    calls.clear()
+    # A complete resume must not even instantiate WhisperModel.
+    def forbidden_whisper(*args, **kwargs):
+        pytest.fail("WhisperModel must not be instantiated when every chunk is checkpointed")
+
+    monkeypatch.setitem(
+        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper)
+    )
     resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
-    assert calls == []
+
     assert resumed == first
 
 

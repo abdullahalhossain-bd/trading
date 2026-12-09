@@ -2,7 +2,6 @@
 import re
 from typing import Any
 
-
 _TERMS = {
     "BOS": (r"\bbos\b", r"break of structure"),
     "CHoCH": (r"\bchoch\b", r"change of character"),

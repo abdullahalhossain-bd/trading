@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import urlsplit
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 
 class YouTubeUnavailableError(RuntimeError):
@@ -30,26 +30,27 @@ def validate_youtube_url(url: str) -> str:
         raise ValueError("A valid YouTube video URL is required.")
     parsed = urlsplit(url.strip())
     host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("The YouTube URL contains an invalid port.") from exc
     if (
         parsed.scheme != "https"
         or host not in ALLOWED_HOSTS
         or parsed.username is not None
         or parsed.password is not None
-        or parsed.port not in (None, 443)
+        or port not in (None, 443)
     ):
         raise ValueError("Only HTTPS URLs from supported YouTube domains are accepted.")
     if host == "youtu.be" and not parsed.path.strip("/"):
         raise ValueError("The YouTube URL does not contain a video ID.")
-    if host != "youtu.be" and parsed.path.rstrip("/") not in {
-        "/watch",
-    } and not any(
+    if host != "youtu.be" and parsed.path.rstrip("/") != "/watch" and not any(
         parsed.path.startswith(prefix)
         for prefix in ("/shorts/", "/live/", "/embed/")
     ):
         raise ValueError("Provide a YouTube watch, shorts, live, or embed video URL.")
-    if parsed.path == "/watch" and not any(
-        key == "v" and value for key, value in
-        __import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(parsed.query)
+    if parsed.path.rstrip("/") == "/watch" and not any(
+        key == "v" and value for key, value in parse_qsl(parsed.query)
     ):
         raise ValueError("The YouTube watch URL is missing its video ID.")
     return url.strip()
@@ -114,14 +115,16 @@ def download_youtube_video(
         video_path.unlink(missing_ok=True)
         raise YouTubeDownloadError("The downloaded video exceeds the configured size limit.")
 
+    duration = info.get("duration")
+    duration_ms = (
+        round(float(duration) * 1000)
+        if isinstance(duration, (int, float)) and duration >= 0
+        else None
+    )
     metadata = {
         "youtube_id": str(info.get("id") or video_path.stem),
         "title": str(info.get("title") or video_path.stem)[:512],
-        "duration_ms": (
-            round(float(info["duration"]) * 1000)
-            if isinstance(info.get("duration"), (int, float)) and info["duration"] >= 0
-            else None
-        ),
+        "duration_ms": duration_ms,
         "webpage_url": str(info.get("webpage_url") or safe_url),
         "channel": str(info.get("channel") or info.get("uploader") or "")[:256] or None,
         "upload_date": str(info.get("upload_date") or "") or None,

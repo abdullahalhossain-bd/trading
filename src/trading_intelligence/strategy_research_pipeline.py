@@ -1,4 +1,5 @@
 """Orchestrate closed-bar market structure into auditable research hypotheses."""
+
 from __future__ import annotations
 
 from typing import Any

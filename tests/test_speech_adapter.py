@@ -147,3 +147,19 @@ def test_transcribe_audio_rejects_second_concurrent_job(monkeypatch, tmp_path: P
             speech.transcribe_audio(tmp_path / "audio.wav")
     finally:
         speech._ASR_MODEL_LOCK.release()
+
+
+
+def test_process_lock_rejects_second_file_handle_and_releases(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        speech, "_ASR_PROCESS_LOCK_PATH", tmp_path / "asr-process.lock"
+    )
+    first = speech._acquire_process_lock()
+    try:
+        with pytest.raises(OSError):
+            speech._acquire_process_lock()
+    finally:
+        speech._release_process_lock(first)
+
+    second = speech._acquire_process_lock()
+    speech._release_process_lock(second)

@@ -1022,6 +1022,10 @@ def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dic
         "video_id": video.id,
         "title": video.title,
         "duration_ms": video.duration_ms,
+        "timeline_basis": "video_playback_time",
+        "frame_timestamp_mapping": (
+            (metadata.get("frame_extraction") or {}).get("source_pts_mapping")
+        ),
         "timeline_status": (
             "ready"
             if transcript_status == "completed" and visual_events

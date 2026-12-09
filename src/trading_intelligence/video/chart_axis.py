@@ -21,7 +21,11 @@ def calibrate_time_axis(pixel_time_anchors: list[dict[str, Any]]) -> dict[str, A
         try:
             pixel_x = float(anchor["pixel_x"])
             raw_time = anchor["market_time"]
-            parsed = datetime.fromisoformat(raw_time.replace("Z", "+00:00")) if isinstance(raw_time, str) else raw_time
+            parsed = (
+                datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+                if isinstance(raw_time, str)
+                else raw_time
+            )
         except (KeyError, TypeError, ValueError) as exc:
             raise ChartMappingError("Each time anchor needs pixel_x and ISO market_time.") from exc
         if not isfinite(pixel_x) or not isinstance(parsed, datetime) or parsed.tzinfo is None:
@@ -49,7 +53,10 @@ def calibrate_time_axis(pixel_time_anchors: list[dict[str, Any]]) -> dict[str, A
 
 def market_time_at_pixel(pixel_x: float, calibration: dict[str, Any]) -> datetime:
     try:
-        value = calibration["seconds_per_pixel"] * float(pixel_x) + calibration["intercept_epoch_seconds"]
+        value = (
+            calibration["seconds_per_pixel"] * float(pixel_x)
+            + calibration["intercept_epoch_seconds"]
+        )
     except (KeyError, TypeError, ValueError) as exc:
         raise ChartMappingError("A valid time-axis calibration and pixel x are required.") from exc
     if not isfinite(value):
@@ -70,7 +77,11 @@ def reconstruct_ohlc_candidates(
     The color mapping is caller-supplied because chart themes differ. Unknown
     colors retain high/low and body bounds but do not fabricate open/close.
     """
-    if isinstance(timeframe_seconds, bool) or not isinstance(timeframe_seconds, int) or timeframe_seconds <= 0:
+    if (
+        isinstance(timeframe_seconds, bool)
+        or not isinstance(timeframe_seconds, int)
+        or timeframe_seconds <= 0
+    ):
         raise ChartMappingError("Timeframe must be a positive integer number of seconds.")
     mapping = color_direction_map or {}
     if any(value not in {"bullish", "bearish"} for value in mapping.values()):

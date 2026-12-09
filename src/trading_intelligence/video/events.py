@@ -122,10 +122,13 @@ def detect_visual_events(
 
         if change_score >= visual_change_threshold:
             try:
-                (shift_x, shift_y), phase_response = cv2.phaseCorrelate(
+                phase_correlate = getattr(cv2, "phaseCorrelate", None)
+                if phase_correlate is None:
+                    raise AttributeError("OpenCV phaseCorrelate is unavailable.")
+                (shift_x, shift_y), phase_response = phase_correlate(
                     previous_gray.astype("float32"), gray.astype("float32")
                 )
-            except cv2.error:
+            except Exception:
                 shift_x, shift_y, phase_response = 0.0, 0.0, 0.0
             if not all(math.isfinite(value) for value in (shift_x, shift_y, phase_response)):
                 shift_x, shift_y, phase_response = 0.0, 0.0, 0.0

@@ -62,7 +62,9 @@ def import_mt5_ohlc_csv(
         with source.open("r", encoding="utf-8-sig", newline="") as handle:
             sample = handle.read(4096)
             handle.seek(0)
-            chosen_delimiter = delimiter or ("\t" if sample.count("\t") > sample.count(",") else ",")
+            chosen_delimiter = delimiter or (
+                "\t" if sample.count("\t") > sample.count(",") else ","
+            )
             reader = csv.DictReader(handle, delimiter=chosen_delimiter)
             if not reader.fieldnames:
                 raise MarketDataImportError("CSV header row is missing.")
@@ -73,8 +75,8 @@ def import_mt5_ohlc_csv(
                 if explicit:
                     if explicit not in reader.fieldnames:
                         raise MarketDataImportError(
-                        f"Configured timestamp column {explicit!r} not found."
-                    )
+                            f"Configured timestamp column {explicit!r} not found."
+                        )
                     return explicit
                 return next(
                     (
@@ -84,6 +86,7 @@ def import_mt5_ohlc_csv(
                     ),
                     None,
                 )
+
             timestamp_col = find_column("timestamp")
             date_col = find_column("date")
             time_col = find_column("time") if timestamp_col is None else None
@@ -112,7 +115,9 @@ def import_mt5_ohlc_csv(
                         for field, column in price_cols.items()
                     }
                 except (AttributeError, KeyError, TypeError, ValueError) as exc:
-                    raise MarketDataImportError(f"Invalid data at CSV row {row_number}.") from exc
+                    raise MarketDataImportError(
+                        f"Invalid data at CSV row {row_number}."
+                    ) from exc
                 if any(not isfinite(value) for value in values.values()):
                     raise MarketDataImportError(f"Non-finite OHLC at CSV row {row_number}.")
                 if values["high"] < max(values["open"], values["close"], values["low"]):
@@ -129,11 +134,16 @@ def import_mt5_ohlc_csv(
                     column = find_column(field)
                     if column and row.get(column, "").strip():
                         try:
-                            candle[field] = float(row[column].replace(",", "").strip())
+                            extra_value = float(row[column].replace(",", "").strip())
                         except ValueError as exc:
                             raise MarketDataImportError(
                                 f"Invalid {field} at CSV row {row_number}."
                             ) from exc
+                        if not isfinite(extra_value):
+                            raise MarketDataImportError(
+                                f"Non-finite {field} at CSV row {row_number}."
+                            )
+                        candle[field] = extra_value
                 candles.append(candle)
     except OSError as exc:
         raise MarketDataImportError(f"Unable to read market data CSV: {source}") from exc

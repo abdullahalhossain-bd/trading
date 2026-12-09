@@ -82,6 +82,8 @@ def build_observation_ledger(
                 or item.get("event_id")
                 or item.get("segment_id")
             )
+            if source_id is not None:
+                source_id = str(source_id)
             quality = item.get("quality")
             if quality is None:
                 quality = item.get("mean_word_confidence")

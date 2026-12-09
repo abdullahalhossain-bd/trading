@@ -37,10 +37,29 @@ def _split_audio(audio_path: Path, output_dir: Path, chunk_seconds: int) -> list
     output_dir.mkdir(parents=True, exist_ok=True)
     pattern = output_dir / "chunk_%05d.wav"
     command = [
-        binary, "-nostdin", "-hide_banner", "-loglevel", "error", "-i",
-        str(audio_path), "-map", "0:a:0", "-f", "segment", "-segment_time",
-        str(chunk_seconds), "-reset_timestamps", "1", "-ac", "1", "-ar", "16000",
-        "-c:a", "pcm_s16le", "-y", str(pattern),
+        binary,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(audio_path),
+        "-map",
+        "0:a:0",
+        "-f",
+        "segment",
+        "-segment_time",
+        str(chunk_seconds),
+        "-reset_timestamps",
+        "1",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        "-y",
+        str(pattern),
     ]
     try:
         completed = subprocess.run(
@@ -86,9 +105,7 @@ def _read_chunk_checkpoint(path: Path) -> dict[str, Any] | None:
 def _write_chunk_checkpoint(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = path.with_suffix(".json.tmp")
-    temporary_path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    temporary_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     temporary_path.replace(path)
 
 
@@ -144,17 +161,15 @@ def transcribe_audio(
             for chunk_index, chunk_path in enumerate(chunks):
                 checkpoint_path = (
                     active_checkpoint_dir / f"chunk_{chunk_index:05d}.json"
-                    if active_checkpoint_dir is not None else None
+                    if active_checkpoint_dir is not None
+                    else None
                 )
                 checkpoint = (
-                    _read_chunk_checkpoint(checkpoint_path)
-                    if checkpoint_path is not None else None
+                    _read_chunk_checkpoint(checkpoint_path) if checkpoint_path is not None else None
                 )
                 if checkpoint is None:
                     if model is None:
-                        model = WhisperModel(
-                            model_size, device=device, compute_type=compute_type
-                        )
+                        model = WhisperModel(model_size, device=device, compute_type=compute_type)
                     segments_iter, info = model.transcribe(
                         str(chunk_path),
                         language=language,

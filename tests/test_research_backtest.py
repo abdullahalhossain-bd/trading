@@ -14,7 +14,14 @@ def _bars():
 def test_signal_executes_only_at_next_bar_open_and_target_exit():
     result = run_ohlc_research_backtest(
         _bars(),
-        [{"timestamp": "2026-01-01T00:00:00Z", "direction": "long", "stop_price": 98, "target_price": 104}],
+        [
+            {
+                "timestamp": "2026-01-01T00:00:00Z",
+                "direction": "long",
+                "stop_price": 98,
+                "target_price": 104,
+            }
+        ],
     )
     trade = result["trades"][0]
     assert trade["entry_price"] == 101
@@ -34,7 +41,14 @@ def test_stop_wins_when_stop_and_target_are_both_touched_in_same_bar():
 
 
 def test_costs_reduce_net_pnl_and_metrics_are_reported():
-    signal = [{"timestamp": "2026-01-01T00:00:00Z", "direction": "long", "stop_price": 98, "target_price": 104}]
+    signal = [
+        {
+            "timestamp": "2026-01-01T00:00:00Z",
+            "direction": "long",
+            "stop_price": 98,
+            "target_price": 104,
+        }
+    ]
     free = run_ohlc_research_backtest(_bars(), signal)
     charged = run_ohlc_research_backtest(
         _bars(), signal, spread_bps=2, slippage_bps=1, commission_bps=1
@@ -48,10 +62,24 @@ def test_backtest_rejects_signal_without_next_bar_and_naive_timestamp():
     with pytest.raises(ValueError, match="following entry bar"):
         run_ohlc_research_backtest(
             _bars(),
-            [{"timestamp": "2026-01-01T00:02:00Z", "direction": "long", "stop_price": 98, "target_price": 104}],
+            [
+                {
+                    "timestamp": "2026-01-01T00:02:00Z",
+                    "direction": "long",
+                    "stop_price": 98,
+                    "target_price": 104,
+                }
+            ],
         )
     with pytest.raises(ValueError, match="timezone"):
         run_ohlc_research_backtest(
             _bars(),
-            [{"timestamp": "2026-01-01T00:00:00", "direction": "long", "stop_price": 98, "target_price": 104}],
+            [
+                {
+                    "timestamp": "2026-01-01T00:00:00",
+                    "direction": "long",
+                    "stop_price": 98,
+                    "target_price": 104,
+                }
+            ],
         )

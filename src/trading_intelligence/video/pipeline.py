@@ -234,7 +234,7 @@ def process_video_pipeline(video_id: int) -> None:
                     "description": event.description,
                     "payload": event.payload or {},
                 }
-                (ocr if event.event_type == "chart_ocr_observation" else visual).append(item)
+                (ocr if event.event_type in {"chart_ocr_observation", "chart_pipeline_observation"} else visual).append(item)
 
             storage = VideoStorage()
             transcript_meta = (video.metadata_json or {}).get("transcription") or {}

@@ -141,7 +141,7 @@ def test_probe_frame_pts_uses_best_effort_timestamps(monkeypatch, tmp_path) -> N
         calls.append(command)
         return Mock(
             returncode=0,
-            stdout="0.000000\\n0.033367\\n0.066733\\n",
+            stdout="0.000000\n0.033367\n0.066733\n",
             stderr="",
         )
 
@@ -157,7 +157,7 @@ def test_probe_frame_pts_rejects_empty_timestamps(monkeypatch, tmp_path) -> None
     monkeypatch.setattr(
         ffmpeg.subprocess,
         "run",
-        lambda *args, **kwargs: Mock(returncode=0, stdout="N/A\\n", stderr=""),
+        lambda *args, **kwargs: Mock(returncode=0, stdout="N/A\n", stderr=""),
     )
     with pytest.raises(ffmpeg.MediaProcessingError, match="usable source frame PTS"):
         ffmpeg.probe_frame_pts(tmp_path / "sample.mp4")

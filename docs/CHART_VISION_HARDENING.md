@@ -36,24 +36,33 @@ https://www.paddleocr.ai/main/en/version3.x/installation.html
 Do not install `paddleocr[all]` for this task; the document-processing extras
 are not required for ordinary chart text OCR.
 
-## Current integration status
+## Current implementation status
 
-- Implemented: `video.paddle_ocr.PaddleOCRAdapter`.
-- Implemented: lazy initialization and CPU-only configuration.
-- Implemented: normalized word text, confidence, and bounding boxes.
-- Implemented: unit tests using a mocked PaddleOCR runtime.
+- Implemented: `video.paddle_ocr.PaddleOCRAdapter`, lazy CPU initialization,
+  normalized text, confidence, and bounding-box observations.
+- Implemented: OpenCV chart-frame quality metrics and in-memory grayscale,
+  CLAHE, adaptive-threshold, and Otsu variants.
+- Implemented: heuristic chart-region rectangle candidates from line geometry.
+  These are review candidates, not a learned chart classifier.
+- Implemented: robust price-axis linear calibration with pair-consensus
+  outlier rejection and residual diagnostics.
+- Implemented: synthetic-image and mocked-runtime tests for these modules.
 - Not yet implemented: selecting PaddleOCR through the video processing API.
-- Not yet implemented: running PaddleOCR and Tesseract side-by-side on the same
-  labeled chart-frame benchmark.
-- Not yet implemented: chart-region-specific OCR crops or OCR-based market
-  symbol/timeframe/date acceptance.
-- Not yet implemented: automatic candle segmentation or OHLC reconstruction.
+- Not yet implemented: side-by-side PaddleOCR/Tesseract benchmark on labeled
+  real chart frames.
+- Not yet implemented: automatic price-axis and time-axis label-to-region
+  association.
+- Not yet implemented: visual candle body/wick segmentation and OHLC
+  reconstruction.
+- Not yet implemented: persisted calibration/reconstruction evidence in the
+  API/database workflow.
+- Not yet implemented: restart-safe processing via durable queue or job lease.
 
 ## Benchmark protocol
 
-Use a small, manually reviewed sample of chart frames from multiple videos.
-Record ground truth for visible symbol, timeframe, price labels, and time labels.
-Run Tesseract and PaddleOCR on the exact same image files and compare:
+Use a manually reviewed sample of chart frames from multiple videos. Record
+ground truth for visible symbol, timeframe, price labels, and time labels. Run
+Tesseract and PaddleOCR on the exact same image files and compare:
 
 - Character/word error rate for labels.
 - Exact-match rate for symbol and timeframe.
@@ -67,11 +76,12 @@ from different OCR engines are not directly calibrated or comparable.
 
 ## Next hardening steps
 
-1. Add chart-frame quality scoring and multiple preprocessing variants.
-2. Detect chart, price-axis, and time-axis regions before OCR.
+1. Integrate the region candidates and preprocessing variants into a
+   deterministic OCR benchmark harness.
+2. Associate OCR boxes with price-axis and time-axis regions.
 3. Keep OCR output as evidence candidates; require cross-source confirmation.
-4. Add robust price-axis calibration with residual/outlier rejection.
-5. Add visual candle-body/wick detection and synthetic-image tests.
-6. Make processing jobs restart-safe with a durable queue or persisted job lease.
-7. Benchmark on video #3 only after its processing status and extracted frames
+4. Add candle body/wick segmentation with synthetic and real-frame benchmarks.
+5. Make processing jobs restart-safe with a durable queue or persisted job
+   lease, and add stage-level heartbeat/progress persistence.
+6. Benchmark on video #3 only after its processing status and extracted frames
    have been inspected.

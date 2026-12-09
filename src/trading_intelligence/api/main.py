@@ -10,6 +10,7 @@ from trading_intelligence.api.transcript_analysis_routes import router as transc
 from trading_intelligence.api.unified_market_analysis_routes import (
     router as unified_market_analysis_router,
 )
+from trading_intelligence.api.youtube_routes import router as youtube_router
 from trading_intelligence.core.logging import configure_logging
 from trading_intelligence.core.settings import get_settings
 
@@ -22,6 +23,7 @@ app = FastAPI(
     description="Local-first API for the Trading Intelligence Platform.",
 )
 app.include_router(platform_data_router)
+app.include_router(youtube_router)
 app.include_router(candlestick_pattern_router)
 app.include_router(chart_structure_router)
 app.include_router(chart_price_axis_router)

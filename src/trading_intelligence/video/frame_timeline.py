@@ -1,0 +1,143 @@
+"""Source presentation-timestamp mapping for sampled video frames.
+
+Frame indices are presentation order, not decode order. This module maps the
+existing CFR sample sequence back to the nearest source frame PTS and records
+the residual so uncertain mappings remain visible.
+"""
+from __future__ import annotations
+
+import bisect
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+
+class FrameTimelineError(ValueError):
+    """Raised for invalid or inconsistent source PTS timelines."""
+
+
+def parse_ffprobe_frame_pts(output: str) -> list[float]:
+    """Parse ffprobe CSV output containing one best_effort_timestamp_time per frame."""
+    timestamps: list[float] = []
+    for raw in output.splitlines():
+        value = raw.strip().split(",", 1)[0]
+        if not value or value.upper() == "N/A":
+            continue
+        try:
+            timestamp = float(value)
+        except ValueError:
+            continue
+        if not math.isfinite(timestamp) or timestamp < 0:
+            continue
+        if timestamps and timestamp < timestamps[-1]:
+            raise FrameTimelineError("Source frame PTS values must be non-decreasing.")
+        timestamps.append(timestamp)
+    if not timestamps:
+        raise FrameTimelineError("ffprobe did not return usable source frame PTS values.")
+    return timestamps
+
+
+def build_frame_timeline(
+    source_pts_seconds: list[float],
+    *,
+    fps: float,
+    frame_count: int,
+    filenames: list[str] | None = None,
+    tolerance_ms: float | None = None,
+) -> dict[str, Any]:
+    """Map sampled output frame indices to source PTS using nearest presentation time."""
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+        raise FrameTimelineError("fps must be a finite positive number.")
+    if not isinstance(frame_count, int) or isinstance(frame_count, bool) or frame_count < 1:
+        raise FrameTimelineError("frame_count must be a positive integer.")
+    if not source_pts_seconds:
+        raise FrameTimelineError("source_pts_seconds cannot be empty.")
+    previous = -math.inf
+    for pts in source_pts_seconds:
+        if not isinstance(pts, (int, float)) or isinstance(pts, bool) or not math.isfinite(pts):
+            raise FrameTimelineError("Source PTS values must be finite numbers.")
+        if pts < previous:
+            raise FrameTimelineError("Source frame PTS values must be non-decreasing.")
+        previous = pts
+    if filenames is not None and len(filenames) != frame_count:
+        raise FrameTimelineError("filenames length must equal frame_count.")
+
+    interval_ms = 1000.0 / float(fps)
+    allowed_delta_ms = tolerance_ms if tolerance_ms is not None else interval_ms / 2 + 2.0
+    if not math.isfinite(allowed_delta_ms) or allowed_delta_ms < 0:
+        raise FrameTimelineError("tolerance_ms must be a finite non-negative number.")
+
+    records = []
+    for index in range(frame_count):
+        target = source_pts_seconds[0] + index / float(fps)
+        position = bisect.bisect_left(source_pts_seconds, target)
+        candidates = []
+        if position < len(source_pts_seconds):
+            candidates.append(position)
+        if position:
+            candidates.append(position - 1)
+        nearest_index = min(candidates, key=lambda item: abs(source_pts_seconds[item] - target))
+        pts = source_pts_seconds[nearest_index]
+        delta_ms = abs(pts - target) * 1000.0
+        status = "mapped" if delta_ms <= allowed_delta_ms else "needs_review"
+        records.append({
+            "frame_index": index + 1,
+            "file": filenames[index] if filenames else f"frame_{index + 1:06d}.jpg",
+            "sample_target_ms": round(index * interval_ms, 3),
+            "source_pts_seconds": round(pts, 9),
+            "timestamp_ms": round(pts * 1000),
+            "source_frame_index": nearest_index,
+            "mapping_delta_ms": round(delta_ms, 3),
+            "mapping_status": status,
+        })
+
+    mapped = sum(item["mapping_status"] == "mapped" for item in records)
+    return {
+        "schema_version": 1,
+        "timestamp_basis": "source_best_effort_presentation_timestamp",
+        "mapping_method": "nearest_source_pts_to_cfr_sample_grid",
+        "fps": float(fps),
+        "frame_count": frame_count,
+        "mapped_count": mapped,
+        "review_count": frame_count - mapped,
+        "mapping_coverage": round(mapped / frame_count, 6),
+        "records": records,
+        "limitations": [
+            "This maps CFR extraction targets to decoded source PTS; it does not establish market time.",
+            "Duplicate source frame indices can occur when sampling above source frame rate.",
+            "Large mapping residuals are retained as needs_review, not silently rounded away.",
+        ],
+    }
+
+
+def write_frame_timeline(path: Path, timeline: dict[str, Any]) -> None:
+    """Atomically write a timeline sidecar."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(timeline, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def load_frame_timestamp(frame_dir: Path, frame_index: int) -> dict[str, Any] | None:
+    """Return timestamp metadata for a frame, or None if no source-PTS map exists."""
+    path = frame_dir / "frame_timeline.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    records = data.get("records", [])
+    if not isinstance(records, list) or frame_index < 1 or frame_index > len(records):
+        return None
+    record = records[frame_index - 1]
+    if record.get("frame_index") != frame_index:
+        return None
+    return {
+        "timestamp_ms": record.get("timestamp_ms"),
+        "timestamp_basis": data.get("timestamp_basis"),
+        "pts_mapping_status": record.get("mapping_status"),
+        "pts_mapping_delta_ms": record.get("mapping_delta_ms"),
+        "source_frame_index": record.get("source_frame_index"),
+    }

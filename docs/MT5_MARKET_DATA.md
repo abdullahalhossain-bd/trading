@@ -68,3 +68,10 @@ python scripts/collect_mt5_market_data.py --broker "Exness-Demo" --symbols "XAUU
 Use `--once` to perform one cycle and exit. The process requests closed candles only, reconnects through the local terminal each cycle, upserts duplicates safely, and records success/partial/failure plus per-symbol/timeframe errors in `market_data_runs`. The API exposes `GET /api/v1/market-data/mt5/runs?limit=20` for recent collector health records.
 
 This is an explicitly launched polling process, not an automatically spawned API background task. Keep it on the same Windows host as MT5; the Python MT5 integration does not directly control a Linux-hosted terminal. Polling at 60 seconds is a starting operational cadence, not a guarantee of tick-level capture. The collector currently stores closed bars, not every raw tick, and does not yet claim complete gap detection or real-time streaming. Compare stored candles against MT5 before using them in backtests.
+
+
+## Raw tick persistence
+
+Migration `0004_market_ticks` adds append-only `market_ticks` storage. The collector fetches an overlapping 120-second MT5 tick window per symbol on each polling cycle, then deduplicates observations using a SHA-256 fingerprint over the millisecond timestamp, quote fields, volumes and MT5 flags. The overlap is intentional: it reduces loss around process restarts and transient polling delays. Multiple distinct quote updates sharing the same millisecond are retained when their fields or flags differ.
+
+Tick history requests are capped at 10,000 observations per symbol per cycle. This is not a guarantee of lossless tick streaming: a busy symbol can exceed the cap, and terminal/broker history availability is outside the collector's control. The persisted `volume` and `volume_real` retain MT5's source semantics; do not interpret OTC/CFD tick volume as centralized traded volume. The collector run details now include tick counts.

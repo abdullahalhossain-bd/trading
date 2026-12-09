@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from trading_intelligence.market_data.mt5 import MetaTrader5Adapter
 from trading_intelligence.market_data.repository import MarketCandleRepository
+from trading_intelligence.market_data.tick_repository import MarketTickRepository
 
 
 class MT5MarketDataCollector:
@@ -44,6 +45,8 @@ class MT5MarketDataCollector:
             "timeframes_requested": self.timeframes,
             "candles_received": 0,
             "candles_upserted": 0,
+            "ticks_received": 0,
+            "ticks_inserted": 0,
             "errors": [],
         }
         adapter = None
@@ -53,7 +56,18 @@ class MT5MarketDataCollector:
             result["terminal"] = connection
             with self.session_factory() as session:
                 repository = MarketCandleRepository(session, broker=self.broker)
+                tick_repository = MarketTickRepository(session, broker=self.broker)
                 for symbol in self.symbols:
+                    if hasattr(adapter, "ticks"):
+                        try:
+                            ticks = adapter.ticks(symbol, lookback_seconds=120)
+                            result["ticks_received"] += len(ticks)
+                            result["ticks_inserted"] += tick_repository.upsert_many(ticks)
+                        except Exception as exc:
+                            session.rollback()
+                            result["errors"].append(
+                                {"symbol": symbol, "scope": "ticks", "error": str(exc)}
+                            )
                     for timeframe in self.timeframes:
                         try:
                             candles = adapter.candles(
@@ -75,7 +89,9 @@ class MT5MarketDataCollector:
                             )
             if result["errors"]:
                 result["status"] = (
-                    "partial" if result["candles_upserted"] else "failed"
+                    "partial"
+                    if (result["candles_upserted"] or result["ticks_inserted"])
+                    else "failed"
                 )
             else:
                 result["status"] = "success"
@@ -88,7 +104,11 @@ class MT5MarketDataCollector:
                 except Exception as exc:
                     result["errors"].append({"scope": "shutdown", "error": str(exc)})
             if result["errors"] and result["status"] == "success":
-                result["status"] = "partial" if result["candles_upserted"] else "failed"
+                result["status"] = (
+                    "partial"
+                    if (result["candles_upserted"] or result["ticks_inserted"])
+                    else "failed"
+                )
             result["finished_at"] = datetime.now(UTC).isoformat()
         self._record_run(result)
         return result
@@ -106,7 +126,11 @@ class MT5MarketDataCollector:
                     candles_received=result["candles_received"],
                     candles_upserted=result["candles_upserted"],
                     error_count=len(result["errors"]),
-                    details={"errors": result["errors"]},
+                    details={
+                        "errors": result["errors"],
+                        "ticks_received": result["ticks_received"],
+                        "ticks_inserted": result["ticks_inserted"],
+                    },
                 )
             )
             session.commit()

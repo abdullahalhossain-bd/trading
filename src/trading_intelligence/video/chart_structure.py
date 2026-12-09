@@ -147,7 +147,15 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         row_counts = np.count_nonzero(local, axis=1)
         max_row = int(row_counts.max()) if row_counts.size else 0
         body_threshold = max(2, int(np.ceil(max_row * 0.15)))
-        body_row_mask = row_counts >= body_threshold
+        row_spans = np.zeros(row_counts.shape, dtype=np.int32)
+        for row_index, row in enumerate(local):
+            active_columns = np.flatnonzero(row)
+            if active_columns.size:
+                row_spans[row_index] = int(active_columns[-1] - active_columns[0] + 1)
+        minimum_body_span = max(2, int(np.ceil(local.shape[1] * 0.60)))
+        body_row_mask = (row_counts >= body_threshold) & (
+            row_spans >= minimum_body_span
+        )
 
         # Find contiguous body bands. This prevents isolated horizontal marks
         # elsewhere in a connected component from stretching the body bbox.

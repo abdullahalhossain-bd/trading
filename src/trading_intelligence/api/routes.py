@@ -1,6 +1,7 @@
 from fastapi import (
     APIRouter,
     BackgroundTasks,
+    Body,
     Depends,
     File,
     HTTPException,
@@ -42,6 +43,8 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
+from trading_intelligence.video.chart_pipeline import analyze_chart_image
+from trading_intelligence.video.chart_matching import ChartMappingError
 from trading_intelligence.video.chart_vision import (
     ChartFrameReadError,
     ChartOCRUnavailableError,
@@ -708,6 +711,132 @@ def analyze_video_chart_frame(
         "timestamp_ms": timestamp_ms,
         **result,
         "evidence_status": "unverified",
+    }
+
+
+
+
+@router.post("/videos/{video_id}/analyze-chart-frame/{frame_index}/calibrated")
+def analyze_calibrated_chart_frame(
+    video_id: int,
+    frame_index: int,
+    calibration: dict = Body(...),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Run full chart extraction for one sampled frame with explicit broker calibration."""
+    if frame_index < 1:
+        raise HTTPException(status_code=422, detail="frame_index must be at least 1.")
+    required = ("broker", "symbol", "timeframe_seconds", "price_axis_anchors", "time_axis_anchors")
+    missing = [key for key in required if key not in calibration]
+    if missing:
+        raise HTTPException(status_code=422, detail={"missing_calibration_fields": missing})
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    extraction = (video.metadata_json or {}).get("frame_extraction")
+    if not extraction or not extraction.get("output_dir"):
+        raise HTTPException(status_code=409, detail="Extract video frames before chart analysis.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / extraction["output_dir"]).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    frame_path = (frame_dir / f"frame_{frame_index:06d}.jpg").resolve()
+    if frame_path.parent != frame_dir:
+        raise HTTPException(status_code=422, detail="Invalid frame path.")
+    if not frame_path.is_file():
+        raise HTTPException(status_code=404, detail="Extracted frame was not found.")
+
+    broker_candles = calibration.get("broker_candles")
+    if broker_candles is not None and not isinstance(broker_candles, list):
+        raise HTTPException(status_code=422, detail="broker_candles must be a list.")
+    fps = extraction.get("fps")
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
+        raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")
+    timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
+    evidence_dir = storage.root / "processed" / f"video_{video.id}" / "chart_evidence"
+    evidence_path = evidence_dir / f"frame_{frame_index:06d}.json"
+
+    try:
+        result = analyze_chart_image(
+            str(frame_path),
+            roi=calibration.get("roi"),
+            price_axis_anchors=calibration["price_axis_anchors"],
+            time_axis_anchors=calibration["time_axis_anchors"],
+            timeframe_seconds=calibration["timeframe_seconds"],
+            color_direction_map=calibration.get("color_direction_map"),
+            mt5_candles=broker_candles,
+            price_tolerance=calibration.get("price_tolerance"),
+            evidence_path=str(evidence_path),
+            provenance={
+                "video_id": video.id,
+                "frame_index": frame_index,
+                "video_timestamp_ms": timestamp_ms,
+                "broker": calibration["broker"],
+                "symbol": calibration["symbol"],
+                "timeframe_seconds": calibration["timeframe_seconds"],
+                "calibration_id": calibration.get("calibration_id"),
+                "timestamp_basis": "constant_rate_playback_estimate",
+            },
+        )
+    except (ChartMappingError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="Chart vision dependencies are unavailable.") from exc
+
+    session.execute(
+        delete(VideoEvent).where(
+            VideoEvent.video_id == video.id,
+            VideoEvent.event_type == "chart_pipeline_observation",
+            VideoEvent.payload["frame_index"].as_integer() == frame_index,
+        )
+    )
+    event = VideoEvent(
+        video_id=video.id,
+        event_type="chart_pipeline_observation",
+        timestamp_ms=timestamp_ms,
+        description=f"Chart analysis {result['status']} for {calibration['symbol']}",
+        payload={
+            "frame_index": frame_index,
+            "broker": calibration["broker"],
+            "symbol": calibration["symbol"],
+            "calibration_id": calibration.get("calibration_id"),
+            "result": result,
+        },
+        confidence=None,
+    )
+    session.add(event)
+    updated = dict(video.metadata_json or {})
+    updated["chart_pipeline"] = {
+        "status": result["status"],
+        "last_frame_index": frame_index,
+        "broker": calibration["broker"],
+        "symbol": calibration["symbol"],
+        "calibration_id": calibration.get("calibration_id"),
+        "evidence_path": evidence_path.relative_to(storage.root).as_posix(),
+    }
+    video.metadata_json = updated
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.chart_pipeline_analyzed",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "frame_index": frame_index,
+            "status": result["status"],
+            "broker": calibration["broker"],
+            "symbol": calibration["symbol"],
+        },
+    )
+    _commit(session)
+    return {
+        "video_id": video.id,
+        "event_id": event.id,
+        "frame_index": frame_index,
+        "timestamp_ms": timestamp_ms,
+        **result,
     }
 
 

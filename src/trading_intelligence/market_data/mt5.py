@@ -173,9 +173,7 @@ class MetaTrader5Adapter:
                 {
                     "symbol": symbol,
                     "timestamp_ms": timestamp_ms,
-                    "timestamp": datetime.fromtimestamp(
-                        timestamp_ms / 1000, tz=UTC
-                    ).isoformat(),
+                    "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
                     "bid": bid,
                     "ask": ask,
                     "last": last,

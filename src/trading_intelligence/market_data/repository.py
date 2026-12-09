@@ -57,12 +57,9 @@ class MarketCandleRepository:
     def _upsert_portable(self, rows: list[dict]) -> int:
         for row in rows:
             identity = {
-                key: row[key]
-                for key in ("source", "broker", "symbol", "timeframe", "timestamp")
+                key: row[key] for key in ("source", "broker", "symbol", "timeframe", "timestamp")
             }
-            existing = self.session.scalar(
-                select(MarketCandle).filter_by(**identity)
-            )
+            existing = self.session.scalar(select(MarketCandle).filter_by(**identity))
             if existing is None:
                 self.session.add(MarketCandle(**row))
             else:

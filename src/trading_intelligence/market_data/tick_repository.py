@@ -34,17 +34,19 @@ class MarketTickRepository:
                 )
             elif dialect == "postgresql":
                 statement = pg_insert(MarketTick).values(batch)
-                statement = statement.on_conflict_do_nothing(
-                    constraint="uq_market_tick_identity"
-                )
+                statement = statement.on_conflict_do_nothing(constraint="uq_market_tick_identity")
             else:
                 for row in batch:
-                    exists = self.session.query(MarketTick.id).filter_by(
-                        source=row["source"],
-                        broker=row["broker"],
-                        symbol=row["symbol"],
-                        fingerprint=row["fingerprint"],
-                    ).first()
+                    exists = (
+                        self.session.query(MarketTick.id)
+                        .filter_by(
+                            source=row["source"],
+                            broker=row["broker"],
+                            symbol=row["symbol"],
+                            fingerprint=row["fingerprint"],
+                        )
+                        .first()
+                    )
                     if exists is None:
                         self.session.add(MarketTick(**row))
                         inserted += 1

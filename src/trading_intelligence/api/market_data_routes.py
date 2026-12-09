@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.market_candle import MarketCandle
 from trading_intelligence.database.models.market_data_run import MarketDataRun
 from trading_intelligence.database.session import get_db
-
 from trading_intelligence.market_data.gaps import find_candle_gaps
 from trading_intelligence.market_data.mt5 import (
     MetaTrader5Adapter,

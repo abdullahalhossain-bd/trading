@@ -98,7 +98,6 @@ def test_collector_records_partial_failure_and_continues_other_symbols(
     assert adapter.closed is True
 
 
-
 def test_collector_persists_recent_ticks_and_records_tick_counts(
     session_factory: sessionmaker[Session],
 ) -> None:

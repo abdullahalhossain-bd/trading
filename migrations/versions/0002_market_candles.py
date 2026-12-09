@@ -29,7 +29,11 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint(
-            "source", "broker", "symbol", "timeframe", "timestamp",
+            "source",
+            "broker",
+            "symbol",
+            "timeframe",
+            "timestamp",
             name="uq_market_candle_identity",
         ),
     )

@@ -22,7 +22,7 @@ def test_continuous_calendar_reports_missing_intraday_bar():
 def test_weekday_calendar_skips_weekend_bars():
     candles = [
         bar(datetime(2026, 12, 11, 23, 55, tzinfo=UTC)),  # Friday
-        bar(datetime(2026, 12, 14, 0, 0, tzinfo=UTC)),   # Monday
+        bar(datetime(2026, 12, 14, 0, 0, tzinfo=UTC)),  # Monday
     ]
     gaps = find_candle_gaps(candles, timeframe="M5", calendar="weekdays")
     assert gaps == []
@@ -40,3 +40,39 @@ def test_weekday_calendar_still_reports_gaps_during_week():
 def test_unknown_timeframe_is_rejected():
     with pytest.raises(ValueError, match="Unsupported timeframe"):
         find_candle_gaps([], timeframe="Q1", calendar="continuous")
+
+
+def test_missing_count_is_total_when_timestamps_are_truncated():
+    candles = [
+        {"timestamp": datetime(2026, 12, 8, 10, 0, tzinfo=UTC)},
+        {"timestamp": datetime(2026, 12, 8, 11, 0, tzinfo=UTC)},
+    ]
+
+    gaps = find_candle_gaps(
+        candles,
+        timeframe="M5",
+        calendar="continuous",
+        max_reported=3,
+    )
+
+    assert gaps[0]["missing_count"] == 11
+    assert len(gaps[0]["missing_timestamps"]) == 3
+    assert gaps[0]["truncated"] is True
+
+
+def test_missing_count_is_exact_at_reporting_limit():
+    candles = [
+        {"timestamp": datetime(2026, 12, 8, 10, 0, tzinfo=UTC)},
+        {"timestamp": datetime(2026, 12, 8, 10, 20, tzinfo=UTC)},
+    ]
+
+    gaps = find_candle_gaps(
+        candles,
+        timeframe="M5",
+        calendar="continuous",
+        max_reported=3,
+    )
+
+    assert gaps[0]["missing_count"] == 3
+    assert len(gaps[0]["missing_timestamps"]) == 3
+    assert gaps[0]["truncated"] is False

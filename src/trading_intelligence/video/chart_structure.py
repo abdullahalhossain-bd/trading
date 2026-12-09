@@ -205,7 +205,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             + int(np.count_nonzero(body_region[1:-1, -1]))
         )
         border_slots = max(1, 2 * body_width + 2 * body_height - 4)
-        border_occupancy = border_pixels / border_slots
+        border_occupancy = min(1.0, border_pixels / border_slots)
         hollow_body_candidate = (
             body_height >= 3
             and body_width >= 3

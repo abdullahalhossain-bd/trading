@@ -1,6 +1,7 @@
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.evidence import Evidence, TradeEvidence
 from trading_intelligence.database.models.market_candle import MarketCandle
+from trading_intelligence.database.models.market_data_run import MarketDataRun
 from trading_intelligence.database.models.strategy import Strategy, StrategyVersion
 from trading_intelligence.database.models.trade import Trade
 from trading_intelligence.database.models.trader import Trader
@@ -10,6 +11,7 @@ __all__ = [
     "AuditLog",
     "Evidence",
     "MarketCandle",
+    "MarketDataRun",
     "Strategy",
     "StrategyVersion",
     "Trader",

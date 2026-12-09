@@ -73,7 +73,7 @@ def build_frame_timeline(
     interval_ms = 1000.0 / float(fps)
     positive_source_intervals = [
         current - previous
-        for previous, current in zip(source_pts_seconds, source_pts_seconds[1:])
+        for previous, current in zip(source_pts_seconds, source_pts_seconds[1:], strict=False)
         if current > previous
     ]
     source_frame_interval_ms = (

@@ -1,5 +1,9 @@
 # MetaTrader 5 Market Data
 
+## Initial broker profile: Exness demo
+
+The initial requested demo symbols are `XAUUSDm` and `BTCUSDm` (base market names XAUUSD and BTCUSD with the reported `m` suffix). The adapter exposes `GET /api/v1/market-data/mt5/symbols` to check whether these exact names exist in the currently connected Exness terminal and to report digits/point metadata. This endpoint is authoritative for the active terminal session. If either is unavailable, inspect Market Watch and update the configured symbol mapping; do not silently fall back to a similarly named instrument.
+
 ## Decision
 
 Use the user's locally installed MetaTrader 5 terminal as the initial market-data provider. Retrieve OHLC candles and bid/ask ticks from the terminal API; do not infer historical OHLC from screenshots or OCR. Keep provider-specific code behind the market-data adapter so another provider can be added without changing strategy, backtest, or risk modules.
@@ -30,10 +34,11 @@ Keep the API bound to `127.0.0.1`. Do not put MT5 account passwords in source co
 ## API
 
 - `GET /api/v1/market-data/mt5/status`
+- `GET /api/v1/market-data/mt5/symbols` (checks expected Exness demo symbols `XAUUSDm` and `BTCUSDm`)
 - `GET /api/v1/market-data/mt5/{symbol}/candles?timeframe=M5&count=500`
 - `GET /api/v1/market-data/mt5/{symbol}/tick`
 
-Example symbols include `XAUUSD` and `BTCUSD`, but the broker's exact Market Watch spelling must be used. Supported timeframe keys include M1 through MN1. Candle endpoint returns closed bars by default; set `include_current=true` only when the forming candle is explicitly needed.
+For the initial Exness demo profile use `XAUUSDm` and `BTCUSDm` only after `/symbols` confirms they are present. Always use the exact broker symbol returned by Market Watch. Supported timeframe keys include M1 through MN1. Candle endpoint returns closed bars by default; set `include_current=true` only when the forming candle is explicitly needed.
 
 ## Operational next steps
 

@@ -114,8 +114,6 @@ def test_calibration_does_not_map_without_chart_region_or_ticks() -> None:
     assert result["status"] == "chart_region_unavailable"
     assert result["price_candidates"] == []
 
-
-
 def test_axis_calibration_skips_malformed_and_non_finite_ocr_words() -> None:
     ocr = {
         "image_width": 800,

@@ -202,7 +202,10 @@ def extract_candle_geometry(
         "status": "needs_review" if candidates else "no_candle_candidate",
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Otsu monochrome segmentation can include gridlines and annotations; use a plot-area ROI.",
+            (
+                "Otsu monochrome segmentation can include gridlines and annotations; "
+                "use a plot-area ROI."
+            ),
             (
                 "Hollow/outline bodies may be unresolved when their edges are "
                 "thinner than the configured threshold."

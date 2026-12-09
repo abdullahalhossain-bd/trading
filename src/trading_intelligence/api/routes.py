@@ -43,8 +43,8 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
-from trading_intelligence.video.chart_pipeline import analyze_chart_image
 from trading_intelligence.video.chart_matching import ChartMappingError
+from trading_intelligence.video.chart_pipeline import analyze_chart_image
 from trading_intelligence.video.chart_vision import (
     ChartFrameReadError,
     ChartOCRUnavailableError,
@@ -55,19 +55,19 @@ from trading_intelligence.video.events import (
     EventFrameReadError,
     detect_visual_events,
 )
-from trading_intelligence.video.frame_timeline import (
-    build_estimated_frame_timeline,
-    build_frame_timeline,
-    load_frame_timestamp,
-    load_frame_timestamps,
-    write_frame_timeline,
-)
 from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
     probe_frame_pts,
     probe_video,
+)
+from trading_intelligence.video.frame_timeline import (
+    build_estimated_frame_timeline,
+    build_frame_timeline,
+    load_frame_timestamp,
+    load_frame_timestamps,
+    write_frame_timeline,
 )
 from trading_intelligence.video.opencv import (
     FrameReadError,

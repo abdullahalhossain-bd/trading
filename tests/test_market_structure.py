@@ -431,3 +431,29 @@ def test_market_structure_compares_timestamps_by_utc_instant():
 
     with pytest.raises(ValueError, match="strictly increasing"):
         analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+def test_same_candle_high_and_low_pivots_are_consumed_independently():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 12, "low": 4, "close": 10},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 11, "low": 5, "close": 8},
+        {"timestamp": "2026-01-01T00:03:00Z", "open": 12, "high": 14, "low": 7, "close": 13},
+        {"timestamp": "2026-01-01T00:04:00Z", "open": 6, "high": 13, "low": 3, "close": 4},
+    ]
+
+    result = analyze_market_structure(candles, left_bars=1, right_bars=1)
+
+    same_candle_pivots = [
+        pivot
+        for pivot in result["pivots"]
+        if pivot["pivot_index"] == 1
+    ]
+    assert {pivot["pivot_type"] for pivot in same_candle_pivots} == {"high", "low"}
+    assert [
+        (event["event_type"], event["direction"], event["pivot_index"])
+        for event in result["structure_breaks"]
+    ] == [
+        ("BOS", "bullish", 1),
+        ("CHoCH", "bearish", 1),
+    ]
+

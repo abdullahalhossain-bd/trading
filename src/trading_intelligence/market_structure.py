@@ -12,7 +12,7 @@ def _parse_timestamp(value: Any, index: int) -> datetime:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
             return parsed.replace(tzinfo=UTC)
-        return parsed.astimezone(timezone.utc)
+        return parsed.astimezone(UTC)
     except ValueError as exc:
         raise ValueError(f"candles[{index}].timestamp must be ISO-8601.") from exc
 

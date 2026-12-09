@@ -21,88 +21,180 @@ def _parse_tick_price(text: str) -> float | None:
 
 
 def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]:
-    if len(ticks) < 2:
+    raw_tick_count = len(ticks)
+    if (
+        isinstance(region_height, bool)
+        or not isinstance(region_height, (int, float))
+        or not isfinite(region_height)
+        or region_height <= 0
+    ):
         return {
-            "status": "insufficient_axis_ticks",
-            "tick_count": len(ticks),
+            "status": "invalid_axis_region",
+            "tick_count": 0,
             "inlier_count": 0,
             "mapping": None,
             "residual_px": None,
+            "rejected_tick_count": raw_tick_count,
         }
 
-    tolerance_px = max(4.0, region_height * 0.012)
+    valid_ticks = []
+    for tick in ticks:
+        if not isinstance(tick, dict):
+            continue
+        y_value, price_value = tick.get("y_px"), tick.get("price")
+        if isinstance(y_value, bool) or isinstance(price_value, bool):
+            continue
+        try:
+            y_px, price = float(y_value), float(price_value)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not isfinite(y_px) or not isfinite(price) or price <= 0:
+            continue
+        valid_ticks.append({**tick, "y_px": y_px, "price": price})
+
+    rejected_tick_count = raw_tick_count - len(valid_ticks)
+    if len(valid_ticks) < 2:
+        return {
+            "status": "insufficient_axis_ticks",
+            "tick_count": len(valid_ticks),
+            "inlier_count": 0,
+            "mapping": None,
+            "residual_px": None,
+            "rejected_tick_count": rejected_tick_count,
+        }
+
+    tolerance_px = max(4.0, float(region_height) * 0.012)
+    if not isfinite(tolerance_px):
+        return {
+            "status": "axis_numeric_overflow",
+            "tick_count": len(valid_ticks),
+            "inlier_count": 0,
+            "mapping": None,
+            "residual_px": None,
+            "rejected_tick_count": rejected_tick_count,
+        }
+
     best: list[dict[str, Any]] = []
-    for first, second in combinations(ticks, 2):
+    for first, second in combinations(valid_ticks, 2):
         dy = second["y_px"] - first["y_px"]
-        if abs(dy) < 2:
+        if not isfinite(dy) or abs(dy) < 2:
             continue
-        slope = (second["price"] - first["price"]) / dy
-        # Standard chart axes have higher prices toward the top of the image.
-        if slope >= 0:
+        price_delta = second["price"] - first["price"]
+        slope = price_delta / dy
+        if not isfinite(slope) or slope >= 0:
             continue
-        intercept = first["price"] - slope * first["y_px"]
-        inliers = [
-            tick
-            for tick in ticks
-            if abs((slope * tick["y_px"] + intercept) - tick["price"]) / max(abs(slope), 1e-12)
-            <= tolerance_px
-        ]
+        inliers = []
+        for tick in valid_ticks:
+            predicted = first["price"] + slope * (tick["y_px"] - first["y_px"])
+            if not isfinite(predicted):
+                continue
+            residual = abs(predicted - tick["price"])
+            if isfinite(residual) and abs(slope) > 0 and residual / abs(slope) <= tolerance_px:
+                inliers.append(tick)
         if len(inliers) > len(best):
             best = inliers
 
     if len(best) < 2:
         return {
             "status": "axis_ticks_inconsistent",
-            "tick_count": len(ticks),
+            "tick_count": len(valid_ticks),
             "inlier_count": len(best),
             "mapping": None,
             "residual_px": None,
-            "outlier_count": len(ticks) - len(best),
+            "outlier_count": len(valid_ticks) - len(best),
+            "rejected_tick_count": rejected_tick_count,
         }
 
-    mean_y = sum(item["y_px"] for item in best) / len(best)
-    mean_price = sum(item["price"] for item in best) / len(best)
-    denominator = sum((item["y_px"] - mean_y) ** 2 for item in best)
+    mean_y = sum(item["y_px"] / len(best) for item in best)
+    mean_price = sum(item["price"] / len(best) for item in best)
+    y_offsets = [item["y_px"] - mean_y for item in best]
+    price_offsets = [item["price"] - mean_price for item in best]
+    denominator = sum(offset * offset for offset in y_offsets)
+    numerator = sum(y_offset * price_offset for y_offset, price_offset in zip(y_offsets, price_offsets, strict=True))
+    if not isfinite(denominator) or not isfinite(numerator):
+        return {
+            "status": "axis_numeric_overflow",
+            "tick_count": len(valid_ticks),
+            "inlier_count": len(best),
+            "mapping": None,
+            "residual_px": None,
+            "outlier_count": len(valid_ticks) - len(best),
+            "rejected_tick_count": rejected_tick_count,
+        }
     if denominator <= 0:
         return {
             "status": "axis_ticks_not_separated",
-            "tick_count": len(ticks),
+            "tick_count": len(valid_ticks),
             "inlier_count": len(best),
             "mapping": None,
             "residual_px": None,
+            "rejected_tick_count": rejected_tick_count,
         }
-    slope = (
-        sum((item["y_px"] - mean_y) * (item["price"] - mean_price) for item in best) / denominator
-    )
+    slope = numerator / denominator
     intercept = mean_price - slope * mean_y
+    if not isfinite(slope) or not isfinite(intercept):
+        return {
+            "status": "axis_numeric_overflow",
+            "tick_count": len(valid_ticks),
+            "inlier_count": len(best),
+            "mapping": None,
+            "residual_px": None,
+            "outlier_count": len(valid_ticks) - len(best),
+            "rejected_tick_count": rejected_tick_count,
+        }
     if slope >= 0:
         return {
             "status": "axis_orientation_invalid",
-            "tick_count": len(ticks),
+            "tick_count": len(valid_ticks),
             "inlier_count": len(best),
             "mapping": None,
             "residual_px": None,
+            "rejected_tick_count": rejected_tick_count,
         }
 
-    residuals_px = [
-        abs((slope * item["y_px"] + intercept) - item["price"]) / abs(slope) for item in best
-    ]
+    residuals_px = []
+    for item in best:
+        residual = abs((slope * item["y_px"] + intercept) - item["price"])
+        residual_px_value = residual / abs(slope)
+        if not isfinite(residual_px_value):
+            return {
+                "status": "axis_numeric_overflow",
+                "tick_count": len(valid_ticks),
+                "inlier_count": len(best),
+                "mapping": None,
+                "residual_px": None,
+                "outlier_count": len(valid_ticks) - len(best),
+                "rejected_tick_count": rejected_tick_count,
+            }
+        residuals_px.append(residual_px_value)
     residual_px = sum(residuals_px) / len(residuals_px)
+    if not isfinite(residual_px):
+        return {
+            "status": "axis_numeric_overflow",
+            "tick_count": len(valid_ticks),
+            "inlier_count": len(best),
+            "mapping": None,
+            "residual_px": None,
+            "outlier_count": len(valid_ticks) - len(best),
+            "rejected_tick_count": rejected_tick_count,
+        }
     if residual_px > tolerance_px:
         return {
             "status": "axis_fit_residual_too_high",
-            "tick_count": len(ticks),
+            "tick_count": len(valid_ticks),
             "inlier_count": len(best),
             "mapping": None,
             "residual_px": round(residual_px, 3),
-            "outlier_count": len(ticks) - len(best),
+            "outlier_count": len(valid_ticks) - len(best),
+            "rejected_tick_count": rejected_tick_count,
         }
 
     return {
         "status": "calibrated_unverified" if len(best) == 2 else "calibrated_multi_tick_unverified",
-        "tick_count": len(ticks),
+        "tick_count": len(valid_ticks),
         "inlier_count": len(best),
-        "outlier_count": len(ticks) - len(best),
+        "outlier_count": len(valid_ticks) - len(best),
+        "rejected_tick_count": rejected_tick_count,
         "residual_px": round(residual_px, 3),
         "tolerance_px": round(tolerance_px, 3),
         "mapping": {

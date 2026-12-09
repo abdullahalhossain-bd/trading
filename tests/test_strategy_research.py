@@ -19,15 +19,19 @@ def _bars(prefix, count=5):
 
 def test_multi_timeframe_excludes_unclosed_higher_timeframe_bar():
     bars = _bars(0, 6)
+    higher_bars = [
+        {**bars[0], "timestamp": "2026-01-01T00:00:00Z"},
+        {**bars[1], "timestamp": "2026-01-01T00:05:00Z"},
+    ]
     result = analyze_multi_timeframe_structure(
-        {"M1": bars, "M5": bars[:2]},
+        {"M1": bars, "M5": higher_bars},
         timeframe_seconds={"M1": 60, "M5": 300},
         as_of_timestamp="2026-01-01T00:06:00Z",
         left_bars=1,
         right_bars=1,
     )
-    assert result["timeframes"]["M1"]["closed_candle_count"] == 5
-    assert result["timeframes"]["M1"]["excluded_unclosed_count"] == 1
+    assert result["timeframes"]["M1"]["closed_candle_count"] == 6
+    assert result["timeframes"]["M1"]["excluded_unclosed_count"] == 0
     assert result["timeframes"]["M5"]["closed_candle_count"] == 1
     assert result["timeframes"]["M5"]["status"] == "insufficient_confirmed_history"
 

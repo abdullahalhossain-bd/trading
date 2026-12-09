@@ -147,9 +147,7 @@ class MetaTrader5Adapter:
             raise MetaTrader5UnavailableError(
                 f"The installed MT5 terminal does not expose timeframe {timeframe_key}."
             )
-        rates = self._mt5.copy_rates_range(
-            symbol, mt5_timeframe, start_utc, end_utc
-        )
+        rates = self._mt5.copy_rates_range(symbol, mt5_timeframe, start_utc, end_utc)
         if rates is None:
             raise MetaTrader5UnavailableError(
                 f"MT5 historical candle request failed: {self._mt5.last_error()}"

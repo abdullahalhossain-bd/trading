@@ -41,10 +41,12 @@ def test_candles_range_returns_closed_source_rows_in_half_open_range():
     start = datetime(2026, 12, 8, 10, 0, tzinfo=UTC)
     end = datetime(2026, 12, 8, 10, 10, tzinfo=UTC)
     adapter = object.__new__(MetaTrader5Adapter)
-    adapter._mt5 = FakeMT5([
-        _rate(int(start.timestamp())),
-        _rate(int(end.timestamp())),
-    ])
+    adapter._mt5 = FakeMT5(
+        [
+            _rate(int(start.timestamp())),
+            _rate(int(end.timestamp())),
+        ]
+    )
 
     candles = adapter.candles_range("XAUUSDm", "M5", start, end)
 

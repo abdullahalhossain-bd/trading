@@ -11,11 +11,26 @@ from trading_intelligence.market_data.repository import MarketCandleRepository
 logger = logging.getLogger("mt5_historical_backfill")
 
 TIMEFRAME_SECONDS = {
-    "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,
-    "M6": 360, "M10": 600, "M12": 720, "M15": 900, "M20": 1200,
-    "M30": 1800, "H1": 3600, "H2": 7200, "H3": 10800,
-    "H4": 14400, "H6": 21600, "H8": 28800, "H12": 43200,
-    "D1": 86400, "W1": 604800,
+    "M1": 60,
+    "M2": 120,
+    "M3": 180,
+    "M4": 240,
+    "M5": 300,
+    "M6": 360,
+    "M10": 600,
+    "M12": 720,
+    "M15": 900,
+    "M20": 1200,
+    "M30": 1800,
+    "H1": 3600,
+    "H2": 7200,
+    "H3": 10800,
+    "H4": 14400,
+    "H6": 21600,
+    "H8": 28800,
+    "H12": 43200,
+    "D1": 86400,
+    "W1": 604800,
 }
 
 
@@ -33,10 +48,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--broker", default="Exness-Demo")
     parser.add_argument("--symbols", default="XAUUSDm,BTCUSDm")
     parser.add_argument("--timeframes", default="M5,M15")
-    parser.add_argument("--start", required=True, type=_parse_datetime,
-                        help="Inclusive ISO-8601 datetime, e.g. 2026-01-01T00:00:00Z")
-    parser.add_argument("--end", required=True, type=_parse_datetime,
-                        help="Exclusive ISO-8601 datetime; use a completed-bar boundary.")
+    parser.add_argument(
+        "--start",
+        required=True,
+        type=_parse_datetime,
+        help="Inclusive ISO-8601 datetime, e.g. 2026-01-01T00:00:00Z",
+    )
+    parser.add_argument(
+        "--end",
+        required=True,
+        type=_parse_datetime,
+        help="Exclusive ISO-8601 datetime; use a completed-bar boundary.",
+    )
     parser.add_argument("--batch-days", type=int, default=7)
     return parser.parse_args()
 
@@ -68,14 +91,13 @@ def main() -> None:
             for symbol in symbols:
                 for timeframe in timeframes:
                     try:
-                        candles = adapter.candles_range(
-                            symbol, timeframe, cursor, batch_end
-                        )
+                        candles = adapter.candles_range(symbol, timeframe, cursor, batch_end)
                         # MT5 can include the still-forming bar when end is near now.
                         interval = timedelta(seconds=TIMEFRAME_SECONDS[timeframe])
                         now = datetime.now(UTC)
                         candles = [
-                            candle for candle in candles
+                            candle
+                            for candle in candles
                             if datetime.fromisoformat(candle["timestamp"]) + interval <= now
                         ]
                         with get_session_factory()() as session:
@@ -86,15 +108,23 @@ def main() -> None:
                         total_upserted += inserted
                         logger.info(
                             "backfill %s %s %s..%s received=%s upserted=%s",
-                            symbol, timeframe, cursor.isoformat(),
-                            batch_end.isoformat(), len(candles), inserted,
+                            symbol,
+                            timeframe,
+                            cursor.isoformat(),
+                            batch_end.isoformat(),
+                            len(candles),
+                            inserted,
                         )
                     except Exception as exc:
-                        failures.append({
-                            "symbol": symbol, "timeframe": timeframe,
-                            "start": cursor.isoformat(), "end": batch_end.isoformat(),
-                            "error": str(exc),
-                        })
+                        failures.append(
+                            {
+                                "symbol": symbol,
+                                "timeframe": timeframe,
+                                "start": cursor.isoformat(),
+                                "end": batch_end.isoformat(),
+                                "error": str(exc),
+                            }
+                        )
                         logger.exception("backfill batch failed")
             cursor = batch_end
     finally:
@@ -102,7 +132,9 @@ def main() -> None:
 
     logger.info(
         "backfill finished received=%s upserted=%s failures=%s",
-        total_received, total_upserted, len(failures),
+        total_received,
+        total_upserted,
+        len(failures),
     )
     if failures:
         raise SystemExit(1)

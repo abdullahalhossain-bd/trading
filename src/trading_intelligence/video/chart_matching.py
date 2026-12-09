@@ -86,6 +86,8 @@ def map_video_time_to_market(
 
 def _validated_ohlc(candle: dict[str, Any], *, label: str) -> dict[str, float]:
     try:
+        if any(isinstance(candle[key], bool) for key in _OHLC_FIELDS):
+            raise ValueError("boolean OHLC value")
         values = {key: float(candle[key]) for key in _OHLC_FIELDS}
     except (KeyError, TypeError, ValueError) as exc:
         raise ChartMappingError(f"{label} must contain numeric open, high, low and close.") from exc
@@ -135,6 +137,8 @@ def match_chart_candles(
         or timeframe_seconds <= 0
     ):
         raise ChartMappingError("Timeframe must be a positive integer number of seconds.")
+    if isinstance(price_tolerance, bool) or not isinstance(price_tolerance, (int, float)):
+        raise ChartMappingError("Price tolerance must be a finite non-negative number.")
     if not isfinite(price_tolerance) or price_tolerance < 0:
         raise ChartMappingError("Price tolerance must be a finite non-negative number.")
 

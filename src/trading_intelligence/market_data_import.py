@@ -157,7 +157,10 @@ def import_mt5_ohlc_csv(
         "candle_count": len(candles),
         "candles": candles,
         "limitations": [
-            "This imports exported OHLC bars; it does not connect to or verify a live MT5 terminal.",
+            (
+                "This imports exported OHLC bars; it does not connect to or verify a live "
+                "MT5 terminal."
+            ),
             "Broker timezone/DST conventions must be independently confirmed.",
             (
                 "Tick-level execution, spread history and missing-bar completeness "

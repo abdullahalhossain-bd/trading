@@ -160,6 +160,11 @@ def detect_visual_events(
                                 "y": round(float(shift_y), 3),
                             },
                             "phase_response": round(float(phase_response), 5),
+                            "timestamp_basis": (
+                                "source_best_effort_presentation_timestamp"
+                                if frame_timestamps_ms and frame_index in frame_timestamps_ms
+                                else "constant_rate_playback_estimate"
+                            ),
                             "trading_interpretation": "unverified",
                         },
                     }

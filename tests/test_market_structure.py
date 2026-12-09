@@ -443,11 +443,7 @@ def test_same_candle_high_and_low_pivots_are_consumed_independently():
 
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
 
-    same_candle_pivots = [
-        pivot
-        for pivot in result["pivots"]
-        if pivot["pivot_index"] == 1
-    ]
+    same_candle_pivots = [pivot for pivot in result["pivots"] if pivot["pivot_index"] == 1]
     assert {pivot["pivot_type"] for pivot in same_candle_pivots} == {"high", "low"}
     assert [
         (event["event_type"], event["direction"], event["pivot_index"])
@@ -456,4 +452,3 @@ def test_same_candle_high_and_low_pivots_are_consumed_independently():
         ("BOS", "bullish", 1),
         ("CHoCH", "bearish", 1),
     ]
-

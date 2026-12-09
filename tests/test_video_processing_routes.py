@@ -71,3 +71,46 @@ def test_start_video_processing_rejects_missing_video():
                 raise AssertionError("Expected missing video to return HTTP 404.")
     finally:
         engine.dispose()
+
+
+def test_progress_retry_resets_stale_timestamps_and_error():
+    from trading_intelligence.video.pipeline import _progress
+
+    engine = _database()
+    try:
+        with Session(engine, expire_on_commit=False) as session:
+            source = VideoSource(
+                source_type="youtube",
+                source_uri="https://www.youtube.com/watch?v=retry123",
+                title="Retry",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                external_id="retry123",
+                title="Retry",
+                status="stored",
+                storage_uri="local-video://retry.mp4",
+                metadata_json={
+                    "automatic_processing": {
+                        "status": "failed",
+                        "started_at": "old-start",
+                        "finished_at": "old-finish",
+                        "error": "old-error",
+                    }
+                },
+            )
+            session.add(video)
+            session.commit()
+
+            _progress(session, video.id, "processing", "probe", [])
+
+            state = session.get(Video, video.id).metadata_json["automatic_processing"]
+            assert state["status"] == "processing"
+            assert state["started_at"] != "old-start"
+            assert "finished_at" not in state
+            assert state["error"] is None
+    finally:
+        engine.dispose()

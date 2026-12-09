@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from trading_intelligence.video.memory import require_available_memory
+from trading_intelligence.video.memory import InsufficientMemoryError, require_available_memory
 
 
 class SpeechRecognitionUnavailableError(RuntimeError):
@@ -237,6 +237,8 @@ def transcribe_audio(
                     detected_language = info_language
                     language_probability = info_probability
                 all_segments.extend(checkpoint["segments"])
+    except InsufficientMemoryError:
+        raise
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
 

@@ -11,7 +11,7 @@ def test_sampling_targets_one_fps_for_shorter_videos() -> None:
     assert result["fps"] == 1.0
     assert result["max_frames"] == 5000
     assert result["estimated_frame_count"] == 120
-    assert result["timestamp_basis"] == "constant_rate_playback_estimate"
+    assert result["timestamp_basis"] == "source_pts_pending_post_extraction"
 
 
 def test_sampling_respects_frame_budget_for_long_videos() -> None:

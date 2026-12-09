@@ -131,6 +131,9 @@ def import_youtube_video(
                     f"/api/v1/videos/{video.id}/transcribe",
                 ],
             }
+    except VideoStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -140,9 +143,6 @@ def import_youtube_video(
     except YouTubeDownloadError as exc:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except VideoStorageError as exc:
-        session.rollback()
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
     except IntegrityError as exc:
         session.rollback()
         if stored is not None:

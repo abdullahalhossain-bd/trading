@@ -4,6 +4,7 @@ Frame indices are presentation order, not decode order. This module maps the
 existing CFR sample sequence back to the nearest source frame PTS and records
 the residual so uncertain mappings remain visible.
 """
+
 from __future__ import annotations
 
 import bisect

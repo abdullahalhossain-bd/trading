@@ -19,7 +19,7 @@ def test_sampling_respects_frame_budget_for_long_videos() -> None:
     assert result["fps"] == round(5000 / 7122, 6)
     assert result["estimated_frame_count"] == 5000
     assert result["max_frames"] == 5000
-    assert result["source_pts_mapping"] == "not_implemented"
+    assert result["source_pts_mapping"] == "ffprobe_best_effort_timestamp_time"
 
 
 def test_sampling_uses_target_rate_when_duration_is_unknown() -> None:

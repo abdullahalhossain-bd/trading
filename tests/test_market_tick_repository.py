@@ -35,8 +35,8 @@ def tick(**overrides):
 def test_tick_repository_persists_and_deduplicates(session_factory):
     with session_factory() as session:
         repository = MarketTickRepository(session, broker="Exness-Demo")
-        assert repository.upsert_many([tick(), tick()]) == 2
-        assert repository.upsert_many([tick()]) == 1
+        assert repository.upsert_many([tick(), tick()]) == 1
+        assert repository.upsert_many([tick()]) == 0
         rows = session.scalars(select(MarketTick)).all()
         assert len(rows) == 1
         assert rows[0].broker == "Exness-Demo"

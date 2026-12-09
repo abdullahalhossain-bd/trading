@@ -51,8 +51,8 @@ def plan_frame_sampling(
         "max_frames": max_frames,
         "estimated_frame_count": estimated_frames,
         "target_fps": float(target_fps),
-        "timestamp_basis": "constant_rate_playback_estimate",
-        "source_pts_mapping": "not_implemented",
+        "timestamp_basis": "source_pts_pending_post_extraction",
+        "source_pts_mapping": "ffprobe_best_effort_timestamp_time",
     }
 
 

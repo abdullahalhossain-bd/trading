@@ -43,3 +43,14 @@ Example symbols include `XAUUSD` and `BTCUSD`, but the broker's exact Market Wat
 4. Add a polling/streaming worker that writes normalized data and health metrics.
 5. Validate bar boundaries and prices against MT5 terminal charts before using candles in backtests.
 6. Keep demo/live order execution out of this data-only integration until separately reviewed and approved.
+
+
+## Persisting normalized candles
+
+The follow-on persistence layer stores normalized MT5 candles in the configured SQLAlchemy database. Run migrations before using it:
+
+```powershell
+alembic upgrade head
+```
+
+The `market_candles` table is deduplicated by source, broker, exact symbol, timeframe and candle-open timestamp. Re-fetching a candle updates its OHLC/volume fields rather than creating a duplicate. Broker identity is stored separately so demo and real account feeds cannot collide. The repository is intentionally separate from the HTTP adapter; the next integration step is a supervised collector that polls closed bars, retries terminal reconnects, detects gaps and records collector health. No background polling is started implicitly by the API process.

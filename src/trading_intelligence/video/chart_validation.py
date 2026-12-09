@@ -31,7 +31,9 @@ def _match_by_distance(
     for expected_item in expected:
         for observed_item in observed:
             try:
-                distance = abs(float(expected_item[expected_key]) - float(observed_item[observed_key]))
+                expected_value = float(expected_item[expected_key])
+                observed_value = float(observed_item[observed_key])
+                distance = abs(expected_value - observed_value)
             except (KeyError, TypeError, ValueError, OverflowError):
                 continue
             if distance <= tolerance:

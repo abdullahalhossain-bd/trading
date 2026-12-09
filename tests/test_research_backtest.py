@@ -35,7 +35,14 @@ def test_stop_wins_when_stop_and_target_are_both_touched_in_same_bar():
     bars[1] = {**bars[1], "low": 97, "high": 106}
     result = run_ohlc_research_backtest(
         bars,
-        [{"timestamp": "2026-01-01T00:00:00Z", "direction": "long", "stop_price": 98, "target_price": 104}],
+        [
+            {
+                "timestamp": "2026-01-01T00:00:00Z",
+                "direction": "long",
+                "stop_price": 98,
+                "target_price": 104,
+            }
+        ],
     )
     assert result["trades"][0]["exit_reason"] == "stop"
 

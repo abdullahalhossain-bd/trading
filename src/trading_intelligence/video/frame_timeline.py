@@ -70,7 +70,12 @@ def build_frame_timeline(
 
     interval_ms = 1000.0 / float(fps)
     allowed_delta_ms = tolerance_ms if tolerance_ms is not None else interval_ms / 2 + 2.0
-    if not math.isfinite(allowed_delta_ms) or allowed_delta_ms < 0:
+    if (
+        not isinstance(allowed_delta_ms, (int, float))
+        or isinstance(allowed_delta_ms, bool)
+        or not math.isfinite(allowed_delta_ms)
+        or allowed_delta_ms < 0
+    ):
         raise FrameTimelineError("tolerance_ms must be a finite non-negative number.")
 
     records = []

@@ -55,7 +55,7 @@ from trading_intelligence.video.events import (
     EventFrameReadError,
     detect_visual_events,
 )
-from trading_intelligence.video.ffmpeg import (
+from trading_intelligence.video.frame_timeline import build_frame_timeline, load_frame_timestamp, write_frame_timeline\nfrom trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
@@ -450,6 +450,14 @@ def extract_video_frames(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "frames"
         frame_paths = extract_frames(source_path, output_dir, fps=fps, max_frames=max_frames)
+        source_pts = probe_frame_pts(source_path)
+        timeline = build_frame_timeline(
+            source_pts,
+            fps=fps,
+            frame_count=len(frame_paths),
+            filenames=[path.name for path in frame_paths],
+        )
+        write_frame_timeline(output_dir / "frame_timeline.json", timeline)
     except FFmpegUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -465,8 +473,15 @@ def extract_video_frames(
         "max_frames": max_frames,
         "frame_count": len(frame_paths),
         "output_dir": relative_dir,
-        "timestamp_basis": "constant_rate_playback_estimate",
-        "source_pts_mapping": "not_implemented",
+        "timestamp_basis": timeline["timestamp_basis"],
+        "source_pts_mapping": {
+            "status": "completed",
+            "mapping_method": timeline["mapping_method"],
+            "mapped_count": timeline["mapped_count"],
+            "review_count": timeline["review_count"],
+            "mapping_coverage": timeline["mapping_coverage"],
+            "timeline_file": "frame_timeline.json",
+        },
     }
     video.metadata_json = updated_metadata
     append_audit(
@@ -485,7 +500,10 @@ def extract_video_frames(
         "frames": [
             {
                 "file": path.name,
-                "timestamp_ms": round(index * 1000 / fps),
+                "timestamp_ms": timeline["records"][index]["timestamp_ms"],
+                "timestamp_basis": timeline["timestamp_basis"],
+                "pts_mapping_status": timeline["records"][index]["mapping_status"],
+                "pts_mapping_delta_ms": timeline["records"][index]["mapping_delta_ms"],
             }
             for index, path in enumerate(frame_paths)
         ],

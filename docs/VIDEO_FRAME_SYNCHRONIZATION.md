@@ -20,6 +20,8 @@ the nearest source presentation timestamp. The sidecar is written to:
 
 `data/videos/processed/video_<ID>/frames/frame_timeline.json`
 
+By default, the mapping residual tolerance is half the median positive source-frame interval plus 2 ms. This is deliberately tied to source frame cadence rather than the much larger sampled-frame interval; frames outside tolerance remain review-only.
+
 Each record stores:
 
 - sampled frame index and filename;

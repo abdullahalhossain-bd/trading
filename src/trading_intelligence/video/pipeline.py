@@ -13,6 +13,7 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.sampling import plan_frame_sampling
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 
@@ -93,8 +94,17 @@ def process_video_pipeline(video_id: int) -> None:
         completed.append("probe")
 
         with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            sampling_plan = plan_frame_sampling(video.duration_ms)
             _progress(session, video_id, "processing", "extract_frames", completed)
-            extract_video_frames(video_id, fps=0.2, max_frames=500, session=session)
+            extract_video_frames(
+                video_id,
+                fps=sampling_plan["fps"],
+                max_frames=sampling_plan["max_frames"],
+                session=session,
+            )
         completed.append("extract_frames")
 
         with factory() as session:

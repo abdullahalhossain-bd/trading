@@ -81,6 +81,9 @@ def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
         def terminal_info(self):
             return SimpleNamespace(connected=True, trade_allowed=False)
 
+        def account_info(self):
+            return SimpleNamespace(server="Exness-MT5Trial14")
+
     fake = ConnectFakeMT5()
     adapter = object.__new__(MetaTrader5Adapter)
     adapter._mt5 = fake
@@ -96,6 +99,7 @@ def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
         "path": r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
     }
     assert result["connected"] is True
+    assert result["broker"] == "Exness-MT5Trial14"
     assert result["trade_allowed"] is False
     assert adapter._connected is True
 

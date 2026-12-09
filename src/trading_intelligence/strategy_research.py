@@ -3,6 +3,7 @@
 This module intentionally produces research candidates, never executable signals.
 Higher-timeframe candles are visible only after their close timestamp.
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -78,9 +79,7 @@ def analyze_multi_timeframe_structure(
                 "analysis": None,
             }
             continue
-        analysis = analyze_market_structure(
-            closed, left_bars=left_bars, right_bars=right_bars
-        )
+        analysis = analyze_market_structure(closed, left_bars=left_bars, right_bars=right_bars)
         results[timeframe] = {
             "status": "analyzed",
             "closed_candle_count": len(closed),
@@ -139,9 +138,7 @@ def extract_strategy_hypotheses(
         sweep_index = sequence.get("sweep_index")
         displacement_index = sequence.get("displacement_index")
         break_index = sequence.get("structure_break_index")
-        if not all(
-            type(value) is int for value in (sweep_index, displacement_index, break_index)
-        ):
+        if not all(type(value) is int for value in (sweep_index, displacement_index, break_index)):
             continue
         if not sweep_index < displacement_index < break_index:
             continue

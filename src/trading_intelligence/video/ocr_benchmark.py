@@ -48,14 +48,30 @@ def _normalize_number(value: str) -> str:
     return re.sub(r"[^0-9.\-]", "", value.replace(",", ""))
 
 
+def _sequence_edit_distance(left: list[str], right: list[str]) -> int:
+    if len(left) < len(right):
+        left, right = right, left
+    previous = list(range(len(right) + 1))
+    for row, item_left in enumerate(left, start=1):
+        current = [row]
+        for column, item_right in enumerate(right, start=1):
+            current.append(
+                min(
+                    current[-1] + 1,
+                    previous[column] + 1,
+                    previous[column - 1] + (item_left != item_right),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
 def _word_error_rate(reference: str, hypothesis: str) -> float:
     expected = _normalize_text(reference).split()
     actual = _normalize_text(hypothesis).split()
     if not expected:
         return 0.0 if not actual else 1.0
-    return _edit_distance(" ".join(expected), " ".join(actual)) / max(
-        1, len(" ".join(expected))
-    )
+    return _sequence_edit_distance(expected, actual) / len(expected)
 
 
 def _character_error_rate(reference: str, hypothesis: str) -> float:

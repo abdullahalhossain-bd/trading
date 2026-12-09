@@ -100,3 +100,8 @@ def test_timeline_sidecar_loaders_keep_only_valid_pts_for_event_clock(tmp_path) 
 
     assert load_frame_timestamp(tmp_path, 1)["timestamp_ms"] == 0
     assert load_frame_timestamps(tmp_path) == {1: 0, 2: 500}
+
+
+def test_build_timeline_rejects_boolean_tolerance() -> None:
+    with pytest.raises(FrameTimelineError, match="tolerance_ms"):
+        build_frame_timeline([0.0, 1.0], fps=1.0, frame_count=1, tolerance_ms=True)

@@ -146,7 +146,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         local = masks[component["color_class"]][y0:y1, x0:x1]
         row_counts = np.count_nonzero(local, axis=1)
         max_row = int(row_counts.max()) if row_counts.size else 0
-        body_threshold = max(2, int(np.ceil(max_row * 0.20)))
+        body_threshold = max(2, int(np.ceil(max_row * 0.15)))
         body_row_mask = row_counts >= body_threshold
 
         # Find contiguous body bands. This prevents isolated horizontal marks

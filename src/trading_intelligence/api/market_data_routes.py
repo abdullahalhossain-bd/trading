@@ -1,4 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from trading_intelligence.database.models.market_data_run import MarketDataRun
+from trading_intelligence.database.session import get_db
 
 from trading_intelligence.market_data.mt5 import (
     MetaTrader5Adapter,
@@ -26,6 +31,33 @@ def mt5_status() -> dict[str, object]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     finally:
         adapter.close()
+
+
+@router.get("/runs")
+def get_collector_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    runs = session.scalars(
+        select(MarketDataRun).order_by(MarketDataRun.started_at.desc()).limit(limit)
+    ).all()
+    return {
+        "count": len(runs),
+        "runs": [
+            {
+                "id": run.id,
+                "broker": run.broker,
+                "status": run.status,
+                "started_at": run.started_at.isoformat(),
+                "finished_at": run.finished_at.isoformat(),
+                "candles_received": run.candles_received,
+                "candles_upserted": run.candles_upserted,
+                "error_count": run.error_count,
+                "details": run.details,
+            }
+            for run in runs
+        ],
+    }
 
 
 @router.get("/{symbol}/candles")

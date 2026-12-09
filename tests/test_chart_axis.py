@@ -90,10 +90,7 @@ def test_reconstruction_uses_explicit_color_convention_for_ohlc():
         price_calibration={"price_per_pixel": -0.1, "intercept": 2100.0},
         time_calibration={
             "seconds_per_pixel": 3.0,
-            "intercept_epoch_seconds": datetime(
-                2026, 12, 8, 10, 0, tzinfo=UTC
-            ).timestamp()
-            - 300,
+            "intercept_epoch_seconds": datetime(2026, 12, 8, 10, 0, tzinfo=UTC).timestamp() - 300,
         },
         timeframe_seconds=300,
         color_direction_map={"bullish_color_candidate": "bullish"},

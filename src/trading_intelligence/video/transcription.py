@@ -12,7 +12,9 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
+from trading_intelligence.video.memory import InsufficientMemoryError
 from trading_intelligence.video.speech import (
+    SpeechRecognitionBusyError,
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
     transcribe_audio,
@@ -50,11 +52,16 @@ def transcribe_video(
             checkpoint_dir=output_dir / "transcription_chunks",
             beam_size=settings.speech_beam_size,
             cpu_threads=settings.speech_cpu_threads,
+            minimum_available_memory_mb=settings.speech_min_available_memory_mb,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except SpeechRecognitionUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except InsufficientMemoryError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SpeechRecognitionBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
@@ -86,6 +93,7 @@ def transcribe_video(
         "segment_count": len(result["segments"]),
         "chunk_count": len(result.get("chunk_languages", [])),
         "checkpointing": "enabled",
+        "memory_preflight": result.get("memory_preflight", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
     }
     video.language = result["language"]

@@ -121,8 +121,9 @@ def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
         speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)
 
 
-
-def test_transcribe_audio_blocks_model_load_when_memory_is_low(monkeypatch, tmp_path: Path) -> None:
+def test_transcribe_audio_blocks_model_load_when_memory_is_low(
+    monkeypatch, tmp_path: Path
+) -> None:
     chunks = [tmp_path / "chunk_00000.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
 

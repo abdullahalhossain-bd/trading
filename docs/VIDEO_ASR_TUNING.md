@@ -13,11 +13,13 @@ The application settings now expose:
 | `SPEECH_DEVICE` | `cpu` | Local inference device |
 | `SPEECH_COMPUTE_TYPE` | `int8` | Quantized CPU inference |
 | `SPEECH_BEAM_SIZE` | `1` | Greedy decoding for faster first pass |
+| `SPEECH_CPU_THREADS` | `6` | Leave CPU headroom for Windows and other pipeline work |
 | `SPEECH_CHUNK_SECONDS` | `300` | Bounded-memory audio chunk length |
 
 Beam size 1 is a speed-oriented first-pass default, not a claim that it is always the most
 accurate setting. Use beam size 3 or 5 when evaluating difficult speech or producing a
-quality-focused final transcript. Changing model, language, beam size, chunk length, device,
+quality-focused final transcript. Six CPU threads are used by default on the target 8-thread
+machine so the operating system and other work retain some headroom. Changing model, language, beam size, CPU thread count, chunk length, device,
 or compute type changes the checkpoint configuration, so old checkpoints are retained but
 will not be mixed into a new run.
 

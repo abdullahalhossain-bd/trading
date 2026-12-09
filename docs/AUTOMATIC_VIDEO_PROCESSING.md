@@ -15,14 +15,16 @@ incomplete processing run. An already-running or completed run is not queued aga
 ## Automatic stages
 
 1. Probe media streams and duration with ffprobe.
-2. Plan duration-aware frame extraction at a target of 1 FPS, capped at 5,000 frames (longer videos use a proportionally lower constant rate).
+2. Plan duration-aware frame extraction at a target of 1 FPS, capped at 5,000 frames (longer videos use a proportionally lower constant rate), then map sampled frames to FFprobe source presentation timestamps.
 3. Extract audio and transcribe locally with faster-whisper.
 4. Analyze timestamped transcript terminology.
-5. Detect visual-change candidates.
-6. Run chart OCR on extracted frames.
+5. Detect visual-change, scene-change and chart-viewport-shift candidates.
+6. Run bounded event-aware chart OCR (10-second coverage plus event frames, maximum 800 selected frames).
 7. Persist a unified playback-time observation ledger.
 
 ## Frame extraction reliability
+
+After extraction, a frame_timeline.json sidecar stores source best-effort PTS, playback-relative time, source-frame index and mapping residual. Events and OCR use this timestamp when the sidecar is available. This is video playback time, not broker market time. The additional ffprobe frame scan has a decode-time cost on long recordings.
 
 Frame extraction runs in bounded chunks (up to 300 output frames per FFmpeg process),
 with a 180-second timeout per chunk. Completed chunks are retained in the numbered

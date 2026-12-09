@@ -192,3 +192,43 @@ def extract_frames(
                 break
 
     return sorted(output_dir.glob("frame_*.jpg"))[:max_frames]
+
+
+def probe_frame_pts(video_path: Path, timeout_seconds: int = 1800) -> list[float]:
+    """Decode source video timestamps in presentation order using ffprobe best-effort PTS."""
+    from trading_intelligence.video.frame_timeline import parse_ffprobe_frame_pts
+
+    binary = _require_binary("ffprobe")
+    command = [
+        binary,
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_frames",
+        "-show_entries",
+        "frame=best_effort_timestamp_time",
+        "-of",
+        "csv=p=0",
+        str(video_path),
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise MediaProcessingError(
+            "ffprobe timed out while reading source frame timestamps."
+        ) from exc
+    if result.returncode != 0:
+        raise MediaProcessingError(
+            result.stderr.strip() or "ffprobe could not read source frame timestamps."
+        )
+    try:
+        return parse_ffprobe_frame_pts(result.stdout)
+    except ValueError as exc:
+        raise MediaProcessingError(str(exc)) from exc

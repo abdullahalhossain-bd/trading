@@ -1,5 +1,7 @@
 # Development Plan
 
+See [ROADMAP_GAP_AUDIT.md](ROADMAP_GAP_AUDIT.md) for the full layer-by-layer implementation status, remaining work, priorities and end-to-end definition of done.
+
 ## Milestone 1 — Foundation
 - [x] New clean-room repository scaffold
 - [x] Configuration and logging
@@ -53,8 +55,14 @@
 - [x] Add equal-high/low liquidity pools and post-confirmation wick-rejection sweep detection
 - [x] Add prior-only ATR displacement candle candidates and sweep-to-displacement-to-break inducement sequences
 - [ ] Validate partial candle extraction on real XAUUSD/BTCUSD frames
-- [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards\n- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
+- [ ] Validate price-axis calibration against real XAUUSD/BTCUSD chart frames and add scale/format-specific safeguards
+- [ ] Recover verified OHLC semantics (including open/close) from chart-specific candle conventions
 - [ ] Add Whisper speech transcription with local model inference
+- [x] Map sampled video frames to source best-effort presentation timestamps with residual review states
+- [x] Preserve PTS provenance in visual events, chart OCR and observation ledger records
+- [x] Detect chart viewport-shift candidates with phase correlation
+- [x] Bound chart OCR to regular coverage frames plus visual event frames
+- [ ] Benchmark PTS mapping coverage and chart-state recall on labelled real recordings
 - No trading actions in this milestone.
 
 ## Milestone 4 — XAUUSD reconstruction
@@ -63,9 +71,23 @@
 - Evidence-backed trade reconstruction and verification states.
 
 ## Milestone 5 — Strategy learning and validation
-- Original strategy profiles and versioning.
-- Backtesting, out-of-sample and walk-forward evaluation.
-- Demo validation.
+- [x] Confirmed multi-timeframe structure context; unfinished higher-timeframe bars are excluded as of the analysis timestamp.
+- [x] Evidence-linked strategy hypotheses from sweep → displacement → confirmed structure-break sequences.
+- [x] Conservative lexical/time-proximity alignment between narration segments and chart events; links remain unverified until human review.
+- [x] Conservative OHLC research backtest: next-bar-open entries, explicit stop/target, stop-first ambiguous fills, spread/slippage/commission costs.
+- [x] Chronological expanding walk-forward evaluation for fixed, pre-specified signals.
+- [x] Cost-sensitivity evaluation for identical fixed signals under multiple spread/slippage/commission assumptions.
+- [x] End-to-end strategy research orchestration from multi-timeframe closed-bar structure to evidence-linked hypotheses.
+- [x] Append-only SQLite strategy version registry with content hashes, human approval/rejection/revocation records and immutable version rows.
+- [x] Audited API review endpoint for strategy versions with reviewer, rationale and one-way approve/reject/revoke transitions.
+- [ ] Context-aware narration-to-rule semantic review, exceptions/invalidation semantics and UI workflow.
+- [x] Broker/MT5 CSV OHLC importer with explicit broker timezone and UTC normalization; CLI available at `scripts/import_mt5_history.py`.
+- [x] OHLC timestamp gap audit that reports possible missing intervals without synthesizing bars.
+- [x] Multi-timeframe strategy research CLI at `scripts/run_strategy_research.py`.
+- [x] Cost sensitivity evaluation across fixed spread/slippage/commission scenarios.
+- [ ] Run imported real MT5 history and calibrate symbol-specific contract costs, swap, margin, tick-level fills and broker execution constraints.
+- [ ] Parameter sensitivity, benchmark comparisons, minimum-sample acceptance gates and stress tests against real labelled broker history.
+- [ ] Demo validation.
 
 ## Milestone 6 — Governed execution
 - Broker compatibility checks and MT5 adapter.

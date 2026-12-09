@@ -83,3 +83,88 @@ def test_mt5_matching_rejects_naive_timestamps():
             timeframe_seconds=60,
             price_tolerance=0.01,
         )
+
+
+def test_mt5_matching_rejects_duplicate_source_timestamps():
+    stamp = "2026-12-08T10:00:00Z"
+    candle = {"timestamp": stamp, "open": 1.0, "high": 1.2, "low": 0.9, "close": 1.1}
+    with pytest.raises(ChartMappingError, match="duplicate"):
+        match_chart_candles(
+            [candle],
+            [candle, dict(candle)],
+            timeframe_seconds=300,
+            price_tolerance=0.001,
+        )
+
+
+def test_mt5_matching_rejects_duplicate_chart_candidates():
+    stamp = "2026-12-08T10:00:00Z"
+    candle = {"timestamp": stamp, "open": 1.0, "high": 1.2, "low": 0.9, "close": 1.1}
+    with pytest.raises(ChartMappingError, match="duplicate"):
+        match_chart_candles(
+            [candle, dict(candle)],
+            [candle],
+            timeframe_seconds=300,
+            price_tolerance=0.001,
+        )
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf")])
+def test_mt5_matching_rejects_non_finite_tolerance(bad_value):
+    with pytest.raises(ChartMappingError, match="finite"):
+        match_chart_candles([], [], timeframe_seconds=60, price_tolerance=bad_value)
+
+
+def test_mt5_matching_rejects_invalid_ohlc_envelope():
+    stamp = "2026-12-08T10:00:00Z"
+    chart = [{"timestamp": stamp, "open": 1.0, "high": 0.8, "low": 0.9, "close": 1.1}]
+    with pytest.raises(ChartMappingError, match="high"):
+        match_chart_candles(
+            chart,
+            [],
+            timeframe_seconds=60,
+            price_tolerance=0.01,
+        )
+
+
+def test_mt5_matching_returns_candidate_identity_and_source_symbol():
+    stamp = "2026-12-08T10:00:00Z"
+    chart = [
+        {
+            "candidate_id": "frame-12-candle-3",
+            "timestamp": stamp,
+            "open": 1.0,
+            "high": 1.2,
+            "low": 0.9,
+            "close": 1.1,
+        }
+    ]
+    mt5 = [
+        {
+            "timestamp": stamp,
+            "symbol": "XAUUSDm",
+            "open": 1.0,
+            "high": 1.2,
+            "low": 0.9,
+            "close": 1.1,
+        }
+    ]
+    result = match_chart_candles(
+        chart,
+        mt5,
+        timeframe_seconds=300,
+        price_tolerance=0.001,
+    )
+    assert result["results"][0]["candidate_id"] == "frame-12-candle-3"
+    assert result["results"][0]["symbol"] == "XAUUSDm"
+    assert result["timestamp_policy"] == "exact_utc_bar_open_only"
+
+
+@pytest.mark.parametrize("video_timestamp", [-1, True, 1.5])
+def test_video_time_mapping_rejects_invalid_video_timestamps(video_timestamp):
+    with pytest.raises(ChartMappingError, match="integer milliseconds"):
+        map_video_time_to_market(
+            video_timestamp,
+            anchor_video_timestamp_ms=0,
+            anchor_market_time=datetime(2026, 12, 8, 10, 0, tzinfo=UTC),
+        )

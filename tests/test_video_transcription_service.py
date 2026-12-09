@@ -58,7 +58,13 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     monkeypatch.setattr(
         transcription,
         "get_settings",
-        lambda: SimpleNamespace(speech_device="cpu", speech_compute_type="int8"),
+        lambda: SimpleNamespace(
+            speech_device="cpu",
+            speech_compute_type="int8",
+            speech_chunk_seconds=300,
+            speech_beam_size=1,
+            speech_cpu_threads=6,
+        ),
     )
 
     result = transcription.transcribe_video(video.id, session, model_size="base")
@@ -68,6 +74,9 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "language": None,
         "device": "cpu",
         "compute_type": "int8",
+        "chunk_seconds": 300,
+        "beam_size": 1,
+        "cpu_threads": 6,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"

@@ -17,11 +17,13 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
         no_speech_prob = 0.01
 
     class FakeModel:
-        def __init__(self, model_size, device, compute_type):
+        def __init__(self, model_size, device, compute_type, **kwargs):
             assert (model_size, device, compute_type) == ("base", "cpu", "int8")
+            assert kwargs == {"cpu_threads": 6, "num_workers": 1}
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["vad_filter"] is True
+            assert kwargs["beam_size"] == 1
             assert "XAUUSD" in kwargs["initial_prompt"]
             assert kwargs["condition_on_previous_text"] is False
             return iter([FakeSegment()]), SimpleNamespace(language="hi", language_probability=0.96)
@@ -105,3 +107,13 @@ def test_transcribe_audio_rejects_unknown_model(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_chunk_size(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="chunk_seconds"):
         speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=10)
+
+
+def test_transcribe_audio_rejects_unsafe_beam_size(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="beam_size"):
+        speech.transcribe_audio(tmp_path / "audio.wav", beam_size=0)
+
+
+def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="cpu_threads"):
+        speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)

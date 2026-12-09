@@ -77,7 +77,6 @@ def test_chart_region_detector_rejects_invalid_image(tmp_path) -> None:
         detect_chart_regions(str(image_path))
 
 
-
 def test_chart_region_detector_rejects_full_frame_candidate(tmp_path) -> None:
     image_path = tmp_path / "full_frame.png"
     image = np.full((480, 800, 3), 255, dtype=np.uint8)

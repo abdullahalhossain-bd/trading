@@ -5,7 +5,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2")
 
-from trading_intelligence.video.chart_pipeline import analyze_chart_image
+from trading_intelligence.video.chart_pipeline import analyze_chart_image  # noqa: E402
 
 
 def _chart(path: Path) -> None:

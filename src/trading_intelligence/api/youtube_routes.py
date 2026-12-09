@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -29,10 +29,12 @@ class YouTubeImportRequest(BaseModel):
 @router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
 def import_youtube_video(
     payload: YouTubeImportRequest,
+    response: Response,
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
     """Import one user-provided YouTube video into the same local pipeline as uploads."""
     storage = VideoStorage()
+    storage.root.mkdir(parents=True, exist_ok=True)
     stored = None
     try:
         with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:
@@ -52,6 +54,7 @@ def import_youtube_video(
                     select(Video).where(Video.source_id == existing_source.id)
                 )
                 if existing_video is not None:
+                    response.status_code = status.HTTP_200_OK
                     return {
                         "video_id": existing_video.id,
                         "status": "already_imported",

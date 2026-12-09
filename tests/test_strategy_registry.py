@@ -1,3 +1,5 @@
+import sqlite3
+
 import pytest
 
 from trading_intelligence.strategy_registry import StrategyRegistry, StrategyRegistryError
@@ -34,6 +36,17 @@ def test_registry_versions_are_immutable_and_require_human_approval(tmp_path):
     )
     assert revoked["approval_status"] == "revoked"
     assert registry.verify_registry()["valid"] is True
+    with sqlite3.connect(tmp_path / "strategies.sqlite3") as connection:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            connection.execute(
+                "UPDATE strategy_versions SET symbol = 'EURUSD' WHERE version_id = ?",
+                (version["version_id"],),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute(
+                "DELETE FROM strategy_approvals WHERE version_id = ?",
+                (version["version_id"],),
+            )
 
 
 def test_registry_rejects_duplicate_version_numbers(tmp_path):

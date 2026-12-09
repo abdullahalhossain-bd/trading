@@ -49,6 +49,22 @@ def test_axis_fit_uses_consensus_to_reject_one_bad_ocr_tick() -> None:
     assert result["mapping"]["price_per_pixel_y"] == -1.0
 
 
+
+def test_axis_fit_rejects_non_linear_ticks_without_three_tick_consensus() -> None:
+    result = _fit_axis(
+        [
+            {"y_px": 50.0, "price": 4400.0},
+            {"y_px": 100.0, "price": 4300.0},
+            {"y_px": 150.0, "price": 4150.0},
+            {"y_px": 200.0, "price": 3900.0},
+        ],
+        300,
+    )
+    assert result["status"] == "axis_ticks_inconsistent"
+    assert result["mapping"] is None
+    assert result["inlier_count"] < 3
+    assert result["outlier_count"] >= 1
+
 def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
     ocr = {
         "image_width": 800,

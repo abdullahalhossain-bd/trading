@@ -45,7 +45,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Backfill closed MT5 candles into the platform database."
     )
-    parser.add_argument("--broker", default="Exness-Demo")
+    parser.add_argument("--broker", required=True, help="Expected connected MT5 server name.")
     parser.add_argument("--symbols", default="XAUUSDm,BTCUSDm")
     parser.add_argument("--timeframes", default="M5,M15")
     parser.add_argument(
@@ -84,7 +84,13 @@ def main() -> None:
     total_received = total_upserted = 0
     failures = []
     try:
-        adapter.connect()
+        connection = adapter.connect()
+        connected_broker = connection["broker"]
+        if args.broker != connected_broker:
+            raise SystemExit(
+                f"--broker {args.broker!r} does not match connected MT5 server "
+                f"{connected_broker!r}; refusing to persist candles."
+            )
         cursor = args.start
         while cursor < args.end:
             batch_end = min(cursor + timedelta(days=args.batch_days), args.end)

@@ -23,6 +23,9 @@ class FakeMT5:
     def terminal_info(self):
         return SimpleNamespace(connected=True, trade_allowed=False)
 
+    def account_info(self):
+        return SimpleNamespace(server="Exness-Demo")
+
     def shutdown(self):
         self.closed = True
 

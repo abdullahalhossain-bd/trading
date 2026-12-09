@@ -83,7 +83,6 @@ def test_market_structure_rejects_ohlc_integer_that_overflows_float_conversion()
         analyze_market_structure(candles, left_bars=1, right_bars=1)
 
 
-
 def test_market_structure_rejects_dataset_price_span_that_overflows_float():
     candles = _candles()
     candles[0]["low"] = -1.0e308

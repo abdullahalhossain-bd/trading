@@ -159,9 +159,7 @@ def match_chart_candles(
             continue
 
         source, source_ohlc = source_entry
-        errors = {
-            key: abs(candidate_ohlc[key] - source_ohlc[key]) for key in _OHLC_FIELDS
-        }
+        errors = {key: abs(candidate_ohlc[key] - source_ohlc[key]) for key in _OHLC_FIELDS}
         maximum = max(errors.values())
         ok = maximum <= price_tolerance
         matched += int(ok)

@@ -27,6 +27,14 @@ pip install -e ".[dev,video,mt5]"
 
 Keep the API bound to `127.0.0.1`. Do not put MT5 account passwords in source code or commit them to `.env`; this adapter uses the already authenticated local terminal session.
 
+If automatic terminal discovery fails (for example, when multiple MT5 installations exist), set the explicit executable path for the current PowerShell session before running the collector or backfill:
+
+```powershell
+$env:MT5_TERMINAL_PATH = "C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+```
+
+The adapter passes this path to `MetaTrader5.initialize(path=...)`. The variable is session-scoped and does not contain account credentials.
+
 ## API
 
 - `GET /api/v1/market-data/mt5/status`

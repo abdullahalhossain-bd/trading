@@ -432,6 +432,7 @@ def test_market_structure_compares_timestamps_by_utc_instant():
     with pytest.raises(ValueError, match="strictly increasing"):
         analyze_market_structure(candles, left_bars=1, right_bars=1)
 
+
 def test_same_candle_high_and_low_pivots_are_consumed_independently():
     candles = [
         {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 10, "low": 6, "close": 8},

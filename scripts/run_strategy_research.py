@@ -1,4 +1,5 @@
 """Run multi-timeframe market-structure research from a normalized JSON candle bundle."""
+
 from __future__ import annotations
 
 import argparse
@@ -35,8 +36,7 @@ def main() -> None:
         encoding="utf-8",
     )
     print(
-        f"Built {result['hypothesis_count']} research hypotheses "
-        f"for {args.symbol} -> {args.output}"
+        f"Built {result['hypothesis_count']} research hypotheses for {args.symbol} -> {args.output}"
     )
 
 

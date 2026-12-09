@@ -1,11 +1,12 @@
-"""OpenCV chart-region candidate detector.
+"""OpenCV chart-region proposals and reviewable ROI cropping.
 
-This heuristic detector proposes rectangular chart regions for human review. It
-does not classify a region as a trading chart and does not infer symbol/time.
+The detector is heuristic: candidates require human review and are not proof
+of a chart, symbol, timeframe, or market price.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 
@@ -14,20 +15,34 @@ class ChartRegionDetectionUnavailableError(RuntimeError):
 
 
 class ChartRegionDetectionError(ValueError):
-    """Raised when an image cannot be decoded."""
+    """Raised when an image or requested crop is invalid."""
 
 
-def detect_chart_regions(image_path: str, *, max_candidates: int = 5) -> dict[str, Any]:
-    if not 1 <= max_candidates <= 20:
-        raise ValueError("max_candidates must be between 1 and 20.")
+def _load_cv2() -> Any:
     try:
         import cv2
     except ImportError as exc:
         raise ChartRegionDetectionUnavailableError(
             "Install OpenCV with: pip install -e '.[video]'"
         ) from exc
+    return cv2
 
-    image = cv2.imread(image_path, cv2.IMREAD_COLOR)
+
+def detect_chart_regions(
+    image_path: str,
+    *,
+    max_candidates: int = 5,
+    min_area_ratio: float = 0.08,
+    max_area_ratio: float = 0.90,
+) -> dict[str, Any]:
+    """Propose non-full-frame rectangular regions for human review."""
+    if not 1 <= max_candidates <= 20:
+        raise ValueError("max_candidates must be between 1 and 20.")
+    if not 0 < min_area_ratio < max_area_ratio <= 1:
+        raise ValueError("Area ratios must satisfy 0 < min < max <= 1.")
+
+    cv2 = _load_cv2()
+    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
     if image is None:
         raise ChartRegionDetectionError(f"OpenCV could not decode image: {image_path}")
     height, width = image.shape[:2]
@@ -45,15 +60,23 @@ def detect_chart_regions(image_path: str, *, max_candidates: int = 5) -> dict[st
         line_mask, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1
     )
 
-    contours_result = cv2.findContours(line_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    contours = contours_result[-2]
+    contours = cv2.findContours(line_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[-2]
     frame_area = float(width * height)
-    candidates = []
+    candidates: list[dict[str, Any]] = []
+    border_tolerance = max(2, round(min(width, height) * 0.002))
     for contour in contours:
         x, y, region_width, region_height = cv2.boundingRect(contour)
         area_ratio = (region_width * region_height) / frame_area
         aspect_ratio = region_width / max(region_height, 1)
-        if area_ratio < 0.08 or region_width < width * 0.25 or region_height < height * 0.2:
+        touches_frame = (
+            x <= border_tolerance
+            or y <= border_tolerance
+            or x + region_width >= width - border_tolerance
+            or y + region_height >= height - border_tolerance
+        )
+        if touches_frame or not min_area_ratio <= area_ratio <= max_area_ratio:
+            continue
+        if region_width < width * 0.25 or region_height < height * 0.2:
             continue
         if not 0.8 <= aspect_ratio <= 8.0:
             continue
@@ -79,8 +102,14 @@ def detect_chart_regions(image_path: str, *, max_candidates: int = 5) -> dict[st
         for existing in selected:
             left = max(candidate["x"], existing["x"])
             top = max(candidate["y"], existing["y"])
-            right = min(candidate["x"] + candidate["width"], existing["x"] + existing["width"])
-            bottom = min(candidate["y"] + candidate["height"], existing["y"] + existing["height"])
+            right = min(
+                candidate["x"] + candidate["width"],
+                existing["x"] + existing["width"],
+            )
+            bottom = min(
+                candidate["y"] + candidate["height"],
+                existing["y"] + existing["height"],
+            )
             intersection = max(0, right - left) * max(0, bottom - top)
             smaller_area = min(
                 candidate["width"] * candidate["height"],
@@ -95,7 +124,7 @@ def detect_chart_regions(image_path: str, *, max_candidates: int = 5) -> dict[st
             break
 
     return {
-        "detector": "opencv_line_geometry_candidate_v1",
+        "detector": "opencv_line_geometry_candidate_v2",
         "image_width": int(width),
         "image_height": int(height),
         "candidate_count": len(selected),
@@ -103,7 +132,57 @@ def detect_chart_regions(image_path: str, *, max_candidates: int = 5) -> dict[st
         "status": "needs_review" if selected else "no_region_candidate",
         "limitations": [
             "Heuristic line geometry only; no learned chart classifier is used.",
+            "Full-frame and frame-border candidates are rejected.",
             "A candidate rectangle is not proof that the region is a trading chart.",
             "Price axis and time axis must be detected and calibrated separately.",
         ],
+    }
+
+
+def crop_chart_region(
+    image_path: str,
+    region: dict[str, Any],
+    output_path: str,
+    *,
+    padding: int = 8,
+) -> dict[str, Any]:
+    """Write a padded ROI crop and return its original-frame coordinates."""
+    if padding < 0:
+        raise ValueError("padding must be non-negative.")
+    required = ("x", "y", "width", "height")
+    if any(key not in region for key in required):
+        raise ChartRegionDetectionError("Region must include x, y, width, and height.")
+    try:
+        x, y, region_width, region_height = (int(region[key]) for key in required)
+    except (TypeError, ValueError) as exc:
+        raise ChartRegionDetectionError("Region coordinates must be integers.") from exc
+    if x < 0 or y < 0 or region_width <= 0 or region_height <= 0:
+        raise ChartRegionDetectionError("Region coordinates and dimensions are invalid.")
+
+    cv2 = _load_cv2()
+    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ChartRegionDetectionError(f"OpenCV could not decode image: {image_path}")
+    image_height, image_width = image.shape[:2]
+    left = max(0, x - padding)
+    top = max(0, y - padding)
+    right = min(image_width, x + region_width + padding)
+    bottom = min(image_height, y + region_height + padding)
+    if x >= image_width or y >= image_height or right <= left or bottom <= top:
+        raise ChartRegionDetectionError("Region falls outside the source image.")
+
+    crop = image[top:bottom, left:right]
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(destination), crop):
+        raise ChartRegionDetectionError(f"Could not write ROI crop: {output_path}")
+    return {
+        "source_image": str(image_path),
+        "output_image": str(destination),
+        "x": left,
+        "y": top,
+        "width": right - left,
+        "height": bottom - top,
+        "coordinate_space": "original_image_pixels",
+        "status": "crop_created_needs_review",
     }

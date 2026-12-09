@@ -108,3 +108,73 @@ def test_chart_structure_rejects_flat_colored_overlay_as_candle(tmp_path) -> Non
         for item in rejected
     )
     assert result["interpretation_status"] == "unverified_pixel_geometry"
+
+
+
+def test_chart_structure_preserves_hollow_body_as_low_quality_candidate(tmp_path) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    # Unfilled candle body with separate upper/lower wick strokes.
+    cv2.rectangle(image, (120, 80), (128, 115), (0, 220, 0), 2)
+    cv2.line(image, (124, 55), (124, 80), (0, 220, 0), 2)
+    cv2.line(image, (124, 115), (124, 145), (0, 220, 0), 2)
+    frame = tmp_path / "hollow_candle.png"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    hollow = [
+        item
+        for item in result["candle_geometry_candidates"]
+        if item["body"]["style_candidate"] == "hollow_outline_candidate"
+    ]
+    assert hollow
+    assert hollow[0]["geometry_quality"] == "low_heuristic"
+    assert hollow[0]["validation_status"] == "accepted_low_quality_review"
+    assert hollow[0]["body"]["border_occupancy"] >= 0.65
+    assert result["interpretation_status"] == "unverified_pixel_geometry"
+
+
+def test_chart_structure_preserves_small_doji_like_body_for_review(tmp_path) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    cv2.rectangle(image, (150, 100), (158, 101), (0, 0, 220), -1)
+    cv2.line(image, (154, 75), (154, 100), (0, 0, 220), 2)
+    cv2.line(image, (154, 101), (154, 130), (0, 0, 220), 2)
+    frame = tmp_path / "small_body.png"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    small_bodies = [
+        item
+        for item in result["candle_geometry_candidates"]
+        if item["body"]["style_candidate"] == "small_body_candidate"
+    ]
+    assert small_bodies
+    assert small_bodies[0]["body"]["height"] < 3
+    assert small_bodies[0]["geometry_quality"] == "low_heuristic"
+    assert small_bodies[0]["validation_status"] == "accepted_low_quality_review"
+    assert result["interpretation_status"] == "unverified_pixel_geometry"
+
+
+def test_chart_structure_keeps_separated_adjacent_same_color_candles_distinct(
+    tmp_path,
+) -> None:
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    image = np.zeros((240, 400, 3), dtype=np.uint8)
+    for x, top, bottom in ((120, 70, 120), (140, 90, 145)):
+        cv2.rectangle(image, (x, top), (x + 7, bottom), (0, 220, 0), -1)
+        cv2.line(image, (x + 3, top - 15), (x + 3, top), (0, 220, 0), 2)
+        cv2.line(image, (x + 3, bottom), (x + 3, bottom + 15), (0, 220, 0), 2)
+    frame = tmp_path / "adjacent_candles.png"
+    assert cv2.imwrite(str(frame), image)
+
+    result = analyze_chart_structure(frame)
+    assert result["counts"]["candle_geometry_candidates"] == 2
+    centers = [
+        item["body"]["x"] + item["body"]["width"] / 2
+        for item in result["candle_geometry_candidates"]
+    ]
+    assert centers == sorted(centers)

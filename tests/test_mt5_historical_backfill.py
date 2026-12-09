@@ -66,3 +66,35 @@ def test_candles_range_requires_aware_ordered_dates():
 
     with pytest.raises(ValueError, match="earlier"):
         adapter.candles_range("XAUUSDm", "M5", start, start)
+
+
+
+def test_connect_uses_explicit_terminal_path_from_environment(monkeypatch):
+    class ConnectFakeMT5:
+        def __init__(self):
+            self.initialize_kwargs = None
+
+        def initialize(self, **kwargs):
+            self.initialize_kwargs = kwargs
+            return True
+
+        def terminal_info(self):
+            return SimpleNamespace(connected=True, trade_allowed=False)
+
+    fake = ConnectFakeMT5()
+    adapter = object.__new__(MetaTrader5Adapter)
+    adapter._mt5 = fake
+    adapter._connected = False
+    monkeypatch.setenv(
+        "MT5_TERMINAL_PATH",
+        r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe",
+    )
+
+    result = adapter.connect()
+
+    assert fake.initialize_kwargs == {
+        "path": r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+    }
+    assert result["connected"] is True
+    assert result["trade_allowed"] is False
+    assert adapter._connected is True

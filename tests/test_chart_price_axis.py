@@ -49,7 +49,6 @@ def test_axis_fit_uses_consensus_to_reject_one_bad_ocr_tick() -> None:
     assert result["mapping"]["price_per_pixel_y"] == -1.0
 
 
-
 def test_axis_fit_rejects_non_linear_ticks_without_three_tick_consensus() -> None:
     result = _fit_axis(
         [
@@ -64,6 +63,7 @@ def test_axis_fit_rejects_non_linear_ticks_without_three_tick_consensus() -> Non
     assert result["mapping"] is None
     assert result["inlier_count"] < 3
     assert result["outlier_count"] >= 1
+
 
 def test_calibration_maps_candle_geometry_only_with_axis_ticks() -> None:
     ocr = {

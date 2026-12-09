@@ -166,7 +166,6 @@ def transcribe_audio(
                 active_checkpoint_dir = Path(checkpoint_dir) / config_id
 
             model = None
-            memory_available_at_load_mb: int | None = None
             all_segments: list[dict[str, Any]] = []
             detected_language = language
             language_probability = 0.0
@@ -183,9 +182,7 @@ def transcribe_audio(
                 )
                 if checkpoint is None:
                     if model is None:
-                        memory_available_at_load_mb = require_available_memory(
-                            minimum_available_memory_mb
-                        )
+                        require_available_memory(minimum_available_memory_mb)
                         model = WhisperModel(
                             model_size,
                             device=device,
@@ -247,9 +244,6 @@ def transcribe_audio(
         "language_probability": language_probability,
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
-        "memory_preflight": {
-            "minimum_available_mb": minimum_available_memory_mb,
-            "available_at_model_load_mb": memory_available_at_load_mb,
-        },
+        "memory_preflight": {"minimum_available_mb": minimum_available_memory_mb},
         "segments": all_segments,
     }

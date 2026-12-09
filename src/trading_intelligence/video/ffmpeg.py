@@ -85,6 +85,16 @@ def _contiguous_frame_count(output_dir: Path) -> int:
     }
     count = 0
     while count + 1 in existing:
+        candidate = output_dir / f"frame_{count + 1:06d}.jpg"
+        try:
+            with candidate.open("rb") as image_file:
+                valid_jpeg = image_file.read(2) == b"\\xff\\xd8"
+                image_file.seek(-2, 2)
+                valid_jpeg = valid_jpeg and image_file.read(2) == b"\\xff\\xd9"
+        except (OSError, ValueError):
+            valid_jpeg = False
+        if not valid_jpeg:
+            break
         count += 1
     for index in existing:
         if index > count:

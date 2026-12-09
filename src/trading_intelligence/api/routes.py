@@ -772,8 +772,6 @@ def analyze_video_chart_frame(
     }
 
 
-
-
 @router.post("/videos/{video_id}/analyze-chart-frame/{frame_index}/calibrated")
 def analyze_calibrated_chart_frame(
     video_id: int,

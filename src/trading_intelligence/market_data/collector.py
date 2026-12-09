@@ -65,6 +65,7 @@ class MT5MarketDataCollector:
                             result["candles_received"] += len(candles)
                             result["candles_upserted"] += repository.upsert_many(candles)
                         except Exception as exc:
+                            session.rollback()
                             result["errors"].append(
                                 {
                                     "symbol": symbol,

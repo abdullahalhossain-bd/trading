@@ -129,7 +129,7 @@ def test_chart_structure_preserves_hollow_body_as_low_quality_candidate(tmp_path
     assert hollow
     assert hollow[0]["geometry_quality"] == "low_heuristic"
     assert hollow[0]["validation_status"] == "accepted_low_quality_review"
-    assert hollow[0]["body"]["border_occupancy"] >= 0.65
+    assert hollow[0]["body"]["component_fill_ratio"] < 0.45
     assert result["interpretation_status"] == "unverified_pixel_geometry"
 
 

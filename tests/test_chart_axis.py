@@ -62,8 +62,7 @@ def test_reconstruction_keeps_unknown_color_open_close_null():
         },
         time_calibration={
             "seconds_per_pixel": 3.0,
-            "intercept_epoch_seconds": datetime(2026, 12, 8, 10, 0, tzinfo=UTC).timestamp()
-            - 300,
+            "intercept_epoch_seconds": datetime(2026, 12, 8, 10, 0, tzinfo=UTC).timestamp() - 300,
             "max_anchor_error_seconds": 0.0,
         },
         timeframe_seconds=300,

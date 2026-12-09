@@ -94,7 +94,9 @@ def _fit_axis(ticks: list[dict[str, Any]], region_height: int) -> dict[str, Any]
         if len(inliers) > len(best):
             best = inliers
 
-    if len(best) < 2:
+    # When three or more OCR ticks are available, require at least three to agree.
+    # A lone pair can fit almost any linear scale and must not override conflicting ticks.
+    if len(best) < 2 or (len(valid_ticks) >= 3 and len(best) < 3):
         return {
             "status": "axis_ticks_inconsistent",
             "tick_count": len(valid_ticks),

@@ -92,7 +92,7 @@ def test_estimated_timeline_is_explicitly_unavailable_not_verified() -> None:
 
 def test_timeline_sidecar_loaders_keep_only_valid_pts_for_event_clock(tmp_path) -> None:
     timeline = build_frame_timeline(
-        [0.0, 0.04, 0.08, 0.50, 0.54, 1.0],
+        [0.0, 0.04, 0.08, 0.50, 0.54, 1.8],
         fps=2.0,
         frame_count=3,
     )

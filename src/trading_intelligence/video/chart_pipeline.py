@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from trading_intelligence.video.candle_geometry import extract_candle_geometry
@@ -68,8 +69,6 @@ def analyze_chart_image(
             ChartOCRUnavailableError,
             analyze_chart_frame,
         )
-        from pathlib import Path
-
         ocr_result = analyze_chart_frame(Path(image_path))
     except ChartOCRUnavailableError as exc:
         ocr_error = str(exc)

@@ -1,4 +1,5 @@
 """Append-only SQLite registry for versioned, human-approved strategy profiles."""
+
 from __future__ import annotations
 
 import hashlib

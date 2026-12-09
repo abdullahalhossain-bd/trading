@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import re
-from math import isfinite
 from itertools import combinations
+from math import isfinite
 from typing import Any
 
 DETECTOR_VERSION = "ocr_price_axis_robust_linear_v1"

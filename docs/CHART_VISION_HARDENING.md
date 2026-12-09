@@ -58,6 +58,31 @@ are not required for ordinary chart text OCR.
   API/database workflow.
 - Not yet implemented: restart-safe processing via durable queue or job lease.
 
+## Running the OCR benchmark
+
+Create a UTF-8 JSONL manifest with one reviewed frame per line. Paths are
+relative to the manifest file; optional fields can be omitted:
+
+```json
+{"image":"frames/frame_001.png","ground_truth":{"text":"XAUUSDm M15 2345.60 2340.10","symbol":"XAUUSDm","timeframe":"M15","price_labels":["2345.60","2340.10"],"boxes":[{"text":"XAUUSDm","box":[12,8,94,28]}]}}
+```
+
+Install only the providers you want to compare, then run from the repository
+root:
+
+```powershell
+pip install -e ".[ocr,video]"
+python -m trading_intelligence.video.ocr_benchmark --manifest data/ocr_labels.jsonl --engines tesseract,paddleocr --variants original,grayscale,clahe,adaptive_threshold,otsu_threshold
+```
+
+PaddleOCR must be installed separately with a PaddlePaddle CPU runtime that
+matches the host Python/platform, following the official installation guide.
+If PaddleOCR is not installed, its samples are recorded as failed; Tesseract
+results remain available. Reports are written to
+`data/ocr_benchmark/records.json`, `records.csv`, and `summary.json`.
+A benchmark run does not alter video processing or persist OCR output as
+verified market evidence.
+
 ## Benchmark protocol
 
 Use a manually reviewed sample of chart frames from multiple videos. Record

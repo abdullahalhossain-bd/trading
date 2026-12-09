@@ -22,6 +22,16 @@ incomplete processing run. An already-running or completed run is not queued aga
 6. Run chart OCR on extracted frames.
 7. Persist a unified playback-time observation ledger.
 
+## Frame extraction reliability
+
+Frame extraction runs in bounded chunks (up to 300 output frames per FFmpeg process),
+with a 180-second timeout per chunk. Completed chunks are retained in the numbered
+frame directory. If a later chunk times out, retrying the video resumes after the last
+contiguous completed frame instead of deleting and re-extracting earlier frames.
+A gap in the numbered sequence is treated as an incomplete tail; orphaned files after
+the first gap are removed before resuming. Chunk-level progress is written to the
+application log.
+
 Install FFmpeg/ffprobe and the optional dependencies:
 
     pip install -e ".[youtube,video,ocr,speech]"

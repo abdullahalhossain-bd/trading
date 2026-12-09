@@ -86,3 +86,24 @@ The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=co
 - `weekdays`: bars are expected Monday-Friday; weekends are excluded.
 
 Important: these are generic calendars, not a definitive Exness contract schedule. Gold/CFD instruments can have daily maintenance breaks, daylight-saving changes and broker holidays. Do not run Gold gap checks with a generic calendar and treat the result as confirmed loss until the exact Exness symbol session schedule is configured. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.
+
+
+## Bounded historical candle backfill
+
+Use `scripts/backfill_mt5_candles.py` on the Windows machine with the Exness MT5 terminal open and logged in. The command fetches actual broker candles in bounded date batches and upserts them using the same broker/symbol/timeframe/open-time identity as the collector. Re-running an interval is safe and refreshes revised candle values; no synthetic bars are generated.
+
+Example:
+
+```powershell
+python scripts/backfill_mt5_candles.py `
+  --broker Exness-Demo `
+  --symbols XAUUSDm,BTCUSDm `
+  --timeframes M5,M15 `
+  --start 2026-01-01T00:00:00Z `
+  --end 2026-02-01T00:00:00Z `
+  --batch-days 7
+```
+
+Both boundaries must be timezone-aware ISO-8601 values. Start is inclusive and end is exclusive. Keep the end at a completed-bar boundary; the script also filters out bars whose nominal timeframe has not elapsed yet. Batches are limited to 1–31 days (default 7) to avoid one unbounded history request. Failed symbol/timeframe batches are logged and cause a non-zero process exit after the remaining batches are attempted. The backfill supports M1 through W1 timeframes; monthly candles are not included because their duration is calendar-dependent.
+
+This script is an explicitly launched historical repair tool. It does not run from the API, does not place trades, and does not alter risk settings. Actual history depth remains subject to MT5 terminal/broker availability and the terminal's chart-history settings.

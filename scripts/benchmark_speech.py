@@ -7,6 +7,7 @@ import tempfile
 import time
 import wave
 from pathlib import Path
+from typing import Any
 
 
 def extract_sample(source: Path, target: Path, start: float, duration: float) -> None:
@@ -36,6 +37,36 @@ def extract_sample(source: Path, target: Path, start: float, duration: float) ->
     subprocess.run(command, check=True, capture_output=True, text=True)
 
 
+def _segment_quality(segments: list[Any]) -> dict[str, Any]:
+    """Summarize Whisper diagnostics without dropping potentially useful speech."""
+    logprobs = [
+        float(segment.avg_logprob)
+        for segment in segments
+        if getattr(segment, "avg_logprob", None) is not None
+    ]
+    no_speech = [
+        float(segment.no_speech_prob)
+        for segment in segments
+        if getattr(segment, "no_speech_prob", None) is not None
+    ]
+    durations = [max(0.0, float(segment.end) - float(segment.start)) for segment in segments]
+    return {
+        "avg_segment_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
+        "avg_no_speech_probability": (
+            round(sum(no_speech) / len(no_speech), 4) if no_speech else None
+        ),
+        "low_confidence_segment_count": sum(
+            1
+            for segment in segments
+            if (
+                getattr(segment, "avg_logprob", 0.0) < -1.0
+                or getattr(segment, "no_speech_prob", 0.0) > 0.5
+            )
+        ),
+        "max_segment_duration_seconds": round(max(durations), 2) if durations else 0.0,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Benchmark a short audio sample with the local faster-whisper CPU backend."
@@ -47,7 +78,17 @@ def main() -> int:
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=6)
-    parser.add_argument("--transcript-output", type=Path, help="Optional path to save the full timestamped transcript")
+    parser.add_argument(
+        "--prompt-mode",
+        choices=("trading", "none"),
+        default="trading",
+        help="Compare trading terminology guidance against an unprompted baseline.",
+    )
+    parser.add_argument(
+        "--transcript-output",
+        type=Path,
+        help="Optional path to save the full timestamped transcript",
+    )
     args = parser.parse_args()
 
     if not args.audio.is_file():
@@ -91,7 +132,9 @@ def main() -> int:
             beam_size=args.beam_size,
             vad_filter=True,
             condition_on_previous_text=False,
-            initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+            initial_prompt=(
+                TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None
+            ),
             word_timestamps=False,
         )
         segments = list(segments_iter)
@@ -100,13 +143,14 @@ def main() -> int:
 
     transcript_text = "".join(
         f"[{args.start_seconds + segment.start:.2f}s - "
-        f"{args.start_seconds + segment.end:.2f}s] {segment.text.strip()}\\n"
+        f"{args.start_seconds + segment.end:.2f}s] {segment.text.strip()}\n"
         for segment in segments
     )
     if args.transcript_output:
         args.transcript_output.parent.mkdir(parents=True, exist_ok=True)
         args.transcript_output.write_text(transcript_text, encoding="utf-8")
 
+    transcript_preview = " ".join(segment.text.strip() for segment in segments[:8])[:1000]
     result = {
         "backend": "faster-whisper",
         "model": args.model,
@@ -115,15 +159,19 @@ def main() -> int:
         "language_requested": args.language,
         "language_detected": info.language,
         "language_probability": round(info.language_probability, 4),
+        "prompt_mode": args.prompt_mode,
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
-        "audio_seconds": audio_seconds,
+        "audio_seconds": round(audio_seconds, 3),
         "elapsed_seconds": round(elapsed, 3),
         "real_time_factor": round(elapsed / audio_seconds, 3),
         "segment_count": len(segments),
+        "transcript_char_count": sum(len(segment.text.strip()) for segment in segments),
+        **_segment_quality(segments),
         "rss_before_mb": round(rss_before_mb, 1) if rss_before_mb is not None else None,
         "rss_after_mb": round(rss_after_mb, 1) if rss_after_mb is not None else None,
-        "sample_text_preview": " ".join(s.text.strip() for s in segments[:8])[:1000],
+        "sample_text_preview": transcript_preview,
+        "transcript_output": str(args.transcript_output) if args.transcript_output else None,
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

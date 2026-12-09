@@ -212,7 +212,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         hollow_body_candidate = (
             body_height >= 2
             and body_width >= 3
-            and body_fill_ratio < 0.55
+            and body_fill_ratio < 0.75
+            and border_occupancy >= 0.65
             and component_fill_ratio < 0.45
         )
         small_body_candidate = body_height < 3 and body_width <= max_body_width

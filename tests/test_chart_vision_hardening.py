@@ -1,15 +1,15 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 cv2 = pytest.importorskip("cv2")
-import numpy as np
 
-from trading_intelligence.video.chart_image_quality import (
+from trading_intelligence.video.chart_image_quality import (  # noqa: E402
     ChartImageReadError,
     prepare_chart_image,
 )
-from trading_intelligence.video.chart_region_detection import (
+from trading_intelligence.video.chart_region_detection import (  # noqa: E402
     ChartRegionDetectionError,
     detect_chart_regions,
 )

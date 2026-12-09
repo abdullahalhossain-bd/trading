@@ -848,7 +848,9 @@ def analyze_calibrated_chart_frame(
     except (ChartMappingError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="Chart vision dependencies are unavailable.") from exc
+        raise HTTPException(
+            status_code=503, detail="Chart vision dependencies are unavailable."
+        ) from exc
 
     session.execute(
         delete(VideoEvent).where(

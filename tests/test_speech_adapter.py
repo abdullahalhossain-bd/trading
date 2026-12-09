@@ -30,6 +30,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(speech, "require_available_memory", lambda minimum_mb: 4096)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
     result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300)
@@ -52,6 +53,7 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     checkpoint_dir = tmp_path / "checkpoints"
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(speech, "require_available_memory", lambda minimum_mb: 4096)
     calls = []
 
     class FakeSegment:

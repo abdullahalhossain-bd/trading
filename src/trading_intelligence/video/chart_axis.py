@@ -16,6 +16,8 @@ def calibrate_time_axis(pixel_time_anchors: list[dict[str, Any]]) -> dict[str, A
     points: list[tuple[float, float]] = []
     for anchor in pixel_time_anchors:
         try:
+            if isinstance(anchor["pixel_x"], bool):
+                raise ValueError("boolean pixel coordinate")
             pixel_x = float(anchor["pixel_x"])
             raw_time = anchor["market_time"]
             parsed = (
@@ -58,7 +60,10 @@ def market_time_at_pixel(pixel_x: float, calibration: dict[str, Any]) -> datetim
         raise ChartMappingError("A valid time-axis calibration and pixel x are required.") from exc
     if not isfinite(value):
         raise ChartMappingError("Mapped market time is not finite.")
-    return datetime.fromtimestamp(value, tz=UTC)
+    try:
+        return datetime.fromtimestamp(value, tz=UTC)
+    except (OverflowError, OSError, ValueError) as exc:
+        raise ChartMappingError("Mapped market time is outside the supported UTC range.") from exc
 
 
 def reconstruct_ohlc_candidates(

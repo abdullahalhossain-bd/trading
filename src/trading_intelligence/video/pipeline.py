@@ -203,7 +203,7 @@ def process_video_pipeline(video_id: int) -> None:
             event_frame_indices = []
             for event in visual_events:
                 current_frame = (event.payload or {}).get("current_frame")
-                match = re.fullmatch(r"frame_(\\d+)\\.jpg", str(current_frame or ""))
+                match = re.fullmatch(r"frame_(\d+)\.jpg", str(current_frame or ""))
                 if match:
                     event_frame_indices.append(int(match.group(1)))
             selected_frame_indices = select_chart_ocr_frame_indices(

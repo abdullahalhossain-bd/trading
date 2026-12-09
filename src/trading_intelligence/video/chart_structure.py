@@ -206,11 +206,14 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         )
         border_slots = max(1, 2 * body_width + 2 * body_height - 4)
         border_occupancy = min(1.0, border_pixels / border_slots)
+        component_fill_ratio = component["pixel_area"] / max(
+            1, box["width"] * box["height"]
+        )
         hollow_body_candidate = (
-            body_height >= 3
+            body_height >= 2
             and body_width >= 3
             and body_fill_ratio < 0.55
-            and border_occupancy >= 0.35
+            and component_fill_ratio < 0.45
         )
         small_body_candidate = body_height < 3 and body_width <= max_body_width
         full_range_height = max(1, y1 - y0)
@@ -269,6 +272,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                         else "filled_body_candidate"
                     ),
                     "border_occupancy": round(border_occupancy, 3),
+                    "component_fill_ratio": round(component_fill_ratio, 3),
                 },
                 "upper_wick": {
                     "x": round((body_x0 + body_x1 - 1) / 2, 2),

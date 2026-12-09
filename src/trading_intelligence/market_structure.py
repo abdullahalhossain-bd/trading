@@ -5,6 +5,14 @@ from math import isfinite
 from typing import Any
 
 
+def _mean(values: list[float]) -> float:
+    """Calculate a mean without overflowing when finite values share a large offset."""
+    mean = values[0]
+    for count, value in enumerate(values[1:], start=2):
+        mean += (value - mean) / count
+    return mean
+
+
 def _parse_timestamp(value: Any, index: int) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"candles[{index}].timestamp must be a non-empty ISO-8601 string.")
@@ -286,7 +294,7 @@ def _detect_liquidity_pools_and_sweeps(
                 clusters.append([pivot])
                 continue
             cluster = clusters[-1]
-            mean_price = sum(item["price"] for item in cluster) / len(cluster)
+            mean_price = _mean([item["price"] for item in cluster])
             if abs(pivot["price"] - mean_price) <= equal_tolerance_price:
                 cluster.append(pivot)
             else:
@@ -295,7 +303,7 @@ def _detect_liquidity_pools_and_sweeps(
         for cluster in clusters:
             if len(cluster) < 2:
                 continue
-            level = sum(item["price"] for item in cluster) / len(cluster)
+            level = _mean([item["price"] for item in cluster])
             confirmation_index = max(item["confirmed_at_index"] for item in cluster)
             pool_index = len(pools)
             pool_id = f"{'buy_side' if pivot_type == 'high' else 'sell_side'}_{pool_index + 1}"
@@ -375,9 +383,14 @@ def _detect_displacement_candles(
     for index, candle in enumerate(candles):
         if index < atr_period:
             continue
-        atr = sum(true_ranges[index - atr_period : index]) / atr_period
+        atr = _mean(true_ranges[index - atr_period : index])
         candle_range = candle["high"] - candle["low"]
-        if atr <= 0 or candle_range <= 0 or candle_range < atr * atr_multiplier:
+        if atr <= 0 or candle_range <= 0:
+            continue
+        range_atr_multiple = candle_range / atr
+        if not isfinite(range_atr_multiple):
+            raise ValueError(f"displacement range/ATR multiple is not finite at candles[{index}].")
+        if range_atr_multiple < atr_multiplier:
             continue
         body_ratio = abs(candle["close"] - candle["open"]) / candle_range
         if body_ratio < min_body_ratio:
@@ -405,7 +418,7 @@ def _detect_displacement_candles(
                 "close": candle["close"],
                 "true_range": candle_range,
                 "atr": atr,
-                "range_atr_multiple": candle_range / atr,
+                "range_atr_multiple": range_atr_multiple,
                 "body_ratio": body_ratio,
                 "close_location_strength": close_location,
                 "status": "ohlc_displacement_candidate",
@@ -560,6 +573,12 @@ def analyze_market_structure(
         if values["low"] > min(values["open"], values["close"], values["high"]):
             raise ValueError(f"candles[{index}].low is inconsistent with OHLC values.")
         normalized.append({"timestamp": candle["timestamp"], **values})
+
+    price_span = max(candle["high"] for candle in normalized) - min(
+        candle["low"] for candle in normalized
+    )
+    if not isfinite(price_span):
+        raise ValueError("Candle price range across the dataset must be finite.")
 
     pivots: list[dict[str, Any]] = []
     last_by_type: dict[str, dict[str, Any]] = {}

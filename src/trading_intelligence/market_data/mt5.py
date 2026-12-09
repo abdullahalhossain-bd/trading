@@ -4,6 +4,9 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
+EXNESS_DEMO_SYMBOLS: dict[str, str] = {"XAUUSD": "XAUUSDm", "BTCUSD": "BTCUSDm"}
+
+
 TIMEFRAMES: dict[str, str] = {
     "M1": "TIMEFRAME_M1",
     "M2": "TIMEFRAME_M2",
@@ -70,6 +73,24 @@ class MetaTrader5Adapter:
         if self._connected:
             self._mt5.shutdown()
             self._connected = False
+
+    def configured_symbols(self) -> list[dict[str, Any]]:
+        """Report whether the expected Exness demo symbols exist; never guess aliases."""
+        results = []
+        for market, broker_symbol in EXNESS_DEMO_SYMBOLS.items():
+            info = self._mt5.symbol_info(broker_symbol)
+            results.append(
+                {
+                    "market": market,
+                    "symbol": broker_symbol,
+                    "available": info is not None,
+                    "visible": bool(info.visible) if info is not None else False,
+                    "digits": int(info.digits) if info is not None else None,
+                    "point": float(info.point) if info is not None else None,
+                    "description": str(info.description) if info is not None else None,
+                }
+            )
+        return results
 
     def _select_symbol(self, symbol: str) -> None:
         if not symbol or len(symbol) > 64:

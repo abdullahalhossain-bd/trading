@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 from datetime import UTC, datetime
 from pathlib import Path
+from math import isfinite
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -13,7 +14,7 @@ class MarketDataImportError(ValueError):
 
 
 _ALIASES = {
-    "timestamp": {"timestamp", "datetime", "time", "date_time"},
+    "timestamp": {"timestamp", "datetime", "date_time"},
     "date": {"date"},
     "time": {"time"},
     "open": {"open", "o"},
@@ -101,7 +102,7 @@ def import_mt5_ohlc_csv(
                     }
                 except (AttributeError, KeyError, TypeError, ValueError) as exc:
                     raise MarketDataImportError(f"Invalid data at CSV row {row_number}.") from exc
-                if any(not __import__("math").isfinite(value) for value in values.values()):
+                if any(not isfinite(value) for value in values.values()):
                     raise MarketDataImportError(f"Non-finite OHLC at CSV row {row_number}.")
                 if values["high"] < max(values["open"], values["close"], values["low"]):
                     raise MarketDataImportError(f"Inconsistent high at CSV row {row_number}.")

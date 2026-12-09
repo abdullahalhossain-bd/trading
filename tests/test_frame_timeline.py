@@ -105,3 +105,13 @@ def test_timeline_sidecar_loaders_keep_only_valid_pts_for_event_clock(tmp_path) 
 def test_build_timeline_rejects_boolean_tolerance() -> None:
     with pytest.raises(FrameTimelineError, match="tolerance_ms"):
         build_frame_timeline([0.0, 1.0], fps=1.0, frame_count=1, tolerance_ms=True)
+
+
+def test_default_pts_tolerance_tracks_source_frame_cadence() -> None:
+    result = build_frame_timeline(
+        [0.0, 0.033, 0.067, 1.030],
+        fps=1.0,
+        frame_count=2,
+    )
+    assert result["records"][1]["mapping_delta_ms"] == 30.0
+    assert result["records"][1]["mapping_status"] == "needs_review"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import bisect
 import json
 import math
+import statistics
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +70,21 @@ def build_frame_timeline(
         raise FrameTimelineError("filenames length must equal frame_count.")
 
     interval_ms = 1000.0 / float(fps)
-    allowed_delta_ms = tolerance_ms if tolerance_ms is not None else interval_ms / 2 + 2.0
+    positive_source_intervals = [
+        current - previous
+        for previous, current in zip(source_pts_seconds, source_pts_seconds[1:])
+        if current > previous
+    ]
+    source_frame_interval_ms = (
+        statistics.median(positive_source_intervals) * 1000
+        if positive_source_intervals
+        else interval_ms
+    )
+    allowed_delta_ms = (
+        tolerance_ms
+        if tolerance_ms is not None
+        else source_frame_interval_ms / 2 + 2.0
+    )
     if (
         not isinstance(allowed_delta_ms, (int, float))
         or isinstance(allowed_delta_ms, bool)
@@ -122,6 +137,7 @@ def build_frame_timeline(
                 "it does not establish market time."
             ),
             "Duplicate source frame indices can occur when sampling above source frame rate.",
+            "Default residual tolerance is half the median positive source-frame interval plus 2 ms.",
             "Large mapping residuals are retained as needs_review, not silently rounded away.",
         ],
     }

@@ -25,9 +25,7 @@ def test_strategy_version_review_is_audited_and_has_one_way_transitions():
     app.dependency_overrides[get_db] = override_get_db
     try:
         client = TestClient(app)
-        trader = client.post(
-            "/api/v1/traders", json={"display_name": "Review test trader"}
-        ).json()
+        trader = client.post("/api/v1/traders", json={"display_name": "Review test trader"}).json()
         strategy = client.post(
             "/api/v1/strategies",
             json={
@@ -46,9 +44,7 @@ def test_strategy_version_review_is_audited_and_has_one_way_transitions():
                 "evidence_summary": {"source_id": "mt5-export-1"},
             },
         ).json()
-        review_url = (
-            f"/api/v1/strategies/{strategy['id']}/versions/{version['id']}/review"
-        )
+        review_url = f"/api/v1/strategies/{strategy['id']}/versions/{version['id']}/review"
         approved = client.post(
             review_url,
             json={

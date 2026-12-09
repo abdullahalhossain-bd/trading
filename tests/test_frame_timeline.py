@@ -6,7 +6,10 @@ from trading_intelligence.video.frame_timeline import (
     FrameTimelineError,
     build_frame_timeline,
     build_estimated_frame_timeline,
+    load_frame_timestamp,
+    load_frame_timestamps,
     parse_ffprobe_frame_pts,
+    write_frame_timeline,
 )
 
 
@@ -85,3 +88,15 @@ def test_estimated_timeline_is_explicitly_unavailable_not_verified() -> None:
     assert result["review_count"] == 3
     assert result["records"][2]["timestamp_ms"] == 1000
     assert result["mapping_error"] == "ffprobe timeout"
+
+
+def test_timeline_sidecar_loaders_keep_only_valid_pts_for_event_clock(tmp_path) -> None:
+    timeline = build_frame_timeline(
+        [0.0, 0.04, 0.08, 0.50, 0.54, 1.0],
+        fps=2.0,
+        frame_count=3,
+    )
+    write_frame_timeline(tmp_path / "frame_timeline.json", timeline)
+
+    assert load_frame_timestamp(tmp_path, 1)["timestamp_ms"] == 0
+    assert load_frame_timestamps(tmp_path) == {1: 0, 2: 500}

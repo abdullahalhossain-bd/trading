@@ -766,6 +766,7 @@ def analyze_video_chart_frame(
         "video_id": video.id,
         "event_id": event.id,
         "timestamp_ms": timestamp_ms,
+        **timestamp_info,
         **result,
         "evidence_status": "unverified",
     }

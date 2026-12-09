@@ -105,6 +105,13 @@ def extract_candle_geometry(
         else:
             contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY)[1]
         monochrome_mask = cv2.bitwise_and(contrast_mask, neutral)
+        horizontal_kernel = cv2.getStructuringElement(
+            cv2.MORPH_RECT, (max(20, width // 24), 1)
+        )
+        horizontal_lines = cv2.morphologyEx(
+            monochrome_mask, cv2.MORPH_OPEN, horizontal_kernel
+        )
+        monochrome_mask = cv2.subtract(monochrome_mask, horizontal_lines)
         monochrome_pixels = cv2.countNonZero(monochrome_mask)
         mask = cv2.bitwise_or(mask, monochrome_mask)
 

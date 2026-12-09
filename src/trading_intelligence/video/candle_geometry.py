@@ -203,9 +203,15 @@ def extract_candle_geometry(
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
             "Otsu monochrome segmentation can include gridlines and annotations; use a plot-area ROI.",
-            "Hollow/outline bodies may be unresolved when their edges are thinner than the configured threshold.",
+            (
+                "Hollow/outline bodies may be unresolved when their edges are "
+                "thinner than the configured threshold."
+            ),
             "Indicators, annotations, and saturated overlays can create false candidates.",
             "Geometry confidence is a heuristic score, not a calibrated probability.",
-            "Price/time axes require independent calibration; no candidate is verified until MT5 comparison.",
+            (
+                "Price/time axes require independent calibration; no candidate is "
+                "verified until MT5 comparison."
+            ),
         ],
     }

@@ -27,7 +27,7 @@ def transcribe_video(
     model_size: str,
     language: str | None = None,
 ) -> dict:
-    """Extract local audio and persist a timestamped multilingual transcript."""
+    """Extract local audio and persist a timestamped, resumable transcript."""
     video = session.get(Video, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found.")
@@ -46,6 +46,7 @@ def transcribe_video(
             language=language,
             device=settings.speech_device,
             compute_type=settings.speech_compute_type,
+            checkpoint_dir=output_dir / "transcription_chunks",
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -77,6 +78,8 @@ def transcribe_video(
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),
+        "chunk_count": len(result.get("chunk_languages", [])),
+        "checkpointing": "enabled",
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
     }
     video.language = result["language"]
@@ -91,6 +94,7 @@ def transcribe_video(
             "model": model_size,
             "language": result["language"],
             "segment_count": len(result["segments"]),
+            "chunk_count": len(result.get("chunk_languages", [])),
         },
     )
     try:

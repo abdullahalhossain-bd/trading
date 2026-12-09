@@ -52,9 +52,7 @@ class MetaTrader5Adapter:
 
     def connect(self) -> dict[str, Any]:
         if not self._mt5.initialize():
-            raise MetaTrader5UnavailableError(
-                f"MT5 initialize failed: {self._mt5.last_error()}"
-            )
+            raise MetaTrader5UnavailableError(f"MT5 initialize failed: {self._mt5.last_error()}")
         self._connected = True
         terminal = self._mt5.terminal_info()
         if terminal is None or not terminal.connected:
@@ -103,16 +101,12 @@ class MetaTrader5Adapter:
             )
         candles = []
         for row in rates:
-            values = {
-                key: float(row[key])
-                for key in ("open", "high", "low", "close")
-            }
+            values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
             if not all(isfinite(value) for value in values.values()):
                 continue
-            if (
-                values["high"] < max(values["open"], values["close"], values["low"])
-                or values["low"] > min(values["open"], values["close"], values["high"])
-            ):
+            if values["high"] < max(values["open"], values["close"], values["low"]) or values[
+                "low"
+            ] > min(values["open"], values["close"], values["high"]):
                 continue
             timestamp = datetime.fromtimestamp(int(row["time"]), tz=UTC)
             candles.append(
@@ -134,9 +128,7 @@ class MetaTrader5Adapter:
         self._select_symbol(symbol)
         tick = self._mt5.symbol_info_tick(symbol)
         if tick is None:
-            raise MetaTrader5UnavailableError(
-                f"MT5 tick request failed: {self._mt5.last_error()}"
-            )
+            raise MetaTrader5UnavailableError(f"MT5 tick request failed: {self._mt5.last_error()}")
         timestamp_ms = int(tick.time_msc)
         bid, ask, last = float(tick.bid), float(tick.ask), float(tick.last)
         if not all(isfinite(value) for value in (bid, ask, last)):

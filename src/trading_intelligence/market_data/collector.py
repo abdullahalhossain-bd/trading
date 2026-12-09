@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from datetime import timedelta
+
 from sqlalchemy.orm import Session, sessionmaker
 
 from trading_intelligence.market_data.mt5 import MetaTrader5Adapter
 from trading_intelligence.market_data.repository import MarketCandleRepository
+from trading_intelligence.market_data.tick_repository import MarketTickRepository
 
 
 class MT5MarketDataCollector:
@@ -44,6 +47,10 @@ class MT5MarketDataCollector:
             "timeframes_requested": self.timeframes,
             "candles_received": 0,
             "candles_upserted": 0,
+            "ticks_received": 0,
+            "ticks_upserted": 0,
+            "gaps_detected": 0,
+            "gaps": [],
             "errors": [],
         }
         adapter = None
@@ -53,6 +60,7 @@ class MT5MarketDataCollector:
             result["terminal"] = connection
             with self.session_factory() as session:
                 repository = MarketCandleRepository(session, broker=self.broker)
+                tick_repository = MarketTickRepository(session, broker=self.broker)
                 for symbol in self.symbols:
                     for timeframe in self.timeframes:
                         try:
@@ -64,6 +72,12 @@ class MT5MarketDataCollector:
                             )
                             result["candles_received"] += len(candles)
                             result["candles_upserted"] += repository.upsert_many(candles)
+                            gaps = self._find_candidate_gaps(symbol, timeframe, candles)
+                            result["gaps"].extend(gaps[: max(0, 50 - len(result["gaps"]))])
+                            result["gaps_detected"] += len(gaps)
+                            tick = adapter.latest_tick(symbol)
+                            result["ticks_received"] += 1
+                            result["ticks_upserted"] += tick_repository.upsert_many([tick])
                         except Exception as exc:
                             session.rollback()
                             result["errors"].append(
@@ -93,6 +107,57 @@ class MT5MarketDataCollector:
         self._record_run(result)
         return result
 
+    @staticmethod
+    def _find_candidate_gaps(
+        symbol: str, timeframe: str, candles: list[dict]
+    ) -> list[dict[str, Any]]:
+        """Flag timestamp jumps; weekend/session closures are not filtered yet."""
+        durations = {
+            "M1": 60,
+            "M5": 300,
+            "M15": 900,
+            "M30": 1800,
+            "H1": 3600,
+            "H4": 14400,
+            "D1": 86400,
+            "W1": 604800,
+            "MN1": 2592000,
+        }
+        interval = durations.get(timeframe.upper())
+        if interval is None or len(candles) < 2:
+            return []
+        ordered = sorted(
+            candles,
+            key=lambda item: datetime.fromisoformat(
+                item["timestamp"].replace("Z", "+00:00")
+            ),
+        )
+        gaps = []
+        for previous, current in zip(ordered, ordered[1:]):
+            previous_at = datetime.fromisoformat(
+                previous["timestamp"].replace("Z", "+00:00")
+            )
+            current_at = datetime.fromisoformat(
+                current["timestamp"].replace("Z", "+00:00")
+            )
+            elapsed = (current_at - previous_at).total_seconds()
+            if elapsed > interval * 1.5:
+                gaps.append(
+                    {
+                        "symbol": symbol,
+                        "timeframe": timeframe.upper(),
+                        "from": previous_at.isoformat(),
+                        "to": current_at.isoformat(),
+                        "elapsed_seconds": int(elapsed),
+                        "expected_interval_seconds": interval,
+                        "estimated_missing_intervals": max(
+                            1, round(elapsed / interval) - 1
+                        ),
+                        "classification": "candidate_gap_session_unaware",
+                    }
+                )
+        return gaps
+
     def _record_run(self, result: dict[str, Any]) -> None:
         from trading_intelligence.database.models.market_data_run import MarketDataRun
 
@@ -105,8 +170,11 @@ class MT5MarketDataCollector:
                     finished_at=datetime.fromisoformat(result["finished_at"]),
                     candles_received=result["candles_received"],
                     candles_upserted=result["candles_upserted"],
+                    ticks_received=result["ticks_received"],
+                    ticks_upserted=result["ticks_upserted"],
+                    gaps_detected=result["gaps_detected"],
                     error_count=len(result["errors"]),
-                    details={"errors": result["errors"]},
+                    details={"errors": result["errors"], "gaps": result["gaps"]},
                 )
             )
             session.commit()

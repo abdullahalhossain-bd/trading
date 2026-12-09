@@ -60,11 +60,13 @@ from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
     write_frame_timeline,
-)\nfrom trading_intelligence.video.ffmpeg import (
+)
+from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
     probe_video,
+    probe_frame_pts,
 )
 from trading_intelligence.video.opencv import (
     FrameReadError,

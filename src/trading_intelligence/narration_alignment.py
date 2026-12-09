@@ -1,8 +1,9 @@
 """Conservative lexical alignment of trading narration to chart observations."""
 from __future__ import annotations
 
-import re
 from typing import Any
+
+import re
 
 
 _TERMS = {

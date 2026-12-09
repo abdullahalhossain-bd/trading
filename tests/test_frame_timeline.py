@@ -24,7 +24,7 @@ def test_parse_ffprobe_rejects_non_monotonic_pts() -> None:
 
 def test_build_timeline_maps_samples_to_source_pts() -> None:
     result = build_frame_timeline(
-        [0.0, 0.04, 0.08, 0.12, 0.16, 0.20],
+        [0.0, 0.04, 0.08, 0.12, 0.16, 0.20, 0.50, 0.54],
         fps=2.0,
         frame_count=2,
         filenames=["frame_000001.jpg", "frame_000002.jpg"],

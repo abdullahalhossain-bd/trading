@@ -24,6 +24,7 @@ def test_persists_source_hash_and_review_status(tmp_path):
     saved = json.loads(destination.read_text(encoding="utf-8"))
     assert saved["source"]["sha256"] == hashlib.sha256(b"synthetic-chart").hexdigest()
     assert saved["overall_status"] == "needs_review"
+    assert saved["evidence_sha256"] == result["evidence_sha256"]
     assert saved["provenance"]["frame_index"] == 12
     assert result["evidence_sha256"]
 
@@ -36,7 +37,7 @@ def test_only_verified_mt5_result_promotes_evidence(tmp_path):
         str(tmp_path / "verified.json"),
         source_image_path=str(source),
         geometry={"status": "needs_review"},
-        mt5_verification={"status": "verified", "matched_count": 2},
+        mt5_verification={"status": "verified", "matched_count": 2, "candidate_count": 2},
     )
 
     assert result["overall_status"] == "verified"

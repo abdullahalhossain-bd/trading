@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import csv
 from datetime import UTC, datetime
-from pathlib import Path
 from math import isfinite
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -67,22 +67,33 @@ def import_mt5_ohlc_csv(
             if not reader.fieldnames:
                 raise MarketDataImportError("CSV header row is missing.")
             columns = {_header(name): name for name in reader.fieldnames if name}
+
             def find_column(field: str) -> str | None:
                 explicit = timestamp_column if field == "timestamp" else None
                 if explicit:
                     if explicit not in reader.fieldnames:
-                        raise MarketDataImportError(f"Configured timestamp column {explicit!r} not found.")
+                        raise MarketDataImportError(
+                        f"Configured timestamp column {explicit!r} not found."
+                    )
                     return explicit
                 return next(
-                    (original for normalized, original in columns.items() if normalized in _ALIASES[field]),
+                    (
+                        original
+                        for normalized, original in columns.items()
+                        if normalized in _ALIASES[field]
+                    ),
                     None,
                 )
             timestamp_col = find_column("timestamp")
             date_col = find_column("date")
             time_col = find_column("time") if timestamp_col is None else None
             if timestamp_col is None and (date_col is None or time_col is None):
-                raise MarketDataImportError("CSV needs a timestamp column or separate DATE and TIME columns.")
-            price_cols = {field: find_column(field) for field in ("open", "high", "low", "close")}
+                raise MarketDataImportError(
+                    "CSV needs a timestamp column or separate DATE and TIME columns."
+                )
+            price_cols = {
+                field: find_column(field) for field in ("open", "high", "low", "close")
+            }
             missing = [field for field, column in price_cols.items() if column is None]
             if missing:
                 raise MarketDataImportError(f"Missing OHLC columns: {', '.join(missing)}.")
@@ -109,7 +120,9 @@ def import_mt5_ohlc_csv(
                 if values["low"] > min(values["open"], values["close"], values["high"]):
                     raise MarketDataImportError(f"Inconsistent low at CSV row {row_number}.")
                 if previous is not None and stamp <= previous:
-                    raise MarketDataImportError("CSV timestamps must be strictly increasing and unique.")
+                    raise MarketDataImportError(
+                        "CSV timestamps must be strictly increasing and unique."
+                    )
                 previous = stamp
                 candle = {"timestamp": stamp.isoformat().replace("+00:00", "Z"), **values}
                 for field in ("volume", "spread"):
@@ -136,6 +149,9 @@ def import_mt5_ohlc_csv(
         "limitations": [
             "This imports exported OHLC bars; it does not connect to or verify a live MT5 terminal.",
             "Broker timezone/DST conventions must be independently confirmed.",
-            "Tick-level execution, spread history and missing-bar completeness require separate validation.",
+            (
+                "Tick-level execution, spread history and missing-bar completeness "
+                "require separate validation."
+            ),
         ],
     }

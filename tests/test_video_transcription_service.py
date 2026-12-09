@@ -58,7 +58,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     monkeypatch.setattr(
         transcription,
         "get_settings",
-        lambda: SimpleNamespace(speech_device="cpu", speech_compute_type="int8"),
+        lambda: SimpleNamespace(\n            speech_device="cpu",\n            speech_compute_type="int8",\n            speech_chunk_seconds=300,\n            speech_beam_size=1,\n            speech_cpu_threads=6,\n        ),
     )
 
     result = transcription.transcribe_video(video.id, session, model_size="base")

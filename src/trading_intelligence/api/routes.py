@@ -21,6 +21,7 @@ from trading_intelligence.api.schemas import (
     StrategyRead,
     StrategyVersionCreate,
     StrategyVersionRead,
+    StrategyVersionReview,
     TraderCreate,
     TraderRead,
     TraderUpdate,
@@ -302,6 +303,54 @@ def create_strategy_version(
             "strategy_id": strategy_id,
             "version_number": version.version_number,
             "version_kind": version.version_kind,
+        },
+    )
+    _commit(session)
+    session.refresh(version)
+    return version
+
+
+@router.post(
+    "/strategies/{strategy_id}/versions/{version_id}/review",
+    response_model=StrategyVersionRead,
+)
+def review_strategy_version(
+    strategy_id: int,
+    version_id: int,
+    payload: StrategyVersionReview,
+    session: Session = Depends(get_db),
+) -> StrategyVersion:
+    version = session.scalar(
+        select(StrategyVersion).where(
+            StrategyVersion.id == version_id,
+            StrategyVersion.strategy_id == strategy_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Strategy version not found.")
+    allowed_transitions = {
+        "unverified": {"approved", "rejected"},
+        "approved": {"revoked"},
+    }
+    if payload.decision not in allowed_transitions.get(version.status, set()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot transition strategy version from {version.status} to {payload.decision}.",
+        )
+    previous_status = version.status
+    version.status = payload.decision
+    append_audit(
+        session,
+        actor=payload.reviewer,
+        action=f"strategy_version.{payload.decision}",
+        entity_type="strategy_version",
+        entity_id=version.id,
+        details={
+            "strategy_id": strategy_id,
+            "version_number": version.version_number,
+            "previous_status": previous_status,
+            "new_status": payload.decision,
+            "rationale": payload.rationale,
         },
     )
     _commit(session)

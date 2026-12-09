@@ -86,6 +86,8 @@ class MT5MarketDataCollector:
                     adapter.close()
                 except Exception as exc:
                     result["errors"].append({"scope": "shutdown", "error": str(exc)})
+            if result["errors"] and result["status"] == "success":
+                result["status"] = "partial" if result["candles_upserted"] else "failed"
             result["finished_at"] = datetime.now(UTC).isoformat()
         self._record_run(result)
         return result

@@ -64,7 +64,7 @@ def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tm
         def extract_info(self, _url, download):
             assert download is True
             output = tmp_path / "downloads" / "abc123.mp4"
-            output.parent.mkdir(parents=True)
+            output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(b"video-bytes")
             return {
                 "id": "abc123",

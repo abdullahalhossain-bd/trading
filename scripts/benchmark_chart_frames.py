@@ -90,17 +90,19 @@ def run_benchmark(
             for item in verification.get("results", [])
             if item.get("max_ohlc_error") is not None
         ]
-        reports.append({
-            "frame": frame.name,
-            "status": result["status"],
-            "candidate_count": (result.get("geometry") or {}).get("candidate_count", 0),
-            "matched_count": verification.get("matched_count", 0),
-            "match_ratio": verification.get("match_ratio", 0.0),
-            "ohlc_mae": statistics.fmean(errors) if errors else None,
-            "max_ohlc_error": max(errors) if errors else None,
-            "roi": result.get("selected_roi"),
-            "ocr_error": result.get("ocr_error"),
-        })
+        reports.append(
+            {
+                "frame": frame.name,
+                "status": result["status"],
+                "candidate_count": (result.get("geometry") or {}).get("candidate_count", 0),
+                "matched_count": verification.get("matched_count", 0),
+                "match_ratio": verification.get("match_ratio", 0.0),
+                "ohlc_mae": statistics.fmean(errors) if errors else None,
+                "max_ohlc_error": max(errors) if errors else None,
+                "roi": result.get("selected_roi"),
+                "ocr_error": result.get("ocr_error"),
+            }
+        )
 
     ratios = [row["match_ratio"] for row in reports if row.get("candidate_count")]
     verified = sum(row["status"] == "verified" for row in reports)

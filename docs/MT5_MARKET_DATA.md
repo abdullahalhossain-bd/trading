@@ -89,11 +89,12 @@ Tick history requests are capped at 10,000 observations per symbol per cycle. Th
 
 Every collector cycle fetches an overlapping recent history window (the configured candle count, default 500) and upserts it by broker/symbol/timeframe/open timestamp. This is the historical reconciliation mechanism: revised or previously missed bars inside that overlap are refreshed from MT5. It does not backfill arbitrarily old gaps beyond the fetched window; increase the configured count or run a dedicated historical fetch for older ranges.
 
-The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=continuous&broker=Exness-Demo` reports missing expected bar-open timestamps from persisted closed candles. Supported generic calendars:
+The endpoint `GET /api/v1/market-data/mt5/gaps/{symbol}?timeframe=M5&calendar=continuous&broker=Exness-Demo` reports missing expected bar-open timestamps from persisted closed candles. Supported calendars:
 - `continuous`: every interval is expected (appropriate for continuously traded markets such as BTC, subject to the actual provider feed).
 - `weekdays`: bars are expected Monday-Friday; weekends are excluded.
+- `exness_xauusd`: an explicit XAUUSDm session approximation based on the Exness symbol specification observed for this account: Monday-Thursday 00:00-21:58 and 23:00-24:00 UTC; Friday 00:00-21:58 UTC; Saturday closed; Sunday from 23:01 UTC.
 
-Important: these are generic calendars, not a definitive Exness contract schedule. Gold/CFD instruments can have daily maintenance breaks, daylight-saving changes and broker holidays. Do not run Gold gap checks with a generic calendar and treat the result as confirmed loss until the exact Exness symbol session schedule is configured. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.
+Use `calendar=exness_xauusd` only for the matching Exness XAUUSDm feed, for example `GET /api/v1/market-data/mt5/gaps/XAUUSDm?timeframe=M5&calendar=exness_xauusd&broker=Exness-MT5Trial14`. The schedule is a broker-specification snapshot, not a holiday calendar; confirm the current contract specification after broker schedule or daylight-saving changes. The detector reports candidate gaps only and never creates synthetic candles. Missing bars should be reconciled by re-fetching the overlapping MT5 history and upserting actual broker data.
 
 
 ## Bounded historical candle backfill

@@ -27,21 +27,29 @@ class MarketCandleRepository:
             statement = pg_insert(MarketCandle).values(rows)
         else:
             return self._upsert_portable(rows)
-        statement = statement.on_conflict_do_update(
-            constraint="uq_market_candle_identity" if dialect == "postgresql" else None,
-            index_elements=(
-                None
-                if dialect == "postgresql"
-                else ["source", "broker", "symbol", "timeframe", "timestamp"]
-            ),
-            set_={
-                key: getattr(statement.excluded, key)
-                for key in (
-                    "open", "high", "low", "close", "tick_volume",
-                    "spread", "real_volume", "is_closed",
-                )
-            },
-        )
+        update_values = {
+            key: getattr(statement.excluded, key)
+            for key in (
+                "open",
+                "high",
+                "low",
+                "close",
+                "tick_volume",
+                "spread",
+                "real_volume",
+                "is_closed",
+            )
+        }
+        if dialect == "postgresql":
+            statement = statement.on_conflict_do_update(
+                constraint="uq_market_candle_identity",
+                set_=update_values,
+            )
+        else:
+            statement = statement.on_conflict_do_update(
+                index_elements=["source", "broker", "symbol", "timeframe", "timestamp"],
+                set_=update_values,
+            )
         self.session.execute(statement)
         self.session.commit()
         return len(rows)

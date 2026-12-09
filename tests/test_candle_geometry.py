@@ -74,7 +74,6 @@ def test_rejects_invalid_image(tmp_path) -> None:
         extract_candle_geometry(str(path))
 
 
-
 def test_detects_blue_candle_as_unknown_direction_on_dark_background(tmp_path) -> None:
     image = np.full((160, 200, 3), 18, dtype=np.uint8)
     cv2.line(image, (100, 25), (100, 130), (220, 100, 25), 3)

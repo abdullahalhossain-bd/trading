@@ -54,3 +54,17 @@ alembic upgrade head
 ```
 
 The `market_candles` table is deduplicated by source, broker, exact symbol, timeframe and candle-open timestamp. Re-fetching a candle updates its OHLC/volume fields rather than creating a duplicate. Broker identity is stored separately so demo and real account feeds cannot collide. The repository is intentionally separate from the HTTP adapter; the next integration step is a supervised collector that polls closed bars, retries terminal reconnects, detects gaps and records collector health. No background polling is started implicitly by the API process.
+
+
+## Opt-in collector and health history
+
+After the candle and run-history migrations are present, start the collector explicitly from the project root on the Windows machine where the Exness MT5 terminal is logged in:
+
+```powershell
+alembic upgrade head
+python scripts/collect_mt5_market_data.py --broker "Exness-Demo" --symbols "XAUUSDm,BTCUSDm" --timeframes "M5,M15" --count 500 --interval 60
+```
+
+Use `--once` to perform one cycle and exit. The process requests closed candles only, reconnects through the local terminal each cycle, upserts duplicates safely, and records success/partial/failure plus per-symbol/timeframe errors in `market_data_runs`. The API exposes `GET /api/v1/market-data/mt5/runs?limit=20` for recent collector health records.
+
+This is an explicitly launched polling process, not an automatically spawned API background task. Keep it on the same Windows host as MT5; the Python MT5 integration does not directly control a Linux-hosted terminal. Polling at 60 seconds is a starting operational cadence, not a guarantee of tick-level capture. The collector currently stores closed bars, not every raw tick, and does not yet claim complete gap detection or real-time streaming. Compare stored candles against MT5 before using them in backtests.

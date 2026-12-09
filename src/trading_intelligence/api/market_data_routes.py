@@ -67,7 +67,7 @@ def get_collector_runs(
 def get_persisted_candle_gaps(
     symbol: str,
     timeframe: str = Query(default="M5", min_length=2, max_length=3),
-    calendar: Literal["continuous", "weekdays"] = Query(...),
+    calendar: Literal["continuous", "weekdays", "exness_xauusd"] = Query(...),
     broker: str = Query(default="Exness-Demo", min_length=1, max_length=64),
     limit: int = Query(default=5000, ge=2, le=20000),
     session: Session = Depends(get_db),
@@ -99,8 +99,9 @@ def get_persisted_candle_gaps(
         "gap_count": len(gaps),
         "gaps": gaps,
         "note": (
-            "Calendar is an explicit approximation. Configure the broker's actual "
-            "trading sessions and holidays before treating gaps as confirmed data loss."
+            "Calendar is an explicit approximation. Exness XAUUSD session hours are "
+            "based on the symbol specification and may change for holidays or "
+            "daylight-saving/session updates; verify the current broker schedule."
         ),
     }
 

@@ -189,6 +189,7 @@ def run_once(
                     "PermissionError",
                     "ValueError",
                     "VideoIntegrityError",
+                    "VideoStorageError",
                 }:
                     raise ValueError(message)
                 raise RuntimeError(message)

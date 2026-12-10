@@ -73,7 +73,6 @@ def review_frame_evidence(
         )
         start = frame_time - timedelta(seconds=lookback_seconds)
         end = frame_time + timedelta(seconds=timeframe_seconds)
-        candles: list[dict[str, Any]] = []
         try:
             candles = candle_provider.fetch_candles(
                 symbol=symbol,

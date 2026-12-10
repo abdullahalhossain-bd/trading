@@ -57,7 +57,10 @@ def review_uncertain_chart_frame(
             "are visually legible, which appear to be OCR mistakes or overlays, and why. "
             "Do not guess unreadable digits. Distinguish axis ticks from current-price labels, "
             "crosshair, drawing labels, and UI text. Historical candle data is context only, "
-            "not proof of the axis scale. Return concise JSON with keys: visible_axis_labels, "
+            "not proof of the axis scale. A candle containing the frame time may include " 
+            "later high/low/close movement; prefer previous_closed_candle for no-look-ahead " 
+            "comparison. Never use a later candle close as the frame-time price. Return concise "
+            "JSON with keys: visible_axis_labels, "
             "ambiguous_regions, likely_ocr_errors, visual_observations, limitations."
         ),
         "ocr_candidates": ocr_candidates,

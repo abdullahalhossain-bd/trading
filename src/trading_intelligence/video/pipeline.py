@@ -478,6 +478,7 @@ def _process_multimodal_chunk(
                 "recording_started_at": _market_timestamp_iso(market_video.recorded_at),
                 "upload_published_at": (
                     _market_timestamp_iso(source_metadata.get("release_timestamp"))
+                    or _market_timestamp_iso(source_metadata.get("timestamp"))
                     or _market_timestamp_iso(source_metadata.get("published_at"))
                     or _market_timestamp_iso(market_video.created_at)
                 ),

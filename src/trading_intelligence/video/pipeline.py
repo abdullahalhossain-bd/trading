@@ -36,7 +36,7 @@ from trading_intelligence.video.stage_checkpoints import (
     fingerprint_for,
     write_json_atomic,
 )
-from trading_intelligence.video.storage import VideoStorage
+from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
@@ -794,6 +794,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if state.get("status") == "completed_needs_review":
                 return
             source_path = storage.resolve_uri(video.storage_uri)
+            if video.sha256 and not storage.verify_integrity(video.storage_uri, video.sha256):
+                raise VideoIntegrityError(
+                    "Stored original video checksum does not match its ingestion record."
+                )
+            storage.ensure_available_space()
             _progress(session, video_id, "processing", "probe", completed)
 
         should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(

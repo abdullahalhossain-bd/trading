@@ -44,9 +44,7 @@ def main() -> None:
         import_paths = dict(_mapping(item, label="--timeframe") for item in args.timeframe)
         intervals = {
             name: int(value)
-            for name, value in (
-                _mapping(item, label="--interval") for item in args.interval
-            )
+            for name, value in (_mapping(item, label="--interval") for item in args.interval)
         }
         if len(import_paths) != len(args.timeframe) or len(intervals) != len(args.interval):
             raise MarketDataBundleError("Duplicate timeframe names are not allowed.")

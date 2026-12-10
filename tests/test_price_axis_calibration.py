@@ -46,7 +46,6 @@ def test_robust_price_axis_calibration_rejects_non_finite_anchor() -> None:
         )
 
 
-
 def _axis_word(text: str, y: int, *, x: int = 930, confidence: float = 0.96) -> dict:
     return {
         "text": text,
@@ -88,9 +87,7 @@ def test_ocr_price_axis_extraction_fails_closed_on_low_confidence_or_bad_scale()
         _axis_word("2040.0", 300, confidence=0.4),
     ]
     assert (
-        extract_price_axis_calibration(low_confidence, image_width=1000, image_height=500)[
-            "status"
-        ]
+        extract_price_axis_calibration(low_confidence, image_width=1000, image_height=500)["status"]
         == "rejected"
     )
 
@@ -100,9 +97,7 @@ def test_ocr_price_axis_extraction_fails_closed_on_low_confidence_or_bad_scale()
         _axis_word("2048.0", 300),
     ]
     assert (
-        extract_price_axis_calibration(non_linear, image_width=1000, image_height=500)[
-            "status"
-        ]
+        extract_price_axis_calibration(non_linear, image_width=1000, image_height=500)["status"]
         == "rejected"
     )
 
@@ -117,8 +112,6 @@ def test_ocr_price_axis_extraction_ignores_numbers_outside_right_scale() -> None
         _axis_word("2045.0", 200, x=500),
         _axis_word("2040.0", 300, x=500),
     ]
-    result = extract_price_axis_calibration(
-        words, image_width=1000, image_height=500
-    )
+    result = extract_price_axis_calibration(words, image_width=1000, image_height=500)
     assert result["status"] == "rejected"
     assert result["reason"] == "fewer_than_three_distinct_axis_labels"

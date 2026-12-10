@@ -44,6 +44,7 @@ def import_youtube_video(
     """Import one user-provided YouTube video into the same local pipeline as uploads."""
     storage = VideoStorage()
     storage.root.mkdir(parents=True, exist_ok=True)
+    storage.ensure_available_space()
     stored = None
     try:
         with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:

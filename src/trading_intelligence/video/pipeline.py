@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
@@ -32,6 +33,45 @@ from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
+
+def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
+    """Insert or update an event by its deterministic idempotency key."""
+    key = event.idempotency_key
+    if not key:
+        session.add(event)
+        return event
+
+    def update_existing(existing: VideoEvent) -> VideoEvent:
+        for field in (
+            "event_type",
+            "timestamp_ms",
+            "end_timestamp_ms",
+            "description",
+            "payload",
+            "confidence",
+        ):
+            setattr(existing, field, getattr(event, field))
+        return existing
+
+    existing = session.scalar(
+        select(VideoEvent).where(VideoEvent.idempotency_key == key)
+    )
+    if existing is not None:
+        return update_existing(existing)
+
+    try:
+        with session.begin_nested():
+            session.add(event)
+            session.flush()
+        return event
+    except IntegrityError:
+        existing = session.scalar(
+            select(VideoEvent).where(VideoEvent.idempotency_key == key)
+        )
+        if existing is None:
+            raise
+        return update_existing(existing)
+
 STAGES = [
     "probe",
     "extract_frames",
@@ -254,8 +294,9 @@ def _process_multimodal_chunk(
         )
         visual_events = visual["events"]
         with factory() as session:
-            for item in visual_events:
-                session.add(
+            for event_index, item in enumerate(visual_events):
+                _upsert_video_event(
+                    session,
                     VideoEvent(
                         video_id=video_id,
                         event_type=item["event_type"],
@@ -263,7 +304,8 @@ def _process_multimodal_chunk(
                         description=item["description"],
                         payload=item["payload"],
                         confidence=None,
-                    )
+                        idempotency_key=f"video:{video_id}:visual:{chunk_index}:{event_index}",
+                    ),
                 )
             session.commit()
     except Exception as exc:
@@ -297,7 +339,8 @@ def _process_multimodal_chunk(
                 "pts_mapping_delta_ms": None,
             }
             with factory() as session:
-                session.add(
+                _upsert_video_event(
+                    session,
                     VideoEvent(
                         video_id=video_id,
                         event_type="chart_ocr_observation",
@@ -313,7 +356,8 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=None,
-                    )
+                        idempotency_key=f"video:{video_id}:ocr:{frame_index}",
+                    ),
                 )
                 video = session.get(Video, video_id)
                 calibration = result.get("price_axis_calibration") or {}
@@ -401,7 +445,7 @@ def _process_multimodal_chunk(
                 lines_sent_to_ai += frame_line_count
             else:
                 lines_not_sent_to_ai += frame_line_count
-            for zone in zone_result.get("zones", []):
+            for zone_index, zone in enumerate(zone_result.get("zones", [])):
                 zone_count += 1
                 zone_events.append(
                     VideoEvent(
@@ -430,6 +474,7 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),
+                        idempotency_key=f"video:{video_id}:zone:{frame_index}:{zone_index}",
                     )
                 )
         except Exception as exc:
@@ -442,7 +487,8 @@ def _process_multimodal_chunk(
             )
     if zone_events:
         with factory() as session:
-            session.add_all(zone_events)
+            for event in zone_events:
+                _upsert_video_event(session, event)
             session.commit()
     zone_summary = {
         "frames_inspected_locally": len(zone_frames),

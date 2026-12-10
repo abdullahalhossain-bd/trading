@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from trading_intelligence.video import media_validation

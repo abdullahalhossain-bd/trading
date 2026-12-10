@@ -116,5 +116,26 @@ operator-tested backup/restore procedure.
 - Phase 2 implementation is on branch feat/video-ingestion-phase2-durable-jobs (CI: 379 tests passed).
 - Phase 3 implementation is on branch feat/video-ingestion-phase3-stage-recovery (CI: 386 tests passed).
 - Phase 4 implementation is on branch feat/video-ingestion-phase4-resource-safety (CI: 395 tests passed).
-- Phase 5 remains incomplete until end-to-end fault-injection tests are implemented and pass.
+- Phase 5 implementation is on branch feat/video-ingestion-phase5-e2e-acceptance (CI: 401 passed, 0 skipped; FFmpeg/FFprobe-backed upload-to-worker E2E and corrupt-media tests ran).
 - No claim of 100% backend/video-ingestion completion is made by this plan.
+
+
+### Additional integration gates
+- PostgreSQL 16 CI service runs the Alembic head migration and concurrent worker-claim integration test; SQLite-only tests are not treated as proof of PostgreSQL locking behavior.
+- Real-media acceptance covers MP4, MKV, MOV, silent MP4, variable-frame-rate MP4, corrupt MP4, API-client restart between enqueue and worker execution, and durable final observation-ledger creation.
+- CI installs FFmpeg/FFprobe explicitly; a missing binary must not silently skip these media tests in the hosted CI job.
+- Production multi-host contention, actual OS-process kill/restart against a persistent deployment volume, large real-world long-form videos, and hardware-specific CPU/RAM/disk limits remain deployment acceptance tasks; CI fixtures do not prove those production properties.
+
+
+### External implementation references reviewed
+- FFmpeg/FFprobe — container and stream probing, machine-readable metadata, and invalid-input failure behavior: https://ffmpeg.org/ffprobe.html
+- Dramatiq — idempotent background actors, bounded retries, exponential backoff, and dead-letter handling: https://dramatiq.io/guide.html
+- Prefect — persisted task results, per-stage retries, run history, and resuming downstream work from successful stages: https://www.prefect.io/solutions/durable-execution
+
+These projects are architectural references only. This repository keeps its own SQLAlchemy/Alembic-backed job and stage tables; no runtime dependency on Dramatiq or Prefect was introduced. PostgreSQL-specific locking is tested separately from SQLite unit tests.
+
+
+### PostgreSQL worker contention stress gate
+- The PostgreSQL integration test now starts eight independent worker sessions against eight queued jobs while the global capacity is four.
+- It asserts exactly four distinct jobs are leased concurrently, exactly four worker slots and running jobs are active, then completes that wave and verifies the released slots admit the remaining four jobs exactly once.
+- This is a deterministic concurrency regression test, not a substitute for multi-host soak testing or a production process-kill test.

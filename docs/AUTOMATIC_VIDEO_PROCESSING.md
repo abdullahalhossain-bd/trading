@@ -140,9 +140,12 @@ signals and order execution must remain disabled.
 ## Durable job management
 
 Upload and YouTube ingestion now insert a durable processing-job row in the same
-database transaction as the video record. The job has a unique video + pipeline
-version idempotency key, attempt count, retry schedule and worker lease. Repeated
-process requests return the existing job instead of starting a second copy.
+database transaction as the video record. Upload content is deduplicated by
+SHA-256; the unique content identity on the source row closes concurrent upload
+races, and repeated identical uploads reuse the original video and job. The job
+has a unique video + pipeline version idempotency key, attempt count, retry
+schedule and worker lease. Repeated process requests return the existing job
+instead of starting a second copy.
 
 The API no longer executes the critical pipeline through FastAPI BackgroundTasks.
 Run the worker separately after applying database migrations:

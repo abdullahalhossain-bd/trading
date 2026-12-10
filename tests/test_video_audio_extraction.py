@@ -23,9 +23,19 @@ pytestmark = pytest.mark.skipif(not FFMPEG or not FFPROBE, reason="FFmpeg/FFprob
 def make_video(path: Path, *, duration: int = 4, audio: str = "sine") -> Path:
     if audio == "none":
         command = [
-            FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", f"color=c=black:s=320x240:r=10:d={duration}",
-            "-c:v", "mpeg4", "-y", str(path),
+            FFMPEG,
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=black:s=320x240:r=10:d={duration}",
+            "-c:v",
+            "mpeg4",
+            "-y",
+            str(path),
         ]
     else:
         source = (
@@ -34,10 +44,26 @@ def make_video(path: Path, *, duration: int = 4, audio: str = "sine") -> Path:
             else f"sine=frequency=1000:sample_rate=44100:duration={duration}"
         )
         command = [
-            FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", f"color=c=black:s=320x240:r=10:d={duration}",
-            "-f", "lavfi", "-i", source, "-shortest", "-c:v", "mpeg4",
-            "-c:a", "aac", "-y", str(path),
+            FFMPEG,
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=black:s=320x240:r=10:d={duration}",
+            "-f",
+            "lavfi",
+            "-i",
+            source,
+            "-shortest",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            "-y",
+            str(path),
         ]
     subprocess.run(command, check=True, capture_output=True)
     return path

@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from trading_intelligence.core.settings import get_settings
@@ -315,6 +315,19 @@ def _process_multimodal_chunk(
             )
         if not should_execute:
             return previous_result
+        with factory() as session:
+            prefixes = (
+                f"video:{video_id}:visual:{chunk_index}:%",
+                f"video:{video_id}:ocr:{chunk_index}:%",
+                f"video:{video_id}:zone:{chunk_index}:%",
+            )
+            session.execute(
+                delete(VideoEvent).where(
+                    VideoEvent.video_id == video_id,
+                    or_(*(VideoEvent.idempotency_key.like(prefix) for prefix in prefixes)),
+                )
+            )
+            session.commit()
     _persist_chunk_state(
         video_id,
         chunk_index,
@@ -397,7 +410,7 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=None,
-                        idempotency_key=f"video:{video_id}:ocr:{frame_index}",
+                        idempotency_key=f"video:{video_id}:ocr:{chunk_index}:{frame_index}",
                     ),
                 )
                 video = session.get(Video, video_id)
@@ -515,7 +528,7 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),
-                        idempotency_key=f"video:{video_id}:zone:{frame_index}:{zone_index}",
+                        idempotency_key=f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}",
                     )
                 )
         except Exception as exc:

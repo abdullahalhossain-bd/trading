@@ -30,14 +30,10 @@ def _probe_metadata(**overrides):
     return result
 
 
-def test_validate_video_file_extracts_container_video_and_audio_metadata(
-    monkeypatch, tmp_path
-):
+def test_validate_video_file_extracts_container_video_and_audio_metadata(monkeypatch, tmp_path):
     path = tmp_path / "valid.mp4"
     path.write_bytes(b"media")
-    monkeypatch.setattr(
-        media_validation, "probe_video", lambda _path: _probe_metadata()
-    )
+    monkeypatch.setattr(media_validation, "probe_video", lambda _path: _probe_metadata())
 
     result = media_validation.validate_video_file(path)
 

@@ -111,7 +111,7 @@ def _run_one(
     )
     if transcript_output is not None:
         transcript_output.parent.mkdir(parents=True, exist_ok=True)
-        transcript_output.write_text(result["transcript_text"] + "\\n", encoding="utf-8")
+        transcript_output.write_text(result["transcript_text"] + "\n", encoding="utf-8")
     return result
 
 
@@ -205,7 +205,7 @@ def main() -> int:
     rendered = json.dumps(output, ensure_ascii=False, indent=2)
     if args.json_output:
         args.json_output.parent.mkdir(parents=True, exist_ok=True)
-        args.json_output.write_text(rendered + "\\n", encoding="utf-8")
+        args.json_output.write_text(rendered + "\n", encoding="utf-8")
     print(rendered)
     return 0
 

@@ -363,8 +363,18 @@ def test_real_mkv_mov_silent_and_variable_frame_rate_media_are_validated(monkeyp
 
     for output in (mkv, mov):
         result = subprocess.run(
-            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(base_mp4),
-             "-c", "copy", "-y", str(output)],
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(base_mp4),
+                "-c",
+                "copy",
+                "-y",
+                str(output),
+            ],
             capture_output=True,
             text=True,
             timeout=45,

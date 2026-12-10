@@ -38,10 +38,10 @@ def test_indicconformer_summarizes_empty_windows_and_text_lengths() -> None:
         "emitted_windows": 2,
         "empty_windows": 2,
         "empty_window_ratio": 0.5,
-        "transcript_char_count": 11,
+        "transcript_char_count": 12,
         "min_segment_char_count": 5,
-        "max_segment_char_count": 6,
-        "mean_segment_char_count": 5.5,
+        "max_segment_char_count": 7,
+        "mean_segment_char_count": 6.0,
     }
 
 

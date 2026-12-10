@@ -98,7 +98,6 @@ def test_detect_visual_events_uses_source_pts_when_available(monkeypatch, tmp_pa
     )
 
 
-
 def test_detect_visual_events_processes_only_requested_chunk_frames(monkeypatch, tmp_path) -> None:
     install_fake_cv2(monkeypatch)
     for index in range(1, 5):

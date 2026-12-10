@@ -176,7 +176,7 @@ def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
     ]
     symbol = ""
     timeframe = ""
-    calibration = metadata.get("chart_calibration")
+    calibration = metadata.get("chart_calibration") or metadata.get("ocr_price_axis_calibration")
     price_scale_signature = ""
     if isinstance(calibration, dict):
         anchors = calibration.get("price_axis_anchors")
@@ -222,6 +222,13 @@ def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
             timeframe = f"{item['timeframe_seconds']}s"
     return symbol.strip(), timeframe.strip(), price_scale_signature
 
+
+
+def metadata_has_explicit_calibration(metadata_value: Any) -> bool:
+    """Preserve caller-supplied calibration over automatically inferred OCR data."""
+    metadata = dict(metadata_value or {})
+    calibration = metadata.get("chart_calibration")
+    return isinstance(calibration, dict) and bool(calibration.get("calibration_id"))
 
 def _process_multimodal_chunk(
     video_id: int,
@@ -315,6 +322,20 @@ def _process_multimodal_chunk(
                         confidence=None,
                     )
                 )
+                video = session.get(Video, video_id)
+                calibration = result.get("price_axis_calibration") or {}
+                if (
+                    video is not None
+                    and calibration.get("status") == "calibrated_needs_visual_review"
+                    and not metadata_has_explicit_calibration(video.metadata_json)
+                ):
+                    metadata = dict(video.metadata_json or {})
+                    metadata["ocr_price_axis_calibration"] = {
+                        **calibration,
+                        "source_frame_index": frame_index,
+                        "source_timestamp_ms": timestamp["timestamp_ms"],
+                    }
+                    video.metadata_json = metadata
                 session.commit()
             completed_ocr += 1
         except Exception as exc:

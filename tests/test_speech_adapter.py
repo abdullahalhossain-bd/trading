@@ -117,3 +117,45 @@ def test_transcribe_audio_rejects_unsafe_beam_size(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="cpu_threads"):
         speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)
+
+
+
+def test_transcribe_audio_parallel_workers_preserve_source_order(
+    monkeypatch, tmp_path: Path
+) -> None:
+    class FakeSegment:
+        start = 0.0
+        end = 1.0
+        text = "gold"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    class FakeModel:
+        def __init__(self, model_size, device, compute_type, **kwargs):
+            assert kwargs["num_workers"] == 2
+
+        def transcribe(self, audio_path, **kwargs):
+            # Complete chunks out of order to prove output order is deterministic.
+            import time
+
+            if "00000" in audio_path:
+                time.sleep(0.02)
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="en", language_probability=0.99
+            )
+
+    chunks = [
+        tmp_path / "chunk_00000.wav",
+        tmp_path / "chunk_00001.wav",
+        tmp_path / "chunk_00002.wav",
+    ]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav", chunk_seconds=60, workers=2
+    )
+
+    assert result["workers"] == 2
+    assert [segment["chunk_index"] for segment in result["segments"]] == [0, 1, 2]
+    assert [segment["start_ms"] for segment in result["segments"]] == [0, 60000, 120000]

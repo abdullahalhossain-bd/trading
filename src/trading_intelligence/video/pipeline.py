@@ -20,11 +20,11 @@ from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_evidence_review import review_frame_evidence
-from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
 )
+from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
@@ -511,7 +511,8 @@ def _process_multimodal_chunk(
             fields = result.get("fields") or {}
             symbols = fields.get("symbols") if isinstance(fields, dict) else []
             timeframes = fields.get("timeframes") if isinstance(fields, dict) else []
-            symbol = market_symbol or (symbols[0] if isinstance(symbols, list) and len(symbols) == 1 else "")
+            detected_symbol = symbols[0] if isinstance(symbols, list) and len(symbols) == 1 else ""
+            symbol = market_symbol or detected_symbol
             timeframe = market_timeframe or (
                 timeframes[0] if isinstance(timeframes, list) and len(timeframes) == 1 else ""
             )
@@ -528,7 +529,9 @@ def _process_multimodal_chunk(
                     try:
                         market_candle_provider = MetaTrader5HistoricalCandleProvider()
                     except Exception as provider_error:
-                        logger.warning("Historical candle provider unavailable: %s", provider_error)
+                        logger.warning(
+                            "Historical candle provider unavailable: %s", provider_error
+                        )
                 try:
                     review = review_frame_evidence(
                         image_path=frame_path,

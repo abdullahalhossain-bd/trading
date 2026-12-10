@@ -41,11 +41,16 @@ def _valid_segments(geometry: dict[str, Any]) -> list[dict[str, float]] | None:
             return None
         # Canonical endpoint order makes reversed Hough segments equivalent.
         endpoints = sorted(((x1, y1), (x2, y2)))
-        segments.append({
-            "x1": endpoints[0][0], "y1": endpoints[0][1],
-            "x2": endpoints[1][0], "y2": endpoints[1][1],
-            "length": length, "angle": angle % 180.0,
-        })
+        segments.append(
+            {
+                "x1": endpoints[0][0],
+                "y1": endpoints[0][1],
+                "x2": endpoints[1][0],
+                "y2": endpoints[1][1],
+                "length": length,
+                "angle": angle % 180.0,
+            }
+        )
     return segments
 
 
@@ -55,9 +60,14 @@ def _geometry_signature(geometry: dict[str, Any]) -> str | None:
         return None
     # Coarse bucket is only an index. A hit is always verified against stored geometry.
     features = [
-        [round(item["x1"] / 0.04), round(item["y1"] / 0.04),
-         round(item["x2"] / 0.04), round(item["y2"] / 0.04),
-         round(item["angle"] / 5), round(item["length"] / 0.04)]
+        [
+            round(item["x1"] / 0.04),
+            round(item["y1"] / 0.04),
+            round(item["x2"] / 0.04),
+            round(item["y2"] / 0.04),
+            round(item["angle"] / 5),
+            round(item["length"] / 0.04),
+        ]
         for item in segments
     ]
     features.sort()
@@ -89,7 +99,9 @@ def _segment_distance(left: dict[str, float], right: dict[str, float]) -> float 
     )
     angle_delta = abs(left["angle"] - right["angle"])
     angle_delta = min(angle_delta, 180.0 - angle_delta)
-    length_delta = abs(left["length"] - right["length"]) / max(left["length"], right["length"])
+    length_delta = abs(left["length"] - right["length"]) / max(
+        left["length"], right["length"]
+    )
     if (
         endpoint_error > _ENDPOINT_TOLERANCE
         or angle_delta > _ANGLE_TOLERANCE_DEGREES
@@ -153,6 +165,7 @@ def lookup_known_zones(
     key, entry = matches[0]
     return {**entry, "memory_key": key, "memory_match": "verified_near_geometry"}
 
+
 def remember_zones(
     path: Path,
     *,
@@ -193,12 +206,18 @@ def remember_zones(
             registry = {"version": _MEMORY_VERSION, "entries": {}}
         entries = registry["entries"]
         previous = entries.get(key, {})
-        provenance = list(previous.get("provenance", [])) if isinstance(previous, dict) else []
-        provenance.append({
-            "video_id": video_id,
-            "frame_index": frame_index,
-            "observed_at": datetime.now(UTC).isoformat(),
-        })
+        provenance = (
+            list(previous.get("provenance", []))
+            if isinstance(previous, dict)
+            else []
+        )
+        provenance.append(
+            {
+                "video_id": video_id,
+                "frame_index": frame_index,
+                "observed_at": datetime.now(UTC).isoformat(),
+            }
+        )
         entries[key] = {
             "symbol": symbol.strip().upper(),
             "timeframe": timeframe.strip().lower(),

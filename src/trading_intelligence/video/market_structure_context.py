@@ -180,9 +180,15 @@ def analyze_frame_market_structure(
             "execution_authorized": False,
         },
         "limitations": [
-            "Internal and external swing scales are configurable heuristics, not universal ICT definitions.",
+            (
+                "Internal and external swing scales are configurable heuristics, "
+                "not universal ICT definitions."
+            ),
             "MSS is reported only as a candidate sweep-displacement-CHoCH sequence.",
-            "Premium/discount requires explicit dealing-range anchors; arbitrary lookback extremes are not assumed.",
+            (
+                "Premium/discount requires explicit dealing-range anchors; arbitrary "
+                "lookback extremes are not assumed."
+            ),
             "Fibonacci requires explicit chart anchors and is not inferred from OHLC alone.",
             "Broker-feed differences, spread and candle construction can change structure results.",
         ],

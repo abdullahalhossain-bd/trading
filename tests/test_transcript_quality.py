@@ -1,3 +1,4 @@
+from scripts.benchmark_speech import evaluate_reference
 from scripts.evaluate_transcript import error_rate
 from trading_intelligence.video.language_detection import analyze_script_quality
 from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
@@ -55,7 +56,7 @@ def test_multilingual_script_diagnostics_allow_code_switching():
 
 
 def test_refinement_preserves_raw_asr_text():
-    original = [{"text": "  hello\n gold  "}]
+    original = [{"text": "  hello\\n gold  "}]
     refined = refine_segments(original)
     assert refined[0]["text"] == original[0]["text"]
     assert refined[0]["display_text"] == "hello gold"
@@ -68,7 +69,7 @@ def test_timestamped_transcript_formatter_creates_readable_paragraphs():
             {"start_ms": 3661000, "end_ms": 3663000, "text": "gold"},
         ]
     )
-    assert rendered == "[00:00:01 - 00:00:02] hello\n\n[01:01:01 - 01:01:03] gold\n"
+    assert rendered == "[00:00:01 - 00:00:02] hello\\n\\n[01:01:01 - 01:01:03] gold\\n"
 
 
 def test_segment_diagnostics_flag_review_candidates_without_deleting_text():
@@ -88,3 +89,10 @@ def test_wer_cer_evaluation_is_reference_based():
     assert result["wer"] == 1 / 3
     assert result["cer"] > 0
     assert result["reference_required"] is True
+
+
+def test_benchmark_reference_metrics_are_independent_of_asr_confidence():
+    result = evaluate_reference("gold buy now", "gold sell now")
+    assert result["wer"]["rate"] == 1 / 3
+    assert result["cer"]["rate"] > 0
+    assert result["reference_type"] == "user_supplied_human_reviewed_transcript"

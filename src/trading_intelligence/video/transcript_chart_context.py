@@ -56,7 +56,7 @@ def transcript_context_for_frame(
     has_fib = bool(_FIB_RE.search(combined))
     has_fib_level = bool(_FIB_LEVEL_RE.search(combined))
 
-    cues = []
+    cues: list[str] = []
     if has_sweep and has_wick:
         cues.append("possible_wick_sweep_discussion")
     if has_sweep and has_liquidity:

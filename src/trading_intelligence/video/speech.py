@@ -133,6 +133,7 @@ def _transcribe_chunk(
     min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
+
     def run(candidate_language: str | None):
         from trading_intelligence.video.speech_runtime import ensure_available_ram
 
@@ -154,8 +155,7 @@ def _transcribe_chunk(
         auto_segments, auto_info = run(None)
         if (
             auto_segments
-            and float(auto_info.language_probability)
-            >= float(info.language_probability) + 0.15
+            and float(auto_info.language_probability) >= float(info.language_probability) + 0.15
         ):
             raw_segments, info = auto_segments, auto_info
             language_fallback = True
@@ -340,9 +340,7 @@ def transcribe_audio(
                             chunk_index, checkpoint_path = futures.pop(future)
                             result = future.result()
                             if checkpoint_path is not None:
-                                result["chunk_sha256"] = _audio_fingerprint(
-                                    pending[chunk_index][0]
-                                )
+                                result["chunk_sha256"] = _audio_fingerprint(pending[chunk_index][0])
                                 _write_chunk_checkpoint(checkpoint_path, result)
                             chunk_results[chunk_index] = result
                             if progress_callback is not None:
@@ -385,10 +383,9 @@ def transcribe_audio(
                 if chunk_index == 0 or detected_language is None:
                     detected_language = info_language
                 all_segments.extend(result["segments"])
-            language_probability = (
-                sum(item["language_probability"] for item in language_observations)
-                / len(language_observations)
-            )
+            language_probability = sum(
+                item["language_probability"] for item in language_observations
+            ) / len(language_observations)
     except SpeechRecognitionUnavailableError:
         raise
     except (SpeechRecognitionBusyError, InsufficientMemoryError):
@@ -428,9 +425,7 @@ def transcribe_audio(
         "language_fallback_count": sum(
             1 for item in language_observations if item["language_fallback"]
         ),
-        "languages_detected": sorted(
-            {item["language"] for item in language_observations}
-        ),
+        "languages_detected": sorted({item["language"] for item in language_observations}),
         "timeline": {"origin": "source_video_start", "unit": "milliseconds"},
         "segments": all_segments,
     }

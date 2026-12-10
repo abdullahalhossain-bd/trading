@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -183,6 +184,63 @@ def _transcribe_chunk(
     }
 
 
+def _detect_audio_silence(audio_path: Path) -> tuple[float | None, list[dict[str, float]]]:
+    """Return source duration and FFmpeg silence intervals without changing audio."""
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    if ffmpeg is None or ffprobe is None:
+        return None, []
+    try:
+        probe = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path)],
+            check=False, capture_output=True, text=True, timeout=30)
+        duration = float(probe.stdout.strip()) if probe.returncode == 0 else None
+        result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", str(audio_path),
+            "-af", "silencedetect=noise=-40dB:d=2", "-f", "null", "-"],
+            check=False, capture_output=True, text=True, timeout=3600)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, []
+    if result.returncode != 0:
+        return duration, []
+    starts = [float(v) for v in re.findall(r"silence_start: ([0-9.]+)", result.stderr)]
+    ends = [float(v) for v in re.findall(r"silence_end: ([0-9.]+)", result.stderr)]
+    intervals = []
+    for i, start in enumerate(starts):
+        end = ends[i] if i < len(ends) else duration
+        if end is not None and end > start:
+            intervals.append({"start_seconds": start, "end_seconds": min(end, duration or end)})
+    return duration, intervals
+
+
+def _speech_coverage_diagnostics(segments: list[dict[str, Any]], duration: float | None,
+                                 silences: list[dict[str, float]]) -> dict[str, Any]:
+    """Flag long transcript gaps not substantially explained by detected silence."""
+    if not duration or duration <= 0:
+        return {"available": False, "unexplained_gap_count": 0, "unexplained_gaps": []}
+    valid = [x for x in segments if isinstance(x.get("start_ms"), (int, float))
+             and isinstance(x.get("end_ms"), (int, float))]
+    valid.sort(key=lambda x: x["start_ms"])
+    gaps, cursor = [], 0.0
+    for item in valid:
+        start = max(0.0, min(duration, float(item["start_ms"]) / 1000))
+        end = max(start, min(duration, float(item["end_ms"]) / 1000))
+        if start - cursor >= 20.0:
+            gaps.append((cursor, start))
+        cursor = max(cursor, end)
+    if duration - cursor >= 20.0:
+        gaps.append((cursor, duration))
+    unexplained = []
+    for start, end in gaps:
+        span = end - start
+        silent = sum(max(0.0, min(end, x["end_seconds"]) - max(start, x["start_seconds"]))
+                     for x in silences)
+        ratio = silent / span
+        if ratio < 0.5:
+            unexplained.append({"start_seconds": round(start, 3), "end_seconds": round(end, 3),
+                "duration_seconds": round(span, 3), "detected_silence_ratio": round(ratio, 3)})
+    return {"available": True, "long_gap_threshold_seconds": 20,
+        "silence_threshold": "-40dB for at least 2 seconds",
+        "unexplained_gap_count": len(unexplained), "unexplained_gaps": unexplained,
+        "review_required": bool(unexplained), "policy": "flag_only_never_auto_fill_or_delete"}
 def _speech_quality_diagnostics(segments: list[dict[str, Any]]) -> dict[str, Any]:
     """Flag suspicious ASR output for review without deleting potentially valid speech."""
     flagged_indices: set[int] = set()
@@ -469,6 +527,7 @@ def transcribe_audio(
         finally:
             release_asr_slot()
 
+    audio_duration_seconds, silence_intervals = _detect_audio_silence(audio_path)
     return {
         "language": detected_language or "unknown",
         "language_probability": language_probability,
@@ -491,4 +550,7 @@ def transcribe_audio(
         "timeline": {"origin": "source_video_start", "unit": "milliseconds"},
         "segments": all_segments,
         "quality_diagnostics": _speech_quality_diagnostics(all_segments),
+        "coverage_diagnostics": _speech_coverage_diagnostics(
+            all_segments, audio_duration_seconds, silence_intervals
+        ),
     }

@@ -128,7 +128,7 @@ def detect_horizontal_zone_candidates(
             length = math.hypot(dx, dy)
             angle = abs(math.degrees(math.atan2(dy, dx)))
             angle = min(angle, abs(180.0 - angle))
-            if length < (x1 - x0) * min_line_fraction or angle > 2.5:
+            if angle > 2.5:
                 continue
             horizontal.append(
                 {
@@ -167,9 +167,18 @@ def detect_horizontal_zone_candidates(
         span = max(item["x2"] for item in group) - min(item["x1"] for item in group)
         ink_coverage_ratio = covered_length / max(1.0, span)
         coverage_ratio = span / max(1, x1 - x0)
-        # Dotted price/crosshair lines fragment into separated Hough runs.
-        # Do not promote sparse runs to level candidates.
-        if coverage_ratio < 0.07 or ink_coverage_ratio < 0.55:
+        min_contiguous_length = (x1 - x0) * min_line_fraction
+        longest_contiguous_run = max(
+            (end - start for start, end in merged), default=0.0
+        )
+        # Dotted/crosshair lines can produce many short Hough fragments whose
+        # combined span looks long. Require at least one genuinely long,
+        # contiguous run before promoting a group to a price-level candidate.
+        if (
+            longest_contiguous_run < min_contiguous_length
+            or coverage_ratio < 0.07
+            or ink_coverage_ratio < 0.55
+        ):
             dashed_like_group_count += 1
             continue
         confidence = min(0.65, 0.25 + 0.2 * min(len(group), 3) + 0.2 * coverage_ratio)

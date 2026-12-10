@@ -487,6 +487,16 @@ def _process_multimodal_chunk(
     market_symbol, market_timeframe, _ = _zone_memory_context(video_id)
     market_candle_provider = None
     market_provider_attempted = False
+    muse_review_limit = get_settings().video_muse_review_max_frames_per_chunk
+    muse_review_indices: set[int] = set()
+    if muse_review_limit > 0 and selected_indices:
+        sample_count = min(muse_review_limit, len(selected_indices))
+        muse_review_indices = {
+            selected_indices[
+                round(index * (len(selected_indices) - 1) / max(sample_count - 1, 1))
+            ]
+            for index in range(sample_count)
+        }
     timeframe_seconds_map = {
         "M1": 60,
         "M5": 300,
@@ -553,6 +563,7 @@ def _process_multimodal_chunk(
                         muse_api_key=get_settings().openrouter_api_key,
                         muse_model=get_settings().openrouter_zone_model,
                         frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
+                        allow_muse_review=frame_index in muse_review_indices,
                     )
                     result["market_evidence_review"] = review
                 except Exception as review_error:

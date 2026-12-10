@@ -82,7 +82,8 @@ def review_frame_evidence(
             }
     enriched_candidates = compare_axis_candidates_to_candle(ocr_candidates, candle_match)
     uncertain = bool(rejection_reason) or any(
-        item.get("market_context") == "outside_candle_range" for item in enriched_candidates
+        item.get("market_context") == "outside_previous_closed_candle_range"
+        for item in enriched_candidates
     )
     muse = (
         review_uncertain_chart_frame(

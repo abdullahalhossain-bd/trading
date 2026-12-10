@@ -14,7 +14,10 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
-from trading_intelligence.video.language_detection import analyze_script_quality\nfrom trading_intelligence.video.transcript_formatting import format_timestamped_transcript\nfrom trading_intelligence.video.transcript_refinement import refine_segments\nfrom trading_intelligence.video.transcript_validation import diagnose_segments\nfrom trading_intelligence.video.speech import (
+from trading_intelligence.video.language_detection import analyze_script_quality
+from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
+from trading_intelligence.video.transcript_refinement import refine_segments
+from trading_intelligence.video.transcript_validation import diagnose_segments\nfrom trading_intelligence.video.speech import (
     ASR_PIPELINE_VERSION,
     DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
     DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
@@ -43,8 +46,17 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
 
 def _validate_transcript(result: dict, audio_duration: float) -> dict:
     """Attach deterministic timestamp and transcript-quality diagnostics."""
-    segments = result.get("segments") or []
+    segments = refine_segments(result.get("segments") or [])
+    result["segments"] = segments
     warnings: list[str] = list(result.get("asr_warnings") or [])
+    script_quality = analyze_script_quality(segments, result.get("language"))
+    segment_diagnostics = diagnose_segments(segments)
+    result["quality_diagnostics"] = {
+        **(result.get("quality_diagnostics") or {}),
+        **script_quality,
+        **segment_diagnostics,
+    }
+    result["transcript_text"] = format_timestamped_transcript(segments)
     invalid_timestamps = 0
     overlaps = 0
     duplicates = 0
@@ -106,6 +118,8 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
     )
     if script_mismatches:
         warnings.append("script_language_mismatch")
+    if segment_diagnostics["long_segment_review_count"]:
+        warnings.append("long_segments_need_review")
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
@@ -113,7 +127,9 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
         "empty_segment_count": empty_segments,
-        "script_mismatch_count": script_mismatches,\n        "long_segment_review_count": segment_diagnostics["long_segment_review_count"],\n        "low_confidence_review_count": segment_diagnostics["low_confidence_review_count"],
+        "script_mismatch_count": script_mismatches,
+        "long_segment_review_count": segment_diagnostics["long_segment_review_count"],
+        "low_confidence_review_count": segment_diagnostics["low_confidence_review_count"],
         "mean_avg_logprob": round(mean_logprob, 4) if mean_logprob is not None else None,
         "mean_no_speech_probability": (
             round(mean_no_speech, 4) if mean_no_speech is not None else None

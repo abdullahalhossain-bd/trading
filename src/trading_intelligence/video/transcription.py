@@ -83,15 +83,21 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         for segment in segments
         if isinstance(segment.get("no_speech_prob"), (int, float))
     ]
+    mean_logprob = sum(logprobs) / len(logprobs) if logprobs else None
+    mean_no_speech = sum(no_speech) / len(no_speech) if no_speech else None
+    if mean_logprob is not None and mean_logprob < -1.0:
+        warnings.append("low_average_log_probability")
+    if mean_no_speech is not None and mean_no_speech > 0.5:
+        warnings.append("high_no_speech_probability")
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
         "invalid_timestamp_count": invalid_timestamps,
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
-        "mean_avg_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
+        "mean_avg_logprob": round(mean_logprob, 4) if mean_logprob is not None else None,
         "mean_no_speech_probability": (
-            round(sum(no_speech) / len(no_speech), 4) if no_speech else None
+            round(mean_no_speech, 4) if mean_no_speech is not None else None
         ),
         "warnings": warnings,
     }

@@ -47,9 +47,7 @@ def test_video_storage_rejects_path_traversal_uri(tmp_path) -> None:
         storage.resolve_uri("local-video://../secret.mp4")
 
 
-def test_video_storage_rejects_upload_when_free_disk_reserve_is_low(
-    monkeypatch, tmp_path
-):
+def test_video_storage_rejects_upload_when_free_disk_reserve_is_low(monkeypatch, tmp_path):
     DiskUsage = namedtuple("DiskUsage", "total used free")
     monkeypatch.setattr(
         "trading_intelligence.video.storage.shutil.disk_usage",
@@ -67,9 +65,7 @@ def test_video_storage_rejects_upload_when_free_disk_reserve_is_low(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_video_storage_cleans_partial_file_if_disk_reserve_drops_mid_upload(
-    monkeypatch, tmp_path
-):
+def test_video_storage_cleans_partial_file_if_disk_reserve_drops_mid_upload(monkeypatch, tmp_path):
     DiskUsage = namedtuple("DiskUsage", "total used free")
     readings = iter([DiskUsage(1000, 100, 900), DiskUsage(1000, 960, 40)])
     monkeypatch.setattr(

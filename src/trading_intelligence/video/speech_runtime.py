@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import gc
+import os
+import tempfile
 import threading
+import time
+from pathlib import Path
 from typing import Any
 
 import psutil
@@ -14,22 +18,89 @@ from trading_intelligence.video.speech import (
 _MODEL_LOCK = threading.Lock()
 _ADMISSION = threading.BoundedSemaphore(1)
 _MODEL: tuple[tuple[Any, ...], Any] | None = None
-_MODEL_MIN_RAM_MB = {
-    "tiny": 512,
-    "base": 768,
-    "small": 1536,
-    "medium": 3072,
-    "large-v3": 6144,
-}
+_PROCESS_LOCK_PATH = Path(tempfile.gettempdir()) / "trading_intelligence_asr.lock"
+_PROCESS_LOCK_HANDLE: Any | None = None
+DEFAULT_MIN_AVAILABLE_RAM_MB = 1536
+
+
+def _try_lock_file(handle: Any) -> None:
+    handle.seek(0)
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock_file(handle: Any) -> None:
+    handle.seek(0)
+    if os.name == "nt":
+        import msvcrt
+
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def acquire_asr_slot(timeout_seconds: float = 60) -> None:
+    """Acquire one ASR slot across both threads and processes on this host.
+
+    The OS releases the file lock if the owning process exits unexpectedly, so
+    a crashed worker cannot leave a permanently stale lock file.
+    """
+    global _PROCESS_LOCK_HANDLE
+    if timeout_seconds < 0:
+        raise ValueError("timeout_seconds must be >= 0")
     if not _ADMISSION.acquire(timeout=timeout_seconds):
-        raise SpeechRecognitionError("ASR admission timed out waiting for the bounded worker slot.")
+        raise SpeechRecognitionError(
+            "ASR admission timed out waiting for another local transcription job."
+        )
+
+    handle = None
+    try:
+        _PROCESS_LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        handle = _PROCESS_LOCK_PATH.open("a+b")
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            handle.write(b"0")
+            handle.flush()
+
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            try:
+                _try_lock_file(handle)
+                _PROCESS_LOCK_HANDLE = handle
+                return
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise SpeechRecognitionError(
+                        "ASR is already running in another process on this computer."
+                    ) from exc
+                time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
+    except Exception:
+        if handle is not None:
+            handle.close()
+        _ADMISSION.release()
+        raise
 
 
 def release_asr_slot() -> None:
-    _ADMISSION.release()
+    """Release the host-wide ASR lock and the in-process admission slot."""
+    global _PROCESS_LOCK_HANDLE
+    handle, _PROCESS_LOCK_HANDLE = _PROCESS_LOCK_HANDLE, None
+    try:
+        if handle is not None:
+            try:
+                _unlock_file(handle)
+            finally:
+                handle.close()
+    finally:
+        _ADMISSION.release()
 
 
 def get_whisper_model(
@@ -39,22 +110,22 @@ def get_whisper_model(
     compute_type: str,
     cpu_threads: int,
     parallel_workers: int,
-    min_available_ram_mb: int = 768,
+    min_available_ram_mb: int = DEFAULT_MIN_AVAILABLE_RAM_MB,
 ) -> Any:
     global _MODEL
     key = (model_size, device, compute_type, cpu_threads, parallel_workers)
     with _MODEL_LOCK:
+        available_mb = psutil.virtual_memory().available / (1024 * 1024)
+        if available_mb < min_available_ram_mb:
+            raise SpeechRecognitionError(
+                f"ASR admission denied: {available_mb:.0f} MiB RAM available; "
+                f"{min_available_ram_mb} MiB required. Close memory-heavy applications "
+                "and retry. The check is a safety gate, not a guarantee against OOM."
+            )
         if _MODEL is not None and _MODEL[0] == key:
             return _MODEL[1]
         _MODEL = None
         gc.collect()
-        available_mb = psutil.virtual_memory().available / (1024 * 1024)
-        required_mb = max(min_available_ram_mb, _MODEL_MIN_RAM_MB.get(model_size, 768))
-        if available_mb < required_mb:
-            raise SpeechRecognitionError(
-                f"ASR admission denied for {model_size}: {available_mb:.0f} MiB RAM available; "
-                f"{required_mb} MiB required."
-            )
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:

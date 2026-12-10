@@ -196,7 +196,6 @@ def test_transcribe_audio_runs_independent_chunks_concurrently(monkeypatch, tmp_
     assert progress_events[-1]["progress_percent"] == 100
 
 
-
 def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, tmp_path: Path):
     audio_path = tmp_path / "audio.wav"
     audio_path.write_bytes(b"stable audio fixture")
@@ -257,7 +256,6 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
     recovered = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
     assert calls == [chunks[1].name]
     assert len(recovered["segments"]) == 2
-
 
 
 def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, tmp_path: Path):

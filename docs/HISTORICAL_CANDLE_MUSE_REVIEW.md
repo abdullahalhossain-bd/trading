@@ -16,7 +16,8 @@ Remote Muse calls are capped by `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` (defaul
 ## Configuration and prerequisites
 
 - `OPENROUTER_API_KEY`: existing OpenRouter secret setting. Keep the real key in local `.env`; never commit it.
-- `OPENROUTER_ZONE_MODEL`: existing model setting; defaults to `meta/muse-ember-1.1:free`. The same configured model is used for ambiguous-frame review.
+- `OPENROUTER_MUSE_MODEL`: dedicated Muse review model; defaults to `meta/muse-ember-1.1:free`.
+- `OPENROUTER_ZONE_MODEL`: remains dedicated to existing zone interpretation.
 - `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK`: maximum remote Muse calls per multimodal chunk (default 5; 0 disables remote review).
 - MetaTrader 5 terminal: installed, open, logged in, and connected to the broker. The optional Python `MetaTrader5` package must be installed on Windows.
 - Chart symbol and timeframe: preferably set explicitly in video metadata (the existing `market_context.symbol` and `market_context.timeframe` fields). OCR fallback is accepted only when exactly one symbol and one timeframe are detected.

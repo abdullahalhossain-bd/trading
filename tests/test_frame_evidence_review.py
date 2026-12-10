@@ -138,3 +138,58 @@ def test_muse_skips_cleanly_when_api_key_is_missing(monkeypatch) -> None:
     )
     assert result["status"] == "skipped"
     assert result["reason"] == "OPENROUTER_API_KEY_not_configured"
+
+
+
+def test_candle_provider_failure_does_not_block_muse_review(monkeypatch) -> None:
+    class BrokenProvider:
+        def fetch_candles(self, **kwargs):
+            raise RuntimeError("terminal disconnected")
+
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: {"status": "completed"},
+    )
+    result = review_frame_evidence(
+        image_path="frame.jpg",
+        frame_timestamp_ms=60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="UTC",
+        symbol="XAUUSD",
+        timeframe="M5",
+        timeframe_seconds=300,
+        ocr_candidates=[],
+        rejection_reason="robust_fit_rejected",
+        candle_provider=BrokenProvider(),
+        frame_pts_mapping_status="mapped",
+    )
+
+    assert result["historical_candle"]["status"] == "failed"
+    assert result["muse_visual_review"]["status"] == "completed"
+
+
+def test_muse_budget_can_skip_remote_review_without_losing_candle_context(monkeypatch) -> None:
+    provider = FakeCandleProvider()
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("Muse must not be called")),
+    )
+    result = review_frame_evidence(
+        image_path="frame.jpg",
+        frame_timestamp_ms=60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="UTC",
+        symbol="XAUUSD",
+        timeframe="M5",
+        timeframe_seconds=300,
+        ocr_candidates=[],
+        rejection_reason="robust_fit_rejected",
+        candle_provider=provider,
+        frame_pts_mapping_status="mapped",
+        allow_muse_review=False,
+    )
+
+    assert result["historical_candle"]["status"] == "matched"
+    assert result["muse_visual_review"]["reason"] == "review_budget_exhausted"

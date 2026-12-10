@@ -40,54 +40,31 @@ TRADING_TERMINOLOGY_PROMPT = (
 )
 
 
+class _AudioChunkPaths(list[Path]):
+    """Path-compatible chunk list carrying each chunk's source timeline offset."""
+
+    def __init__(self, records: list[dict[str, Any]]) -> None:
+        super().__init__(Path(item["path"]) for item in records)
+        self.start_seconds = [
+            float(item.get("start_seconds", 0.0)) for item in records
+        ]
+
+
 def _split_audio(audio_path: Path, output_dir: Path, chunk_seconds: int) -> list[Path]:
-    """Split a long WAV into short WAV files to bound Whisper feature-extraction RAM."""
-    binary = shutil.which("ffmpeg")
-    if binary is None:
-        raise SpeechRecognitionError(
-            "ffmpeg was not found on PATH; it is required to split long audio safely."
-        )
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pattern = output_dir / "chunk_%05d.wav"
-    command = [
-        binary,
-        "-nostdin",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(audio_path),
-        "-map",
-        "0:a:0",
-        "-f",
-        "segment",
-        "-segment_time",
-        str(chunk_seconds),
-        "-reset_timestamps",
-        "1",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "-c:a",
-        "pcm_s16le",
-        "-y",
-        str(pattern),
-    ]
+    """Create overlapping, silence-aware chunks while retaining source offsets."""
+    from trading_intelligence.video.audio import extract_audio_chunks
+
     try:
-        completed = subprocess.run(
-            command, check=False, capture_output=True, text=True, timeout=3600
+        manifest = extract_audio_chunks(
+            audio_path,
+            output_dir,
+            chunk_seconds=chunk_seconds,
+            overlap_seconds=0.5,
+            silence_aware=True,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise SpeechRecognitionError("FFmpeg audio chunking timed out.") from exc
-    if completed.returncode != 0:
-        raise SpeechRecognitionError(
-            completed.stderr.strip() or "FFmpeg could not split the audio."
-        )
-    chunks = sorted(output_dir.glob("chunk_*.wav"))
-    if not chunks:
-        raise SpeechRecognitionError("FFmpeg did not produce any audio chunks.")
-    return chunks
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise SpeechRecognitionError(f"FFmpeg audio chunking failed: {exc}") from exc
+    return _AudioChunkPaths(manifest["chunks"])
 
 
 def _audio_fingerprint(audio_path: Path) -> str:
@@ -390,7 +367,11 @@ def transcribe_audio(
                 ]
             else:
                 chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
-                chunk_offsets = [index * chunk_seconds for index in range(len(chunks))]
+                chunk_offsets = getattr(
+                    chunks,
+                    "start_seconds",
+                    [index * chunk_seconds for index in range(len(chunks))],
+                )
             chunking_seconds = time.perf_counter() - chunking_started
             active_checkpoint_dir = None
             if checkpoint_dir is not None:

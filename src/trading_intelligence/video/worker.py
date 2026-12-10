@@ -60,6 +60,12 @@ def _memory_guard_loop(
     while not stop_event.wait(interval_seconds):
         try:
             resident_bytes = process.memory_info().rss
+            children = process.children(recursive=True)
+            for child in children:
+                try:
+                    resident_bytes += child.memory_info().rss
+                except psutil.Error:
+                    continue
         except psutil.Error:
             logger.exception("Could not read worker process memory usage.")
             continue
@@ -70,6 +76,11 @@ def _memory_guard_loop(
                 resident_bytes / (1024 * 1024),
                 max_ram_mb,
             )
+            for child in process.children(recursive=True):
+                try:
+                    child.terminate()
+                except psutil.Error:
+                    continue
             kill_function(os.getpid(), signal.SIGTERM)
             return
 

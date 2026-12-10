@@ -101,15 +101,15 @@ def validate_annotation_document(document: Any) -> list[str]:
                 seen_ids.add(annotation_id)
 
             kind = annotation.get("kind")
-            if kind not in ANNOTATION_KINDS:
+            if not isinstance(kind, str) or kind not in ANNOTATION_KINDS:
                 errors.append(f"{item_prefix}.kind: unsupported annotation kind {kind!r}")
 
             status = annotation.get("review_status")
-            if status is not None and status not in REVIEW_STATUSES:
+            if status is not None and (not isinstance(status, str) or status not in REVIEW_STATUSES):
                 errors.append(f"{item_prefix}.review_status: unsupported status {status!r}")
 
             direction = annotation.get("direction")
-            if direction is not None and direction not in SWEEP_DIRECTIONS:
+            if direction is not None and (\n                not isinstance(direction, str) or direction not in SWEEP_DIRECTIONS\n            ):
                 errors.append(f"{item_prefix}.direction: expected buy_side or sell_side")
 
             for field in NORMALIZED_FIELDS:
@@ -117,7 +117,7 @@ def validate_annotation_document(document: Any) -> list[str]:
                 if value is not None and (
                     not _is_number(value) or not math.isfinite(value) or not 0 <= value <= 1
                 ):
-                    errors.append(f"{item_prefix}.{field}: expected a finite number in [0, 1] or null")
+                    errors.append(\n                        f"{item_prefix}.{field}: expected a finite number in [0, 1] or null"\n                    )
 
             ratio = annotation.get("ratio")
             if ratio is not None and (not _is_number(ratio) or not math.isfinite(ratio)):
@@ -136,9 +136,9 @@ def validate_annotation_document(document: Any) -> list[str]:
                         start = excerpt.get("start_ms")
                         end = excerpt.get("end_ms")
                         if not isinstance(start, int) or isinstance(start, bool) or start < 0:
-                            errors.append(f"{evidence_prefix}.start_ms: expected a non-negative integer")
+                            errors.append(\n                                f"{evidence_prefix}.start_ms: expected a non-negative integer"\n                            )
                         if not isinstance(end, int) or isinstance(end, bool) or end < 0:
-                            errors.append(f"{evidence_prefix}.end_ms: expected a non-negative integer")
+                            errors.append(\n                                f"{evidence_prefix}.end_ms: expected a non-negative integer"\n                            )
                         if (
                             isinstance(start, int)
                             and not isinstance(start, bool)
@@ -147,7 +147,7 @@ def validate_annotation_document(document: Any) -> list[str]:
                             and end < start
                         ):
                             errors.append(f"{evidence_prefix}: end_ms must be >= start_ms")
-                        if not isinstance(excerpt.get("text"), str) or not excerpt["text"].strip():
+                        if (\n                            not isinstance(excerpt.get("text"), str)\n                            or not excerpt["text"].strip()\n                        ):
                             errors.append(f"{evidence_prefix}.text: expected a non-empty string")
 
     return errors
@@ -162,7 +162,7 @@ def summarize_horizontal_targets(document: dict[str, Any]) -> dict[str, int]:
         for annotation in frame.get("annotations", []):
             kind = annotation.get("kind")
             if kind in HORIZONTAL_TARGET_KINDS:
-                if _is_number(annotation.get("y_normalized")) and 0 <= annotation["y_normalized"] <= 1:
+                if (\n                    _is_number(annotation.get("y_normalized"))\n                    and 0 <= annotation["y_normalized"] <= 1\n                ):
                     eligible += 1
                 else:
                     excluded_horizontal += 1

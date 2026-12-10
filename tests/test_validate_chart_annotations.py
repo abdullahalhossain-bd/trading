@@ -50,9 +50,7 @@ def test_rejects_invalid_coordinates_duplicate_ids_and_bad_evidence():
             "id": "same",
             "kind": "fib_level",
             "y_normalized": 1.2,
-            "transcript_evidence": [
-                {"start_ms": 200, "end_ms": 100, "text": "sweep"}
-            ],
+            "transcript_evidence": [{"start_ms": 200, "end_ms": 100, "text": "sweep"}],
         },
         {"id": "same", "kind": "not-a-kind"},
     ]
@@ -86,9 +84,7 @@ def test_transcript_evidence_is_validated_without_inference():
             "kind": "liquidity_sweep",
             "direction": "buy_side",
             "review_status": "uncertain",
-            "transcript_evidence": [
-                {"start_ms": 1000, "end_ms": 1500, "text": "large wick"}
-            ],
+            "transcript_evidence": [{"start_ms": 1000, "end_ms": 1500, "text": "large wick"}],
         }
     ]
 

@@ -275,10 +275,10 @@ def transcribe_video(
         entity_id=video.id,
         details={
             "model": model_size,
-            "beam_size": settings.speech_beam_size,
+            "beam_size": effective_beam_size,
             "cpu_threads": settings.speech_cpu_threads,
-            "parallel_workers": settings.speech_parallel_workers,
-            "chunk_seconds": settings.speech_chunk_seconds,
+            "parallel_workers": effective_workers,
+            "chunk_seconds": effective_chunk_seconds,
             "language": result["language"],
             "language_hints": list(language_hints),
             "segment_count": len(result["segments"]),

@@ -73,6 +73,7 @@ from trading_intelligence.video.frame_timeline import (
 )
 from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
+from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.opencv import (
     FrameReadError,
     OpenCVUnavailableError,
@@ -1319,12 +1320,7 @@ def analyze_stored_transcript(video_id: int, session: Session = Depends(get_db))
     result["source_language"] = transcript_data.get("language", video.language)
 
     analysis_path = transcript_path.parent / "transcript_analysis.json"
-    temporary_path = analysis_path.with_suffix(".json.tmp")
-    temporary_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    temporary_path.replace(analysis_path)
+    write_json_atomic(analysis_path, result)
 
     updated_metadata = dict(video.metadata_json or {})
     updated_metadata["transcript_analysis"] = {

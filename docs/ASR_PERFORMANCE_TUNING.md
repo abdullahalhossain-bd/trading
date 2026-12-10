@@ -14,9 +14,13 @@ Set these values in the local .env file and restart the API:
     SPEECH_CPU_THREADS=6
     SPEECH_CHUNK_SECONDS=300
 
-The supported worker range is 1-4. Start with 1 and 2 on CPU; benchmark 3 or 4
-only if the machine has sufficient CPU capacity and RAM. On GPU, do not increase
-workers until VRAM headroom has been measured. More workers are not guaranteed
+A one-hour recording is divided into twelve 5-minute chunks by default. All
+chunks are independent jobs and completed chunks are checkpointed. The worker
+pool is bounded separately from the chunk count: the supported worker range is
+1-12, while the default remains 2 to avoid overwhelming ordinary PCs. Start with
+1 and 2 on CPU; benchmark 3 or 4 before trying more. Use 12 workers only when
+the machine has measured CPU/RAM or GPU/VRAM headroom. Twelve chunks does not
+mean twelve Whisper models are loaded. More workers are not guaranteed
 to be faster: CPU oversubscription, disk contention, model size, language,
 audio silence, and thermal throttling affect throughput.
 
@@ -49,5 +53,7 @@ human-checked word error rate (including Bengali/Hindi/English code-switching).
 - Each chunk retains its language and timestamp provenance.
 - Failed chunks fail the ASR stage; a partial transcript must not be presented
   as complete.
-- Parallel execution is bounded to four workers to avoid unbounded resource
-  use. Tune per machine rather than assuming cloud/GPU capacity.
+- Parallel execution is bounded to twelve workers to avoid unbounded resource
+  use. The default is two; tune per machine rather than assuming cloud/GPU capacity.
+- Chunk progress is persisted in video metadata and exposed through
+  `GET /api/v1/videos/{video_id}/progress` (`transcription.chunk_progress`).

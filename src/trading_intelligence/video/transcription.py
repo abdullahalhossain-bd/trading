@@ -15,10 +15,15 @@ from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
 from trading_intelligence.video.speech import (
+    ASR_PIPELINE_VERSION,
+    DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
+    DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
+    DEFAULT_LANGUAGE_WINDOW_SECONDS,
     InsufficientMemoryError,
     SpeechRecognitionBusyError,
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
+    parse_language_hints,
     transcribe_audio,
 )
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
@@ -39,7 +44,7 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
 def _validate_transcript(result: dict, audio_duration: float) -> dict:
     """Attach deterministic timestamp and transcript-quality diagnostics."""
     segments = result.get("segments") or []
-    warnings: list[str] = []
+    warnings: list[str] = list(result.get("asr_warnings") or [])
     invalid_timestamps = 0
     overlaps = 0
     duplicates = 0
@@ -96,6 +101,11 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         warnings.append("low_average_log_probability")
     if mean_no_speech is not None and mean_no_speech > 0.5:
         warnings.append("high_no_speech_probability")
+    script_mismatches = int(
+        (result.get("quality_diagnostics") or {}).get("script_mismatch_segment_count", 0)
+    )
+    if script_mismatches:
+        warnings.append("script_language_mismatch")
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
@@ -103,6 +113,7 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
         "empty_segment_count": empty_segments,
+        "script_mismatch_count": script_mismatches,
         "mean_avg_logprob": round(mean_logprob, 4) if mean_logprob is not None else None,
         "mean_no_speech_probability": (
             round(mean_no_speech, 4) if mean_no_speech is not None else None
@@ -121,7 +132,12 @@ def transcribe_video(
     model_size: str,
     language: str | None = None,
 ) -> dict:
-    """Extract local audio and persist a timestamped, resumable transcript."""
+    """Extract local audio and persist a timestamped, resumable transcript.
+
+    ``language`` is an explicit, user-supplied override only. The detected language is
+    stored in the transcription metadata and is never written back to ``Video.language``;
+    otherwise one wrong detection would be forced on every later run.
+    """
     video = session.get(Video, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found.")
@@ -141,6 +157,7 @@ def transcribe_video(
         except (OSError, json.JSONDecodeError):
             audio_metadata = None
         settings = get_settings()
+        language_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
         result = transcribe_audio(
             audio_path,
             model_size=model_size,
@@ -154,6 +171,24 @@ def transcribe_video(
             parallel_workers=settings.speech_parallel_workers,
             vad_filter=settings.speech_vad_filter,
             min_available_ram_mb=settings.speech_min_available_ram_mb,
+            language_hints=language_hints,
+            chunk_override_threshold=float(
+                getattr(
+                    settings,
+                    "speech_chunk_language_override_threshold",
+                    DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
+                )
+            ),
+            language_window_seconds=int(
+                getattr(settings, "speech_language_window_seconds", DEFAULT_LANGUAGE_WINDOW_SECONDS)
+            ),
+            language_switch_threshold=float(
+                getattr(
+                    settings,
+                    "speech_language_switch_threshold",
+                    DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
+                )
+            ),
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
         result = _validate_transcript(result, audio_duration)
@@ -184,6 +219,7 @@ def transcribe_video(
         "status": result["status"],
         "quality": result["quality"],
         "model": model_size,
+        "asr_pipeline_version": ASR_PIPELINE_VERSION,
         "beam_size": settings.speech_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
         "parallel_workers": settings.speech_parallel_workers,
@@ -191,6 +227,9 @@ def transcribe_video(
         "min_available_ram_mb": settings.speech_min_available_ram_mb,
         "chunk_seconds": settings.speech_chunk_seconds,
         "language": result["language"],
+        "language_source": "explicit" if language else "detected",
+        "language_hints": list(language_hints),
+        "language_detection": result.get("language_detection", {}),
         "language_probability": result["language_probability"],
         "languages_detected": result.get("languages_detected", [result["language"]]),
         "language_fallback_count": result.get("language_fallback_count", 0),
@@ -208,7 +247,6 @@ def transcribe_video(
             for index in range(len(result.get("chunk_languages", [])))
         },
     }
-    video.language = result["language"]
     video.metadata_json = updated_metadata
     append_audit(
         session,
@@ -223,6 +261,7 @@ def transcribe_video(
             "parallel_workers": settings.speech_parallel_workers,
             "chunk_seconds": settings.speech_chunk_seconds,
             "language": result["language"],
+            "language_hints": list(language_hints),
             "segment_count": len(result["segments"]),
             "chunk_count": len(result.get("chunk_languages", [])),
             "performance": result.get("performance", {}),
@@ -246,6 +285,7 @@ def transcribe_video(
         "model": model_size,
         "language": result["language"],
         "language_probability": result["language_probability"],
+        "language_detection": result.get("language_detection", {}),
         "segment_count": len(result["segments"]),
         "performance": result.get("performance", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),

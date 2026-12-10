@@ -15,6 +15,7 @@ def analyze_frame_market_structure(
     timeframe_seconds: int,
     dealing_range: dict[str, Any] | None = None,
     lookback_bars: int = 200,
+    market_time_exact: bool = False,
 ) -> dict[str, Any]:
     """Analyze only candles fully closed at the frame time, at internal/external scales."""
     if type(timeframe_seconds) is not int or timeframe_seconds <= 0:
@@ -130,6 +131,7 @@ def analyze_frame_market_structure(
     return {
         "status": "analyzed",
         "as_of_timestamp": as_of.isoformat(),
+        "market_time_exact": market_time_exact,
         "last_closed_candle_timestamp": closed[-1]["timestamp"],
         "closed_candle_count": len(closed),
         "excluded_unclosed_count": excluded_unclosed,

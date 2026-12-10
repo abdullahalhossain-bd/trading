@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     video_min_free_disk_mb: int = Field(default=1024, ge=64, le=65536)
     video_ffmpeg_threads: int = Field(default=2, ge=1, le=16)
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
+    video_muse_backend: str = "ollama"
+    video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_vision_model: str = "qwen3-vl:8b"
+    ollama_text_model: str = "qwen3:14b"
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
     openrouter_muse_model: str = "meta/muse-ember-1.1:free"

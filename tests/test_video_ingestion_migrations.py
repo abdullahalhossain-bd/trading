@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, select
 
 from trading_intelligence.core.settings import get_settings
 
@@ -22,6 +22,7 @@ def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(monkey
             assert "video_processing_jobs" in tables
             assert "video_processing_stages" in tables
             assert "video_events" in tables
+            assert "video_worker_slots" in tables
             event_columns = {column["name"] for column in inspector.get_columns("video_events")}
             assert "idempotency_key" in event_columns
             stage_columns = {
@@ -34,6 +35,11 @@ def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(monkey
                 "output_artifacts",
                 "result_json",
             }.issubset(stage_columns)
+            with engine.connect() as connection:
+                slots = connection.execute(
+                    select(inspect(engine).get_columns("video_worker_slots")[0]["name"])
+                ).all()
+            assert len(slots) == 4
         finally:
             engine.dispose()
     finally:

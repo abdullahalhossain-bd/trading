@@ -307,6 +307,8 @@ def transcribe_video(
         "language_probability": result["language_probability"],
         "language_detection": result.get("language_detection", {}),
         "segment_count": len(result["segments"]),
+        "transcript_text": result.get("transcript_text", ""),
+        "quality_diagnostics": result.get("quality_diagnostics", {}),
         "performance": result.get("performance", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "segments": result["segments"],

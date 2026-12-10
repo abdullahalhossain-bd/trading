@@ -73,3 +73,34 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
 def test_transcribe_audio_rejects_unknown_prompt_mode(tmp_path):
     with pytest.raises(ValueError, match="prompt_mode"):
         speech.transcribe_audio(tmp_path / "audio.wav", prompt_mode="unknown")
+
+
+def test_coverage_diagnostics_ignore_gaps_explained_by_silence():
+    segments = [
+        {"start_ms": 0, "end_ms": 10000, "text": "hello"},
+        {"start_ms": 50000, "end_ms": 60000, "text": "world"},
+    ]
+    result = speech._speech_coverage_diagnostics(
+        segments, 60.0, [{"start_seconds": 10.0, "end_seconds": 50.0}]
+    )
+    assert result["unexplained_gap_count"] == 0
+    assert result["review_required"] is False
+
+
+def test_coverage_diagnostics_flags_long_gaps_not_explained_by_silence():
+    segments = [
+        {"start_ms": 0, "end_ms": 5000, "text": "hello"},
+        {"start_ms": 45000, "end_ms": 50000, "text": "world"},
+    ]
+    result = speech._speech_coverage_diagnostics(
+        segments, 50.0, [{"start_seconds": 10.0, "end_seconds": 15.0}]
+    )
+    assert result["unexplained_gap_count"] == 1
+    assert result["unexplained_gaps"][0]["start_seconds"] == 5.0
+    assert result["unexplained_gaps"][0]["end_seconds"] == 45.0
+    assert result["review_required"] is True
+
+
+def test_coverage_diagnostics_reports_unavailable_without_duration():
+    result = speech._speech_coverage_diagnostics([], None, [])
+    assert result["available"] is False

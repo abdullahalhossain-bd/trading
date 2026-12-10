@@ -173,3 +173,25 @@ def test_conflicting_ocr_values_on_same_axis_row_are_not_averaged() -> None:
     assert result["reason"] == "fewer_than_three_distinct_axis_labels"
     assert len(result["conflicting_rows"]) == 1
     assert result["conflicting_rows"][0]["prices"] == [2050.0, 2090.0]
+
+
+def test_normalized_chart_y_maps_to_price_only_inside_calibrated_axis_roi():
+    from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
+
+    calibration = {
+        "status": "calibrated_needs_visual_review",
+        "calibration_id": "axis-1",
+        "method": "pair_consensus_pixel_tolerance_v2",
+        "image_height": 1000,
+        "mapping": {"price_per_pixel": -1.0, "intercept": 5000.0},
+        "roi": {"y_min": 0.1, "y_max": 0.9},
+    }
+
+    mapped = map_normalized_y_to_price(calibration, 0.5)
+    outside = map_normalized_y_to_price(calibration, 0.95)
+
+    assert mapped["status"] == "candidate_requires_visual_review"
+    assert mapped["price"] == pytest.approx(4500.0)
+    assert mapped["ground_truth"] is False
+    assert outside["status"] == "unavailable"
+    assert outside["reason"] == "outside_calibrated_axis_roi"

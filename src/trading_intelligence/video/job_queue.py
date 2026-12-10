@@ -145,30 +145,36 @@ def claim_next_video_job(
             VideoWorkerSlot.lease_expires_at <= current,
         ),
     )
-    candidate_slot = (
+    # Lock a concrete slot row before updating it. Putting a scalar candidate
+    # subquery inside UPDATE can make concurrent transactions all observe the
+    # same candidate; the UPDATE recheck then causes losing workers to return
+    # no slot even when other slots are free. SELECT ... FOR UPDATE SKIP LOCKED
+    # makes each transaction reserve a distinct slot.
+    slot_number = session.scalar(
         select(VideoWorkerSlot.slot_number)
         .where(VideoWorkerSlot.slot_number <= max_slots, slot_eligible)
         .order_by(VideoWorkerSlot.slot_number)
         .limit(1)
         .with_for_update(skip_locked=True)
-        .scalar_subquery()
     )
-    slot_number = session.execute(
+    if slot_number is None:
+        session.rollback()
+        return None
+    session.execute(
         update(VideoWorkerSlot)
-        .where(VideoWorkerSlot.slot_number == candidate_slot, slot_eligible)
+        .where(VideoWorkerSlot.slot_number == slot_number)
         .values(
             lease_owner=worker_id,
             lease_expires_at=current + timedelta(seconds=lease_seconds),
             heartbeat_at=current,
         )
-        .returning(VideoWorkerSlot.slot_number)
-    ).scalar_one_or_none()
-    if slot_number is None:
-        session.rollback()
-        return None
+    )
 
     eligible = _eligible_job_clause(current)
-    candidate_id = (
+    # Lock the job row in the same transaction as the state transition. This
+    # prevents duplicate claims while allowing contending workers to skip a
+    # job another transaction is already claiming.
+    candidate_id = session.scalar(
         select(VideoProcessingJob.id)
         .where(eligible)
         .order_by(
@@ -177,27 +183,28 @@ def claim_next_video_job(
             VideoProcessingJob.id,
         )
         .limit(1)
-        .scalar_subquery()
+        .with_for_update(skip_locked=True)
     )
-    statement = (
-        update(VideoProcessingJob)
-        .where(VideoProcessingJob.id == candidate_id, eligible)
-        .values(
-            status="running",
-            attempts=VideoProcessingJob.attempts + 1,
-            lease_owner=worker_id,
-            lease_expires_at=current + timedelta(seconds=lease_seconds),
-            heartbeat_at=current,
-            started_at=case(
-                (VideoProcessingJob.started_at.is_(None), current),
-                else_=VideoProcessingJob.started_at,
-            ),
-            finished_at=None,
-            last_error=None,
-        )
-        .returning(VideoProcessingJob.id)
-    )
-    job_id = session.execute(statement).scalar_one_or_none()
+    job_id = None
+    if candidate_id is not None:
+        job_id = session.execute(
+            update(VideoProcessingJob)
+            .where(VideoProcessingJob.id == candidate_id, eligible)
+            .values(
+                status="running",
+                attempts=VideoProcessingJob.attempts + 1,
+                lease_owner=worker_id,
+                lease_expires_at=current + timedelta(seconds=lease_seconds),
+                heartbeat_at=current,
+                started_at=case(
+                    (VideoProcessingJob.started_at.is_(None), current),
+                    else_=VideoProcessingJob.started_at,
+                ),
+                finished_at=None,
+                last_error=None,
+            )
+            .returning(VideoProcessingJob.id)
+        ).scalar_one_or_none()
     if job_id is None:
         session.execute(
             update(VideoWorkerSlot)

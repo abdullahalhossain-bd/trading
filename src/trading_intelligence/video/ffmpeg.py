@@ -214,10 +214,16 @@ def extract_frames(
     return sorted(output_dir.glob("frame_*.jpg"))[:max_frames]
 
 
-def probe_frame_pts(video_path: Path, timeout_seconds: int = 1800) -> list[float]:
+def probe_frame_pts(
+    video_path: Path, timeout_seconds: int | None = None
+) -> list[float]:
     """Decode source video timestamps in presentation order using ffprobe best-effort PTS."""
     from trading_intelligence.video.frame_timeline import parse_ffprobe_frame_pts
 
+    settings = get_settings()
+    timeout = settings.video_ffmpeg_timeout_seconds if timeout_seconds is None else timeout_seconds
+    if timeout < 1:
+        raise ValueError("timeout_seconds must be positive.")
     binary = _require_binary("ffprobe")
     command = [
         binary,

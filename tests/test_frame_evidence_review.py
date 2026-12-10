@@ -220,3 +220,49 @@ def test_invalid_market_timezone_does_not_suppress_muse_explanation(monkeypatch)
     assert result["market_time"]["status"] == "unresolved"
     assert result["historical_candle"]["status"] == "unavailable"
     assert result["muse_visual_review"]["status"] == "completed"
+
+
+
+def test_local_ollama_vision_review_needs_no_api_key(tmp_path, monkeypatch):
+    import json
+
+    from trading_intelligence.video import muse_visual_review
+
+    image = tmp_path / "frame.jpg"
+    image.write_bytes(b"fake-jpeg")
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {"message": {"content": '{"visible_axis_labels": ["4200"]}'}}
+            ).encode()
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["payload"] = json.loads(request.data.decode())
+        return FakeResponse()
+
+    monkeypatch.setenv("VIDEO_MUSE_BACKEND", "ollama")
+    monkeypatch.setenv("OLLAMA_VISION_MODEL", "qwen3-vl:8b")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(muse_visual_review, "urlopen", fake_urlopen)
+
+    result = review_uncertain_chart_frame(
+        image,
+        ocr_candidates=[{"pixel_y": 200, "price": 4200}],
+        rejection_reason="ambiguous_axis",
+    )
+
+    assert result["status"] == "completed"
+    assert result["provider"] == "ollama"
+    assert result["model"] == "qwen3-vl:8b"
+    assert captured["url"].endswith("/api/chat")
+    assert captured["payload"]["messages"][0]["images"]
+    assert result["ground_truth_created"] is False

@@ -313,3 +313,47 @@ def test_transcribe_audio_classifies_mkl_allocation_failure_as_memory_pressure(
     # The host-wide lock must be released even when model initialization fails.
     speech_runtime.acquire_asr_slot(timeout_seconds=1)
     speech_runtime.release_asr_slot()
+
+
+def test_transcribe_audio_releases_native_model_when_memory_drops(monkeypatch, tmp_path: Path):
+    import weakref
+
+    from trading_intelligence.video import speech_runtime
+
+    class FakeSegment:
+        start = 0.0
+        end = 1.0
+        text = "gold"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    model_refs = []
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            model_refs.append(weakref.ref(self))
+
+        def transcribe(self, audio_path, **kwargs):
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
+
+    memory_samples = iter(
+        [
+            SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+            SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+            SimpleNamespace(available=700 * 1024 * 1024),
+        ]
+    )
+    monkeypatch.setattr(speech_runtime.psutil, "virtual_memory", lambda: next(memory_samples))
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"])
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav",
+        chunk_seconds=300,
+        parallel_workers=1,
+        min_available_ram_mb=1536,
+    )
+
+    assert len(result["segments"]) == 1
+    assert model_refs[0]() is None
+    assert speech_runtime._MODEL is None

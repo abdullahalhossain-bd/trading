@@ -14,7 +14,6 @@ from trading_intelligence.database.models.mixins import utc_now
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 
 PIPELINE_VERSION = "video-pipeline-v1"
-ACTIVE_JOB_STATES = {"queued", "running", "retrying"}
 
 
 def video_job_idempotency_key(video_id: int, pipeline_version: str = PIPELINE_VERSION) -> str:
@@ -29,7 +28,9 @@ def enqueue_video_processing(
     max_attempts: int | None = None,
 ) -> tuple[VideoProcessingJob, bool]:
     """Insert one job in the caller's transaction; return (job, created)."""
-    configured_attempts = max_attempts or get_settings().video_job_max_attempts
+    configured_attempts = (
+        get_settings().video_job_max_attempts if max_attempts is None else max_attempts
+    )
     if configured_attempts < 1:
         raise ValueError("max_attempts must be at least 1.")
     key = video_job_idempotency_key(video_id)
@@ -78,7 +79,7 @@ def enqueue_video_processing(
         if retry_failed and existing.status == "failed":
             existing.status = "queued"
             existing.attempts = 0
-            existing.max_attempts = max_attempts
+            existing.max_attempts = configured_attempts
             existing.available_at = utc_now()
             existing.lease_owner = None
             existing.lease_expires_at = None

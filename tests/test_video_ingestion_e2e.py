@@ -344,3 +344,115 @@ def test_large_video_storage_reads_stream_in_bounded_chunks(tmp_path):
     assert stored.size_bytes == total_bytes
     assert all(size == 1024 * 1024 for size in stream.request_sizes)
     assert storage.verify_integrity(stored.uri, hashlib.sha256(b"x" * total_bytes).hexdigest())
+
+
+def test_real_mkv_mov_silent_and_variable_frame_rate_media_are_validated(
+    monkeypatch, tmp_path
+):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not shutil.which("ffprobe"):
+        pytest.skip("FFmpeg and FFprobe are required for media-format integration tests.")
+
+    base_mp4 = tmp_path / "with-audio.mp4"
+    _generate_short_mp4(base_mp4)
+    mkv = tmp_path / "remuxed.mkv"
+    mov = tmp_path / "remuxed.mov"
+    silent = tmp_path / "silent.mp4"
+    variable_rate = tmp_path / "variable-rate.mp4"
+
+    for output in (mkv, mov):
+        result = subprocess.run(
+            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(base_mp4),
+             "-c", "copy", "-y", str(output)],
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        assert result.returncode == 0, result.stderr
+
+    commands = [
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=320x240:r=10:d=2",
+            "-an",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "5",
+            "-y",
+            str(silent),
+        ],
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=320x240:rate=30:duration=2",
+            "-vf",
+            "select='not(mod(n,2))+not(mod(n,7))'",
+            "-fps_mode",
+            "vfr",
+            "-an",
+            "-c:v",
+            "mpeg4",
+            "-q:v",
+            "5",
+            "-y",
+            str(variable_rate),
+        ],
+    ]
+    for command in commands:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=45)
+        assert result.returncode == 0, result.stderr
+
+    engine = create_engine(
+        f"sqlite:///{(tmp_path / 'formats.db').as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(engine)
+    storage = VideoStorage(
+        root=tmp_path / "media",
+        max_size_bytes=16 * 1024 * 1024,
+        min_free_space_bytes=0,
+    )
+
+    def override_get_db():
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    monkeypatch.setattr(api_routes, "VideoStorage", lambda: storage)
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        cases = [
+            (mkv, "video/x-matroska", True),
+            (mov, "video/quicktime", True),
+            (silent, "video/mp4", False),
+            (variable_rate, "video/mp4", False),
+        ]
+        with TestClient(app) as client:
+            results = []
+            for path, content_type, has_audio in cases:
+                response = client.post(
+                    "/api/v1/videos/upload",
+                    files={"file": (path.name, path.read_bytes(), content_type)},
+                )
+                assert response.status_code == 201, response.text
+                probe = response.json()["metadata_json"]["media_probe"]
+                assert probe["has_audio"] is has_audio
+                assert probe["duration_ms"] > 0
+                assert probe["fps"] > 0
+                results.append(response.json())
+
+        assert len({item["id"] for item in results}) == 4
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

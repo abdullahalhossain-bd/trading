@@ -196,6 +196,7 @@ def transcribe_video(
         "chunk_languages": result.get("chunk_languages", []),
         "segment_count": len(result["segments"]),
         "chunk_count": len(result.get("chunk_languages", [])),
+        "performance": result.get("performance", {}),
         "checkpointing": "enabled",
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "chunk_progress": {
@@ -220,6 +221,7 @@ def transcribe_video(
             "language": result["language"],
             "segment_count": len(result["segments"]),
             "chunk_count": len(result.get("chunk_languages", [])),
+            "performance": result.get("performance", {}),
         },
     )
     try:
@@ -241,6 +243,7 @@ def transcribe_video(
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),
+        "performance": result.get("performance", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "segments": result["segments"],
     }

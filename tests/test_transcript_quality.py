@@ -56,7 +56,7 @@ def test_multilingual_script_diagnostics_allow_code_switching():
 
 
 def test_refinement_preserves_raw_asr_text():
-    original = [{"text": "  hello\\n gold  "}]
+    original = [{"text": "  hello\n gold  "}]
     refined = refine_segments(original)
     assert refined[0]["text"] == original[0]["text"]
     assert refined[0]["display_text"] == "hello gold"
@@ -69,7 +69,7 @@ def test_timestamped_transcript_formatter_creates_readable_paragraphs():
             {"start_ms": 3661000, "end_ms": 3663000, "text": "gold"},
         ]
     )
-    assert rendered == "[00:00:01 - 00:00:02] hello\\n\\n[01:01:01 - 01:01:03] gold\\n"
+    assert rendered == "[00:00:01 - 00:00:02] hello\n\n[01:01:01 - 01:01:03] gold\n"
 
 
 def test_segment_diagnostics_flag_review_candidates_without_deleting_text():

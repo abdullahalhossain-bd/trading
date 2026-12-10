@@ -1,11 +1,7 @@
-"""Evaluate chart-zone candidates on existing frames without running OCR or video ingestion.
+"""Evaluate existing chart frames and optionally align supplied ASR transcript context.
 
-Example:
-    python scripts/evaluate_zone_candidates.py --frames-dir data/videos/processed/video_3/frames \
-        --output artifacts/video_3_zone_review.json
-
-The command reads image files only. It does not access the database, OCR, transcripts,
-video decoding, or any trading/execution interface.
+The command never runs OCR, ASR, video decoding, database writes, or trade execution.
+Transcript context is read-only evidence supplied by the caller.
 """
 
 from __future__ import annotations
@@ -15,7 +11,9 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
-from trading_intelligence.video.transcript_chart_context import transcript_context_for_frame
+from trading_intelligence.video.transcript_chart_context import (
+    transcript_context_for_frame,
+)
 from trading_intelligence.video.zone_candidates import detect_horizontal_zone_candidates
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -187,7 +185,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not isinstance(frame_times_ms, dict) or any(
             not isinstance(value, int) or value < 0 for value in frame_times_ms.values()
         ):
-            raise SystemExit("Frame-times JSON must map frame names to non-negative integer timestamp_ms values.")
+            raise SystemExit(
+                "Frame-times JSON must map frame names to non-negative integer "
+                "timestamp_ms values."
+            )
     report = evaluate_frames(
         args.frames_dir,
         recursive=args.recursive,

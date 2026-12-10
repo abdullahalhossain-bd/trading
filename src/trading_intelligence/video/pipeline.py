@@ -1254,80 +1254,110 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 if multimodal_should_execute
                 else None
             )
+            stream_error: Exception | None = None
+            failed_stream_stage: str | None = None
 
-            if transcription_future is not None:
-                transcription_future.result()
-                audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
-                finish_stage(
-                    "transcribe",
-                    transcribe_fingerprint,
-                    [audio_dir],
-                    result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
-                )
-            completed.append("transcribe")
+            try:
+                current_stage = "transcribe"
+                if transcription_future is not None:
+                    transcription_future.result()
+                    audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
+                    finish_stage(
+                        "transcribe",
+                        transcribe_fingerprint,
+                        [audio_dir],
+                        result_json={
+                            "audio_dir": audio_dir.relative_to(storage.root).as_posix()
+                        },
+                    )
+                completed.append("transcribe")
 
-            # Analyze transcript while the frame stream is still running.
-            with factory() as session:
-                video = session.get(Video, video_id)
-                if video is None:
-                    raise ValueError(f"Video {video_id} was not found.")
-                transcription = (video.metadata_json or {}).get("transcription") or {}
-                transcript_relative = transcription.get("transcript_path")
-                if not transcript_relative:
-                    raise ValueError("Transcription did not produce a transcript path.")
-                transcript_path = (storage.root / transcript_relative).resolve()
-                transcript_records = collect_artifact_records(storage.root, [transcript_path])
-                _progress(session, video_id, "processing", "analyze_transcript", completed)
-
-            analyze_should_execute, analyze_fingerprint, _ = begin_stage_if_needed(
-                "analyze_transcript",
-                {
-                    "transcript_sha256": transcript_records[0]["sha256"],
-                    "analyzer_version": "transcript-analysis-v2-smc-ict",
-                },
-            )
-            if analyze_should_execute:
-                with factory() as session:
-                    analysis_result = analyze_stored_transcript(video_id, session)
+                # Analyze transcript while the frame stream is still running.
+                current_stage = "analyze_transcript"
                 with factory() as session:
                     video = session.get(Video, video_id)
-                    analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
-                    analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
-                finish_stage(
+                    if video is None:
+                        raise ValueError(f"Video {video_id} was not found.")
+                    transcription = (video.metadata_json or {}).get("transcription") or {}
+                    transcript_relative = transcription.get("transcript_path")
+                    if not transcript_relative:
+                        raise ValueError("Transcription did not produce a transcript path.")
+                    transcript_path = (storage.root / transcript_relative).resolve()
+                    transcript_records = collect_artifact_records(
+                        storage.root, [transcript_path]
+                    )
+                    _progress(
+                        session, video_id, "processing", "analyze_transcript", completed
+                    )
+
+                analyze_should_execute, analyze_fingerprint, _ = begin_stage_if_needed(
                     "analyze_transcript",
-                    analyze_fingerprint,
-                    [analysis_path],
-                    result_json={
-                        "analysis_path": analysis_meta["analysis_path"],
-                        "segment_count": analysis_result.get("segment_count", 0),
+                    {
+                        "transcript_sha256": transcript_records[0]["sha256"],
+                        "analyzer_version": "transcript-analysis-v2-smc-ict",
                     },
                 )
-            completed.append("analyze_transcript")
+                if analyze_should_execute:
+                    with factory() as session:
+                        analysis_result = analyze_stored_transcript(video_id, session)
+                    with factory() as session:
+                        video = session.get(Video, video_id)
+                        analysis_meta = (
+                            (video.metadata_json or {}).get("transcript_analysis") or {}
+                        )
+                        analysis_path = (
+                            storage.root / analysis_meta["analysis_path"]
+                        ).resolve()
+                    finish_stage(
+                        "analyze_transcript",
+                        analyze_fingerprint,
+                        [analysis_path],
+                        result_json={
+                            "analysis_path": analysis_meta["analysis_path"],
+                            "segment_count": analysis_result.get("segment_count", 0),
+                        },
+                    )
+                completed.append("analyze_transcript")
+            except Exception as exc:
+                stream_error = exc
+                failed_stream_stage = current_stage
 
+            # Always checkpoint the frame stream before propagating a transcript
+            # failure; otherwise a completed chunk would be repeated on recovery.
             if multimodal_future is not None:
-                chunk_results = multimodal_future.result()
-                chunk_artifacts = [
-                    (storage.root / item["zone_analysis_path"]).resolve()
-                    for item in chunk_results
-                    if item.get("zone_analysis_path")
-                ]
-                if not chunk_artifacts:
-                    chunk_artifacts = [frame_dir]
-                chunk_status = (
-                    "partial"
-                    if any(item.get("status") != "completed" for item in chunk_results)
-                    else "completed"
-                )
-                finish_stage(
-                    "multimodal_chunks",
-                    multimodal_fingerprint,
-                    chunk_artifacts,
-                    result_json={"chunk_results": chunk_results},
-                    stage_status=chunk_status,
-                )
+                try:
+                    current_stage = "multimodal_chunks"
+                    chunk_results = multimodal_future.result()
+                    chunk_artifacts = [
+                        (storage.root / item["zone_analysis_path"]).resolve()
+                        for item in chunk_results
+                        if item.get("zone_analysis_path")
+                    ]
+                    if not chunk_artifacts:
+                        chunk_artifacts = [frame_dir]
+                    chunk_status = (
+                        "partial"
+                        if any(item.get("status") != "completed" for item in chunk_results)
+                        else "completed"
+                    )
+                    finish_stage(
+                        "multimodal_chunks",
+                        multimodal_fingerprint,
+                        chunk_artifacts,
+                        result_json={"chunk_results": chunk_results},
+                        stage_status=chunk_status,
+                    )
+                except Exception as exc:
+                    if stream_error is None:
+                        stream_error = exc
+                        failed_stream_stage = "multimodal_chunks"
             else:
                 chunk_results = multimodal_previous.get("chunk_results", [])
             completed.append("multimodal_chunks")
+
+            if stream_error is not None:
+                current_stage = failed_stream_stage or "parallel_analysis_streams"
+                raise stream_error
 
         ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
         failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]

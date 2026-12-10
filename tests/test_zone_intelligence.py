@@ -135,3 +135,100 @@ def test_zone_analysis_reuses_memory_without_calling_remote_model(monkeypatch, t
     )
     assert result["ai_status"] == "reused_from_memory"
     assert result["zones"][0]["kind"] == "support"
+
+
+def test_zone_memory_reuses_small_endpoint_jitter_but_not_different_geometry(tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
+
+    path = tmp_path / "registry.json"
+    original = {
+        "segments": [
+            {"x1": 0.10, "y1": 0.40, "x2": 0.90, "y2": 0.40, "angle_degrees": 0.0},
+            {"x1": 0.10, "y1": 0.70, "x2": 0.90, "y2": 0.70, "angle_degrees": 0.0},
+        ]
+    }
+    assert remember_zones(
+        path, symbol="EURUSD", timeframe="5m", geometry=original,
+        interpretation={"zones": [{"kind": "support", "confidence": 0.95}]},
+        video_id=1, frame_index=1,
+    )
+    slightly_shifted = {
+        "segments": [
+            {"x1": 0.105, "y1": 0.404, "x2": 0.895, "y2": 0.404, "angle_degrees": 0.0},
+            {"x1": 0.105, "y1": 0.704, "x2": 0.895, "y2": 0.704, "angle_degrees": 0.0},
+        ]
+    }
+    reused = lookup_known_zones(
+        path, symbol="EURUSD", timeframe="5m", geometry=slightly_shifted
+    )
+    assert reused is not None
+    assert reused["memory_match"] == "verified_near_geometry"
+
+    materially_different = {
+        "segments": [
+            {"x1": 0.10, "y1": 0.52, "x2": 0.90, "y2": 0.52, "angle_degrees": 0.0},
+            {"x1": 0.10, "y1": 0.82, "x2": 0.90, "y2": 0.82, "angle_degrees": 0.0},
+        ]
+    }
+    assert lookup_known_zones(
+        path, symbol="EURUSD", timeframe="5m", geometry=materially_different
+    ) is None
+
+
+def test_zone_memory_fails_closed_for_missing_extra_or_ambiguous_lines(tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
+
+    path = tmp_path / "registry.json"
+    geometry = {
+        "segments": [
+            {"x1": 0.1, "y1": 0.3, "x2": 0.9, "y2": 0.3, "angle_degrees": 0.0},
+            {"x1": 0.1, "y1": 0.7, "x2": 0.9, "y2": 0.7, "angle_degrees": 0.0},
+        ]
+    }
+    assert remember_zones(
+        path, symbol="BTCUSD", timeframe="15m", geometry=geometry,
+        interpretation={"zones": [{"kind": "resistance", "confidence": 0.93}]},
+        video_id=1, frame_index=1,
+    )
+    missing_line = {"segments": geometry["segments"][:1]}
+    extra_line = {"segments": geometry["segments"] + [
+        {"x1": 0.2, "y1": 0.5, "x2": 0.8, "y2": 0.5, "angle_degrees": 0.0}
+    ]}
+    assert lookup_known_zones(
+        path, symbol="BTCUSD", timeframe="15m", geometry=missing_line
+    ) is None
+    assert lookup_known_zones(
+        path, symbol="BTCUSD", timeframe="15m", geometry=extra_line
+    ) is None
+    assert lookup_known_zones(
+        path, symbol="BTCUSD", timeframe="15m", geometry={"segments": []}
+    ) is None
+
+
+def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
+    import json
+
+    from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
+
+    path = tmp_path / "registry.json"
+    geometry = {
+        "segments": [
+            {"x1": 0.1, "y1": 0.4, "x2": 0.9, "y2": 0.4, "angle_degrees": 0.0},
+            {"x1": 0.1, "y1": 0.7, "x2": 0.9, "y2": 0.7, "angle_degrees": 0.0},
+        ]
+    }
+    assert remember_zones(
+        path, symbol="XAUUSD", timeframe="1h", geometry=geometry,
+        interpretation={"zones": [{"kind": "support", "confidence": 0.9}]},
+        video_id=1, frame_index=1,
+    )
+    registry = json.loads(path.read_text(encoding="utf-8"))
+    original_key, entry = next(iter(registry["entries"].items()))
+    duplicate = dict(entry)
+    duplicate["zones"] = [{"kind": "resistance", "confidence": 0.95}]
+    registry["entries"]["second-entry"] = duplicate
+    path.write_text(json.dumps(registry), encoding="utf-8")
+
+    assert lookup_known_zones(
+        path, symbol="XAUUSD", timeframe="1h", geometry=geometry
+    ) is None

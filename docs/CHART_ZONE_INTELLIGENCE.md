@@ -44,13 +44,21 @@ local frame knowledge and reports remote AI analysis as not sent.
 
 The pipeline maintains a durable local registry at `data/videos/zone_memory/registry.json`. It stores high-confidence AI zone interpretations (confidence >= 0.80), the source model, chart context, and bounded video/frame provenance.
 
-A memory lookup requires explicit symbol, timeframe, and a calibrated price-axis identity. The video metadata must include a chart_calibration object with a non-empty calibration_id, at least two distinct price_axis_anchors (each containing pixel_y and price), and the calibrated ROI. The pipeline fingerprints those calibration values together with symbol/timeframe. If this evidence is absent, malformed, or changed, memory reuse is disabled and the frame follows normal analysis.
+A memory lookup requires explicit symbol, timeframe, and a calibrated price-axis identity. A caller-supplied `chart_calibration` object takes precedence. Otherwise, sampled chart OCR attempts an automatic right-axis calibration and stores an accepted result as `ocr_price_axis_calibration` in video metadata. The extractor only considers high-confidence numeric OCR boxes physically adjacent to the far-right image border (not arbitrary numbers inside the plot), requires at least three distinct and vertically separated prices, estimates a robust pixel-to-price mapping by pair consensus, rejects weak consensus, and verifies that retained prices are strictly monotonic with vertical position. It uses the median adjacent tick slope to set a pixel-scaled OCR tolerance; labels outside the consensus are excluded. Failed or ambiguous extraction is recorded as rejected and cannot enable memory reuse.
+
+The pipeline fingerprints the accepted calibration id, normalized price anchors, and calibrated ROI together with symbol/timeframe. If symbol/timeframe or valid calibration evidence is absent, malformed, or changed, memory reuse is disabled and the frame follows normal analysis. The OCR calibration is still an unverified observation and requires visual review; OCR confidence is not a guarantee of correct numeric transcription.
 
 After the calibration identity matches, reuse additionally requires a one-to-one match for every detected line segment: normalized endpoint displacement <= 0.012, angle difference <= 2.5 degrees, and relative line-length difference <= 8%. Missing/extra lines, ambiguous stored matches, invalid geometry, old registry versions, or low-confidence interpretations fail closed. A small endpoint shift may therefore reuse the prior interpretation, but a changed price scale cannot. These thresholds intentionally prefer false misses over false matches.
 
 Progress counters include ai_frames_reused_from_memory, plus zone_memory_enabled, symbol, and timeframe. Reused frames are not counted as AI requests or as lines sent to AI.
 
 The registry is local to this application storage directory. Writes are atomic and concurrent threads in one process are serialized. Cross-process locking remains future hardening; run a single API worker when sharing this JSON registry. This is not a guarantee that a Zone can never be wrong: calibrated axis identity and geometry reduce stale reuse risk, while all AI interpretations remain unverified observations and must not be treated as trading signals.
+
+## Real-image validation status
+
+An exploratory OCR check was run on six TradingView-style chart screenshots available in the working Library (the images were not copied into this repository). Four produced a monotonic right-axis calibration and two were rejected because the right-axis evidence did not meet the acceptance gates. In one same-symbol/same-timeframe 15-minute negative pair, the two screenshots had different axis calibration identities and different line geometry; Zone Memory did not reuse the reference interpretation (0 false reuse in that single negative pair).
+
+This is a small screenshot sanity check, **not** a representative raw-video-frame benchmark. The screenshots include annotations/infographic overlays, and there are not yet labelled adjacent-frame pairs from one continuous TradingView recording. It does not establish a zero false-positive rate. A proper benchmark must include labelled positive pairs (same zone across nearby frames) and hard negatives (same symbol/timeframe but changed zoom, price scale, crop, drawings, or a different chart), with a held-out set and false-positive counts reported separately from recall.
 
 ## Live dashboard
 

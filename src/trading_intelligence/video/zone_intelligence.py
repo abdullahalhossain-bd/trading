@@ -14,6 +14,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
+
 PROMPT = """Inspect this trading-chart screenshot. Identify visible drawn/chart lines and
 price zones only when visually supported. Include support/resistance, trendlines,
 channels, moving averages, VWAP, Bollinger bands, Fibonacci levels, indicator curves,
@@ -115,7 +117,7 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     return result
 
 
-def analyze_frame_zones(frame_path: Path, *, model: str, api_key: str) -> dict[str, Any]:
+def analyze_frame_zones(\n    frame_path: Path, *, model: str, api_key: str, symbol: str = "",\n    timeframe: str = "", memory_path: Path | None = None, video_id: int = 0,\n    frame_index: int = 0,\n) -> dict[str, Any]:
     """Inspect one frame locally, then request semantic interpretation when configured."""
     geometry = detect_line_candidates(frame_path)
     result: dict[str, Any] = {

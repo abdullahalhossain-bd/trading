@@ -303,10 +303,12 @@ def transcribe_audio(
                     for future in as_completed(futures):
                         chunk_index, checkpoint_path = futures[future]
                         result = future.result()
-                        result["chunk_sha256"] = _audio_fingerprint(pending[chunk_index][0])
-                        chunk_results[chunk_index] = result
                         if checkpoint_path is not None:
+                            result["chunk_sha256"] = _audio_fingerprint(
+                                pending[chunk_index][0]
+                            )
                             _write_chunk_checkpoint(checkpoint_path, result)
+                        chunk_results[chunk_index] = result
                         if progress_callback is not None:
                             progress_callback(
                                 {

@@ -503,6 +503,10 @@ def _process_multimodal_chunk(
                     market_context.get("dealing_range")
                     or video_metadata.get("dealing_range")
                 ),
+                "fibonacci_anchors": (
+                    market_context.get("fibonacci_anchors")
+                    or video_metadata.get("fibonacci_anchors")
+                ),
             }
     market_symbol, market_timeframe, _ = _zone_memory_context(video_id)
     market_candle_provider = None
@@ -602,6 +606,7 @@ def _process_multimodal_chunk(
                         allow_muse_review=frame_index in muse_review_indices,
                         analyze_structure=frame_index in muse_review_indices,
                         dealing_range=market_metadata.get("dealing_range"),
+                        fibonacci_anchors=market_metadata.get("fibonacci_anchors"),
                     )
                     result["market_evidence_review"] = review
                 except Exception as review_error:

@@ -233,8 +233,8 @@ def transcribe_video(
         hindi_result = run_hindi_candidate_pass(
             audio_path,
             result.get("segments") or [],
-            enabled=settings.speech_indic_enabled,
-            window_seconds=settings.speech_indic_window_seconds,
+            enabled=getattr(settings, "speech_indic_enabled", True),
+            window_seconds=getattr(settings, "speech_indic_window_seconds", 30),
         )
         result["hindi_engine"] = hindi_result
         performance = dict(result.get("performance") or {})

@@ -180,7 +180,6 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
         if video is None:
             raise ValueError(f"Video {video_id} disappeared during OCR recovery.")
         current_metadata = dict(video.metadata_json or {})
-        current_extraction = dict(current_metadata.get("frame_extraction") or {})
         current_transcription = dict(current_metadata.get("transcription") or {})
         current_transcript_path = (
             storage.root / str(current_transcription.get("transcript_path") or "")

@@ -68,6 +68,13 @@ def _market_timestamp_iso(value: Any) -> str | None:
     return None
 
 
+def _utc_created_at_iso(value: Any) -> str | None:
+    """Restore UTC on TimestampMixin values that SQLite returns as naive datetimes."""
+    if isinstance(value, datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=UTC).isoformat()
+    return _market_timestamp_iso(value)
+
+
 def _right_axis_ocr_candidates(result: dict[str, Any]) -> list[dict[str, Any]]:
     """Keep raw right-edge OCR candidates for review; do not promote them to prices."""
     width = int(result.get("image_width") or 0)
@@ -484,8 +491,8 @@ def _process_multimodal_chunk(
                     _market_timestamp_iso(source_metadata.get("release_timestamp"))
                     or _market_timestamp_iso(source_metadata.get("timestamp"))
                     or _market_timestamp_iso(source_metadata.get("published_at"))
-                    or _market_timestamp_iso(market_video.source.created_at)
-                    or _market_timestamp_iso(market_video.created_at)
+                    or _utc_created_at_iso(market_video.source.created_at)
+                    or _utc_created_at_iso(market_video.created_at)
                 ),
                 "exchange_timezone": (
                     market_context.get("exchange_timezone")

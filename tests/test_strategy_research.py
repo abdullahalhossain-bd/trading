@@ -1,10 +1,10 @@
 import pytest
 
-from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.strategy_research import (
     analyze_multi_timeframe_structure,
     extract_strategy_hypotheses,
 )
+from trading_intelligence.video.strategy_research import build_strategy_research_report
 
 
 def _bars(prefix, count=5):
@@ -40,8 +40,6 @@ def test_multi_timeframe_excludes_unclosed_higher_timeframe_bar():
 
 
 def test_multi_timeframe_rejects_naive_as_of_timestamp():
-    import pytest
-
     with pytest.raises(ValueError, match="timezone"):
         analyze_multi_timeframe_structure(
             {"M1": _bars(0)},

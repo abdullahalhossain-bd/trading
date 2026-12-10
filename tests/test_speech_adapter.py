@@ -177,3 +177,65 @@ def test_transcribe_audio_runs_independent_chunks_concurrently(monkeypatch, tmp_
     assert progress_events[0]["total_chunks"] == 2
     assert progress_events[-1]["completed_chunks"] == 2
     assert progress_events[-1]["progress_percent"] == 100
+
+
+
+def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, tmp_path: Path):
+    audio_path = tmp_path / "audio.wav"
+    audio_path.write_bytes(b"stable audio fixture")
+    checkpoint_dir = tmp_path / "checkpoints"
+    chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    for chunk_path in chunks:
+        chunk_path.write_bytes(b"chunk fixture")
+    monkeypatch.setattr(
+        audio,
+        "extract_audio_chunks",
+        lambda *args, **kwargs: {"chunks": [{"path": str(path)} for path in chunks]},
+    )
+    calls = []
+
+    class FakeSegment:
+        start = 0.1
+        end = 0.8
+        text = "hello"
+        avg_logprob = -0.2
+        no_speech_prob = 0.0
+
+    class FailingModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, path, **kwargs):
+            calls.append(Path(path).name)
+            if Path(path).name == chunks[1].name:
+                import time
+
+                time.sleep(0.1)
+                raise RuntimeError("simulated worker interruption")
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
+    with pytest.raises(speech.SpeechRecognitionError, match="simulated worker interruption"):
+        speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    assert (checkpoint_dir / "audio_chunks").is_dir()
+    checkpoint_files = list(checkpoint_dir.rglob("chunk_00000.json"))
+    assert len(checkpoint_files) == 1
+
+    speech_runtime = __import__(
+        "trading_intelligence.video.speech_runtime", fromlist=["clear_whisper_model_cache"]
+    )
+    speech_runtime.clear_whisper_model_cache()
+    calls.clear()
+
+    class RecoveryModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, path, **kwargs):
+            calls.append(Path(path).name)
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=RecoveryModel))
+    recovered = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    assert calls == [chunks[1].name]
+    assert len(recovered["segments"]) == 2

@@ -134,7 +134,6 @@ def test_ocr_price_axis_extraction_accepts_consistent_medium_confidence_ticks() 
     assert result["quality"]["vertical_coverage"] >= 0.20
 
 
-
 def test_pixel_space_consensus_resists_interleaved_price_ocr_outliers() -> None:
     from trading_intelligence.video.price_axis_calibration import (
         extract_price_axis_calibration,

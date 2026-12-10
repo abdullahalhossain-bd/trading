@@ -71,10 +71,13 @@ Acceptance: deterministic delayed/reordered chunk tests prove alignment by sourc
 
 ## Current implementation notes
 
-- Phase 1 implementation has begun on `feat/audio-asr-reliability-phase1-6`: FFprobe metadata capture, direct final-format decode, silence and duration validation, output checksum/sidecar, and resumable persistent chunk manifest.
-- Transcript service now records extraction provenance and deterministic timestamp/duplicate/overlap diagnostics, and can set `completed_needs_review`.
-- FFmpeg-backed integration tests have been added. CI results are pending.
-- Phases 2–6 remain planned/in progress; do not claim the 5–10 minute target, multilingual accuracy, WER/CER quality, memory admission, or live synchronization complete until measured acceptance tests pass.
+- Phase 1: implementation added for FFprobe metadata, direct final-format decode, PCM format/silence/duration checks, output checksum/sidecar, and resumable persistent chunks. FFmpeg-backed tests cover missing/silent audio, duration mismatch and chunk reuse.
+- Phase 2: one cached model per worker process, a bounded process-local ASR admission slot, available-RAM gate, configurable VAD, and a configuration-matrix benchmark are implemented. Target-PC benchmark results are still required.
+- Phase 3: per-chunk language observations and low-confidence forced-language auto-detection fallback are implemented. A labeled Hindi/Urdu/English corpus and measured WER/CER acceptance are still required.
+- Phase 4: timestamp bounds, overlap, duplicate, empty-output and confidence diagnostics are persisted; warnings produce `completed_needs_review`. The WER/CER evaluator is available, but reference-corpus results are not yet established.
+- Phase 5: persistent verified audio chunks and per-chunk ASR checkpoint checksums allow resume after a chunk failure. Actual OS-process kill/restart against the target persistent volume and memory-pressure soak tests remain.
+- Phase 6: transcript timestamps explicitly use the source-video-start millisecond timeline so offline frames and speech can be joined. Live capture, partial transcript streaming, late-chunk PTS reconciliation and cross-layer backpressure are not implemented yet.
+- The latest completed CI run at commit `43d9b4937a21cbcf71c5539018971b5cd642d7f9` passed pytest (the lint step failed on style/import issues). Those lint issues were fixed in later commits; a fresh run is pending. Do not claim the 5–10 minute target, multilingual accuracy or live synchronization complete until their acceptance tests pass.
 
 ## Reference implementation guidance
 

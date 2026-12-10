@@ -844,6 +844,7 @@ def _run_multimodal_chunks(
     frame_count: int,
     fps: float,
     job_id: int | None = None,
+    worker_limit: int | None = None,
 ) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
@@ -904,7 +905,12 @@ def _run_multimodal_chunks(
         session.commit()
 
     results = []
-    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
+    effective_workers = min(
+        worker_limit or settings.video_parallel_workers,
+        settings.video_parallel_workers,
+        len(chunks),
+    )
+    with ThreadPoolExecutor(max_workers=max(1, effective_workers)) as pool:
         futures = {
             pool.submit(
                 _process_multimodal_chunk,
@@ -1155,6 +1161,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 frame_count,
                 fps,
                 job_id=job_id,
+                worker_limit=1,
             )
 
         with ThreadPoolExecutor(max_workers=2) as stream_pool:

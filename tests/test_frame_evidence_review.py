@@ -128,11 +128,13 @@ def test_mt5_provider_normalizes_timestamp_and_volume() -> None:
     assert adapter.closed is True
 
 
-def test_muse_skips_cleanly_when_openrouter_key_is_missing(monkeypatch) -> None:
+def test_muse_skips_cleanly_when_openrouter_key_is_missing(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("VIDEO_MUSE_BACKEND", "openrouter")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    frame = tmp_path / "frame.jpg"
+    frame.write_bytes(b"test-image")
     result = review_uncertain_chart_frame(
-        "missing-frame.jpg",
+        frame,
         ocr_candidates=[],
         rejection_reason="ambiguous_axis",
         api_key="",

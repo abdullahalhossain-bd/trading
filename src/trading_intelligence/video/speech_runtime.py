@@ -21,7 +21,7 @@ _ADMISSION = threading.BoundedSemaphore(1)
 _MODEL: tuple[tuple[Any, ...], Any] | None = None
 _PROCESS_LOCK_PATH = Path(tempfile.gettempdir()) / "trading_intelligence_asr.lock"
 _PROCESS_LOCK_HANDLE: Any | None = None
-DEFAULT_MIN_AVAILABLE_RAM_MB = 1536
+DEFAULT_MIN_AVAILABLE_RAM_MB = int(os.getenv("TIP_ASR_MIN_AVAILABLE_RAM_MB", "512"))
 
 
 def _try_lock_file(handle: Any) -> None:
@@ -105,14 +105,44 @@ def release_asr_slot() -> None:
 
 
 def ensure_available_ram(min_available_ram_mb: int) -> int:
-    """Return available RAM or fail before starting another inference chunk."""
+    """Fail closed before inference when the configured RAM reserve is unavailable."""
+    if min_available_ram_mb < 256:
+        raise ValueError("min_available_ram_mb must be at least 256.")
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
     if available_mb < min_available_ram_mb:
         raise InsufficientMemoryError(
             f"ASR paused before the next chunk: {available_mb} MiB RAM available; "
-            f"{min_available_ram_mb} MiB required."
+            f"{min_available_ram_mb} MiB required. Completed checkpoints are preserved."
         )
     return available_mb
+
+
+def low_memory_profile(*, requested_chunk_seconds: int, requested_workers: int) -> dict[str, int | bool]:
+    """Choose conservative ASR settings from current host-available memory."""
+    available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
+    if available_mb < 1024:
+        return {
+            "available_ram_mb": available_mb,
+            "chunk_seconds": min(requested_chunk_seconds, 30),
+            "parallel_workers": 1,
+            "min_available_ram_mb": min(DEFAULT_MIN_AVAILABLE_RAM_MB, 512),
+            "low_memory_mode": True,
+        }
+    if available_mb < 2048:
+        return {
+            "available_ram_mb": available_mb,
+            "chunk_seconds": min(requested_chunk_seconds, 60),
+            "parallel_workers": 1,
+            "min_available_ram_mb": min(DEFAULT_MIN_AVAILABLE_RAM_MB, 768),
+            "low_memory_mode": True,
+        }
+    return {
+        "available_ram_mb": available_mb,
+        "chunk_seconds": requested_chunk_seconds,
+        "parallel_workers": requested_workers,
+        "min_available_ram_mb": DEFAULT_MIN_AVAILABLE_RAM_MB,
+        "low_memory_mode": False,
+    }
 
 
 def get_whisper_model(

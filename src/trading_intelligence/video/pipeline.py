@@ -1083,12 +1083,28 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video is None:
                 raise ValueError(f"Video {video_id} was not found.")
             transcription_language = video.language
-            _progress(session, video_id, "processing", "transcribe", completed)
+            video_sha256 = video.sha256
+            extraction = (video.metadata_json or {}).get("frame_extraction") or {}
+            frame_count = int(extraction.get("frame_count") or 0)
+            fps = float(extraction.get("fps") or 1.0)
+            frame_dir = (storage.root / str(extraction.get("output_dir") or "")).resolve()
+            if not frame_count or not frame_dir.is_dir():
+                raise ValueError("Frame extraction produced no usable frames.")
+            frame_records = collect_artifact_records(storage.root, [frame_dir])
+            frame_fingerprint = fingerprint_for(
+                "frame-artifacts",
+                {"artifacts": frame_records},
+            )
+            zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
+            _progress(session, video_id, "processing", "parallel_analysis_streams", completed)
 
-        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+        # Start local speech recognition and frame/chart analysis together.
+        # Transcript interpretation begins as soon as ASR completes, without
+        # waiting for the multimodal frame stream to finish.
+        transcribe_should_execute, transcribe_fingerprint, _ = begin_stage_if_needed(
             "transcribe",
             {
-                "video_sha256": video.sha256,
+                "video_sha256": video_sha256,
                 "model_size": settings.speech_model_size,
                 "language": transcription_language,
                 "device": settings.speech_device,
@@ -1101,127 +1117,132 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "chunk_seconds": settings.speech_chunk_seconds,
             },
         )
-        if should_execute:
+        multimodal_should_execute, multimodal_fingerprint, multimodal_previous = (
+            begin_stage_if_needed(
+                "multimodal_chunks",
+                {
+                    "video_sha256": video_sha256,
+                    "frame_artifact_fingerprint": frame_fingerprint,
+                    "frame_count": frame_count,
+                    "fps": fps,
+                    "chunk_seconds": settings.speech_chunk_seconds,
+                    "visual_detector": "opencv-events-v1",
+                    "ocr_detector": "tesseract-chart-ocr-v1",
+                    "zone_model": settings.openrouter_zone_model,
+                    "zone_ai_enabled": bool(settings.openrouter_api_key),
+                    "symbol": zone_symbol,
+                    "timeframe": zone_timeframe,
+                    "price_scale_signature": zone_scale_signature,
+                },
+            )
+        )
+
+        def run_transcription() -> Any:
             storage.ensure_available_space()
-            with factory() as session:
-                transcribe_video(
+            with factory() as transcription_session:
+                return transcribe_video(
                     video_id,
-                    session,
+                    transcription_session,
                     model_size=settings.speech_model_size,
                     language=transcription_language,
                 )
-            audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
-            finish_stage(
-                "transcribe",
-                stage_fingerprint,
-                [audio_dir],
-                result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
-            )
-        completed.append("transcribe")
 
-        with factory() as session:
-            video = session.get(Video, video_id)
-            if video is None:
-                raise ValueError(f"Video {video_id} was not found.")
-            transcription = (video.metadata_json or {}).get("transcription") or {}
-            transcript_relative = transcription.get("transcript_path")
-            if not transcript_relative:
-                raise ValueError("Transcription did not produce a transcript path.")
-            transcript_path = (storage.root / transcript_relative).resolve()
-            transcript_records = collect_artifact_records(storage.root, [transcript_path])
-            _progress(session, video_id, "processing", "analyze_transcript", completed)
-
-        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
-            "analyze_transcript",
-            {
-                "transcript_sha256": transcript_records[0]["sha256"],
-                "analyzer_version": "transcript-analysis-v1",
-            },
-        )
-        if should_execute:
-            with factory() as session:
-                analysis_result = analyze_stored_transcript(video_id, session)
-            with factory() as session:
-                video = session.get(Video, video_id)
-                analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
-                analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
-            finish_stage(
-                "analyze_transcript",
-                stage_fingerprint,
-                [analysis_path],
-                result_json={
-                    "analysis_path": analysis_meta["analysis_path"],
-                    "segment_count": analysis_result.get("segment_count", 0),
-                },
-            )
-        completed.append("analyze_transcript")
-
-        with factory() as session:
-            video = session.get(Video, video_id)
-            extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
-            frame_count = int((extraction or {}).get("frame_count") or 0)
-            fps = float((extraction or {}).get("fps") or 1.0)
-            frame_dir = (storage.root / str((extraction or {}).get("output_dir") or "")).resolve()
-            if not frame_count or not frame_dir.is_dir():
-                raise ValueError("Frame extraction produced no usable frames.")
-            frame_records = collect_artifact_records(storage.root, [frame_dir])
-            frame_fingerprint = fingerprint_for(
-                "frame-artifacts",
-                {"artifacts": frame_records},
-            )
-            zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
-            _progress(session, video_id, "processing", "multimodal_chunks", completed)
-
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
-            "multimodal_chunks",
-            {
-                "video_sha256": video.sha256 if video else None,
-                "frame_artifact_fingerprint": frame_fingerprint,
-                "frame_count": frame_count,
-                "fps": fps,
-                "chunk_seconds": settings.speech_chunk_seconds,
-                "visual_detector": "opencv-events-v1",
-                "ocr_detector": "tesseract-chart-ocr-v1",
-                "zone_model": settings.openrouter_zone_model,
-                "zone_ai_enabled": bool(settings.openrouter_api_key),
-                "symbol": zone_symbol,
-                "timeframe": zone_timeframe,
-                "price_scale_signature": zone_scale_signature,
-            },
-        )
-        if should_execute:
+        def run_multimodal_analysis() -> list[dict[str, Any]]:
             storage.ensure_available_space()
-            chunk_results = _run_multimodal_chunks(
+            return _run_multimodal_chunks(
                 video_id,
                 frame_dir,
                 frame_count,
                 fps,
                 job_id=job_id,
             )
-            chunk_artifacts = [
-                (storage.root / item["zone_analysis_path"]).resolve()
-                for item in chunk_results
-                if item.get("zone_analysis_path")
-            ]
-            if not chunk_artifacts:
-                chunk_artifacts = [frame_dir]
-            chunk_status = (
-                "partial"
-                if any(item.get("status") != "completed" for item in chunk_results)
-                else "completed"
+
+        with ThreadPoolExecutor(max_workers=2) as stream_pool:
+            transcription_future = (
+                stream_pool.submit(run_transcription) if transcribe_should_execute else None
             )
-            finish_stage(
-                "multimodal_chunks",
-                stage_fingerprint,
-                chunk_artifacts,
-                result_json={"chunk_results": chunk_results},
-                stage_status=chunk_status,
+            multimodal_future = (
+                stream_pool.submit(run_multimodal_analysis)
+                if multimodal_should_execute
+                else None
             )
-        else:
-            chunk_results = previous_result.get("chunk_results", [])
+
+            if transcription_future is not None:
+                transcription_future.result()
+                audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
+                finish_stage(
+                    "transcribe",
+                    transcribe_fingerprint,
+                    [audio_dir],
+                    result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
+                )
+            completed.append("transcribe")
+
+            # Analyze transcript while the frame stream is still running.
+            with factory() as session:
+                video = session.get(Video, video_id)
+                if video is None:
+                    raise ValueError(f"Video {video_id} was not found.")
+                transcription = (video.metadata_json or {}).get("transcription") or {}
+                transcript_relative = transcription.get("transcript_path")
+                if not transcript_relative:
+                    raise ValueError("Transcription did not produce a transcript path.")
+                transcript_path = (storage.root / transcript_relative).resolve()
+                transcript_records = collect_artifact_records(storage.root, [transcript_path])
+                _progress(session, video_id, "processing", "analyze_transcript", completed)
+
+            analyze_should_execute, analyze_fingerprint, _ = begin_stage_if_needed(
+                "analyze_transcript",
+                {
+                    "transcript_sha256": transcript_records[0]["sha256"],
+                    "analyzer_version": "transcript-analysis-v1",
+                },
+            )
+            if analyze_should_execute:
+                with factory() as session:
+                    analysis_result = analyze_stored_transcript(video_id, session)
+                with factory() as session:
+                    video = session.get(Video, video_id)
+                    analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+                    analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
+                finish_stage(
+                    "analyze_transcript",
+                    analyze_fingerprint,
+                    [analysis_path],
+                    result_json={
+                        "analysis_path": analysis_meta["analysis_path"],
+                        "segment_count": analysis_result.get("segment_count", 0),
+                    },
+                )
+            completed.append("analyze_transcript")
+
+            if multimodal_future is not None:
+                chunk_results = multimodal_future.result()
+                chunk_artifacts = [
+                    (storage.root / item["zone_analysis_path"]).resolve()
+                    for item in chunk_results
+                    if item.get("zone_analysis_path")
+                ]
+                if not chunk_artifacts:
+                    chunk_artifacts = [frame_dir]
+                chunk_status = (
+                    "partial"
+                    if any(item.get("status") != "completed" for item in chunk_results)
+                    else "completed"
+                )
+                finish_stage(
+                    "multimodal_chunks",
+                    multimodal_fingerprint,
+                    chunk_artifacts,
+                    result_json={"chunk_results": chunk_results},
+                    stage_status=chunk_status,
+                )
+            else:
+                chunk_results = multimodal_previous.get("chunk_results", [])
+            completed.append("multimodal_chunks")
+
         ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
         failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
-        completed.append("multimodal_chunks")
 
         with factory() as session:
             _progress(session, video_id, "processing", "build_observation_ledger", completed)

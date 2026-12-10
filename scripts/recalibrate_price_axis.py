@@ -103,7 +103,11 @@ def recalibrate_ledger(ledger: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     }
     summary = {
         "status": "research_only",
-        "ocr_record_count": sum(\n            1 for r in records if isinstance(r, dict) and r.get("modality") == "ocr"\n        ),
+        "ocr_record_count": sum(
+            1
+            for r in records
+            if isinstance(r, dict) and r.get("modality") == "ocr"
+        ),
         "recalculated_or_checked_count": recalculated,
         "skipped_missing_words": skipped_missing_words,
         "old_status_counts": dict(status_before),
@@ -126,7 +130,9 @@ def main() -> None:
     args = parser.parse_args()
 
     source = args.ledger.resolve()
-    destination = (\n        args.output or source.with_name("observation_ledger.recalibrated.json")\n    ).resolve()
+    destination = (
+        args.output or source.with_name("observation_ledger.recalibrated.json")
+    ).resolve()
     if source == destination:
         raise SystemExit("Output must differ from source ledger; refusing to overwrite it.")
 

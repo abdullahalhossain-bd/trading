@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from trading_intelligence.video import zone_intelligence
 
 

@@ -68,3 +68,26 @@ def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(monk
     assert result["candidate_count"] == 0
     assert result["probable_gridline_count"] == 0
     assert result["status"] == "no_candidates"
+
+
+
+def test_sparse_dashed_horizontal_runs_are_not_promoted_to_candidates(
+    monkeypatch, tmp_path
+):
+    lines = np.array(
+        [
+            [[10, 50, 25, 50]],
+            [[50, 50, 65, 50]],
+            [[90, 50, 105, 50]],
+            [[10, 52, 25, 52]],
+            [[50, 52, 65, 52]],
+            [[90, 52, 105, 52]],
+        ],
+        dtype=np.int32,
+    )
+    _fake_cv2(monkeypatch, lines)
+
+    result = detect_horizontal_zone_candidates(tmp_path / "frame.jpg")
+
+    assert result["candidate_count"] == 0
+    assert result["dashed_like_group_count"] == 1

@@ -3,6 +3,7 @@
 Every extracted frame is inspected locally. Only frames with line candidates are
 sent to the configured vision model; failures never discard local geometry.
 """
+
 from __future__ import annotations
 
 import base64
@@ -52,9 +53,14 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
     height, width = image.shape[:2]
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 50, 150)
-    raw = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=55,
-                          minLineLength=max(24, min(width, height) // 18),
-                          maxLineGap=12)
+    raw = cv2.HoughLinesP(
+        edges,
+        1,
+        np.pi / 180,
+        threshold=55,
+        minLineLength=max(24, min(width, height) // 18),
+        maxLineGap=12,
+    )
     segments = []
     if raw is not None:
         for item in raw[:250]:

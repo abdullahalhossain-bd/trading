@@ -107,15 +107,23 @@ def main() -> int:
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=600)
-    parser.add_argument("--model", choices=("tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo"), default="tiny")
+    parser.add_argument(
+        "--model",
+        choices=("tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo"),
+        default="tiny",
+    )
     parser.add_argument("--indic", choices=("on", "off"), default="on")
-    parser.add_argument("--indic-window-seconds", type=int, choices=range(5, 61), default=30)
+    parser.add_argument(
+        "--indic-window-seconds", type=int, choices=range(5, 61), default=30
+    )
     parser.add_argument("--language", default=None, help="Optional forced Whisper language code")
     parser.add_argument("--language-hints", default="bn,hi,ur,en")
     parser.add_argument("--chunk-seconds", type=int, default=300)
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=2)
-    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1)
+    parser.add_argument(
+        "--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1
+    )
     parser.add_argument("--min-available-ram-mb", type=int, default=512)
     parser.add_argument("--language-window-seconds", type=int, default=0)
     parser.add_argument("--reference-transcript", type=Path)
@@ -145,7 +153,9 @@ def main() -> int:
     hints = tuple(item.strip() for item in args.language_hints.split(",") if item.strip())
     with tempfile.TemporaryDirectory(prefix="tip_dual_asr_benchmark_") as temp_dir:
         sample = Path(temp_dir) / "sample_16khz_mono.wav"
+        extraction_started = time.perf_counter()
         extract_sample(args.audio.resolve(), sample, args.start_seconds, args.duration_seconds)
+        extraction_seconds = time.perf_counter() - extraction_started
         with wave.open(str(sample), "rb") as wav_file:
             audio_seconds = wav_file.getnframes() / wav_file.getframerate()
         available_before_mb = psutil.virtual_memory().available / (1024 * 1024)
@@ -194,6 +204,7 @@ def main() -> int:
             "model": args.model,
             "audio_seconds": round(audio_seconds, 3),
             "source_start_seconds": args.start_seconds,
+            "sample_extraction_seconds": round(extraction_seconds, 3),
             "whisper": {
                 "elapsed_seconds": round(whisper_elapsed, 3),
                 "segment_count": len(whisper_segments),
@@ -218,8 +229,13 @@ def main() -> int:
                 "timestamp_precision": indic.get("timestamp_precision"),
             },
             "total_elapsed_seconds": round(total_elapsed, 3),
+            "end_to_end_elapsed_seconds": round(extraction_seconds + total_elapsed, 3),
             "real_time_factor": round(total_elapsed / audio_seconds, 4) if audio_seconds else None,
             "speed_multiplier": round(audio_seconds / total_elapsed, 3) if total_elapsed else None,
+            "end_to_end_real_time_factor": (
+                round((extraction_seconds + total_elapsed) / audio_seconds, 4)
+                if audio_seconds else None
+            ),
             "available_ram_before_mb": round(available_before_mb, 1),
             "minimum_available_ram_mb": (
                 round(resources.minimum_available_ram_mb, 1)

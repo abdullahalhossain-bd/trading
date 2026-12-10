@@ -15,6 +15,18 @@ def reset_whisper_model_cache(monkeypatch):
     from trading_intelligence.video import speech_runtime
 
     speech_runtime.clear_whisper_model_cache()
+    import numpy as np
+
+    monkeypatch.setattr(
+        speech,
+        "_decode_audio",
+        lambda _path: np.ones(30 * 16000, dtype=np.float32),
+    )
+    monkeypatch.setattr(
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"en": 1.0},
+    )
     monkeypatch.setattr(
         speech_runtime.psutil,
         "virtual_memory",
@@ -46,12 +58,25 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"hi": 0.96, "en": 0.04},
+    )
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2)
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav",
+        model_size="base",
+        chunk_seconds=300,
+        beam_size=1,
+        parallel_workers=2,
+        language_hints=("hi",),
+        language_window_seconds=0,
+    )
 
     assert result["language"] == "hi"
-    assert result["language_probability"] == 0.96
+    assert result["language_probability"] == 1.0
     assert result["segments"][0]["start_ms"] == 1250
     assert result["segments"][0]["end_ms"] == 2750
     assert result["segments"][0]["text"] == "Buy gold"
@@ -101,7 +126,12 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
             return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
-    first = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    first = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
     assert len(calls) == 2
     assert len(first["segments"]) == 2
 
@@ -112,7 +142,12 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     monkeypatch.setitem(
         sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper)
     )
-    resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    resumed = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
 
     assert resumed["segments"] == first["segments"]
     assert resumed["chunk_languages"] == first["chunk_languages"]
@@ -233,7 +268,12 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
     with pytest.raises(speech.SpeechRecognitionError, match="simulated worker interruption"):
-        speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+        speech.transcribe_audio(
+            audio_path,
+            checkpoint_dir=checkpoint_dir,
+            language_hints=("en",),
+            language_window_seconds=0,
+        )
     assert (checkpoint_dir / "audio_chunks").is_dir()
     checkpoint_files = list(checkpoint_dir.rglob("chunk_00000.json"))
     assert len(checkpoint_files) == 1
@@ -253,7 +293,12 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
             return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=RecoveryModel))
-    recovered = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    recovered = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
     assert calls == [chunks[1].name]
     assert len(recovered["segments"]) == 2
 
@@ -285,6 +330,8 @@ def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, t
             tmp_path / "audio.wav",
             chunk_seconds=300,
             parallel_workers=1,
+            language_hints=("en",),
+            language_window_seconds=0,
         )
 
     assert calls == [chunks[0].name]
@@ -352,12 +399,12 @@ def test_transcribe_audio_releases_native_model_when_memory_drops(monkeypatch, t
         chunk_seconds=300,
         parallel_workers=1,
         min_available_ram_mb=1536,
+        language_hints=("en",),
     )
 
     assert len(result["segments"]) == 1
     assert model_refs[0]() is None
     assert speech_runtime._MODEL is None
-
 
 
 def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tmp_path: Path):
@@ -371,9 +418,7 @@ def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tm
     monkeypatch.setattr(
         audio,
         "extract_audio_chunks",
-        lambda *args, **kwargs: {
-            "chunks": [{"path": str(chunk_path), "start_seconds": 299.75}]
-        },
+        lambda *args, **kwargs: {"chunks": [{"path": str(chunk_path), "start_seconds": 299.75}]},
     )
 
     class FakeSegment:
@@ -388,9 +433,7 @@ def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tm
             pass
 
         def transcribe(self, path, **kwargs):
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.99
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 

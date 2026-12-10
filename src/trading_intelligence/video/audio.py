@@ -476,8 +476,7 @@ def extract_audio_chunks(
             )
         chunks.append({"index": index, "path": str(target), **previous})
     covered_core = sum(
-        float(item["core_end_seconds"]) - float(item["core_start_seconds"])
-        for item in chunks
+        float(item["core_end_seconds"]) - float(item["core_start_seconds"]) for item in chunks
     )
     tolerance = max(duration_tolerance_seconds, duration * 0.0005)
     if abs(covered_core - duration) > tolerance:

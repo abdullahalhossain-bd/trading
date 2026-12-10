@@ -157,21 +157,42 @@ def transcribe_video(
         except (OSError, json.JSONDecodeError):
             audio_metadata = None
         settings = get_settings()
-        language_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
+        from trading_intelligence.video.speech_runtime import low_memory_profile
+
+        configured_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
+        language_hints = tuple(dict.fromkeys((*configured_hints, "bn", "hi", "ur", "en")))
+        memory_profile = low_memory_profile(
+            requested_chunk_seconds=settings.speech_chunk_seconds,
+            requested_workers=settings.speech_parallel_workers,
+            requested_min_available_ram_mb=settings.speech_min_available_ram_mb,
+            model_size=model_size,
+        )
+        effective_chunk_seconds = int(memory_profile["chunk_seconds"])
+        effective_workers = int(memory_profile["parallel_workers"])
+        effective_ram_floor = int(memory_profile["min_available_ram_mb"])
+        effective_beam_size = 1 if memory_profile["low_memory_mode"] else settings.speech_beam_size
+        effective_language_window = (
+            0
+            if memory_profile["low_memory_mode"]
+            else int(
+                getattr(settings, "speech_language_window_seconds", DEFAULT_LANGUAGE_WINDOW_SECONDS)
+            )
+        )
         result = transcribe_audio(
             audio_path,
             model_size=model_size,
             language=language,
             device=settings.speech_device,
             compute_type=settings.speech_compute_type,
-            chunk_seconds=settings.speech_chunk_seconds,
+            chunk_seconds=effective_chunk_seconds,
             checkpoint_dir=output_dir / "transcription_chunks",
-            beam_size=settings.speech_beam_size,
+            beam_size=effective_beam_size,
             cpu_threads=settings.speech_cpu_threads,
-            parallel_workers=settings.speech_parallel_workers,
+            parallel_workers=effective_workers,
             vad_filter=settings.speech_vad_filter,
-            min_available_ram_mb=settings.speech_min_available_ram_mb,
+            min_available_ram_mb=effective_ram_floor,
             language_hints=language_hints,
+            detection_sample_chunks=(1 if memory_profile["low_memory_mode"] else 6),
             chunk_override_threshold=float(
                 getattr(
                     settings,
@@ -179,9 +200,7 @@ def transcribe_video(
                     DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
                 )
             ),
-            language_window_seconds=int(
-                getattr(settings, "speech_language_window_seconds", DEFAULT_LANGUAGE_WINDOW_SECONDS)
-            ),
+            language_window_seconds=effective_language_window,
             language_switch_threshold=float(
                 getattr(
                     settings,
@@ -218,14 +237,15 @@ def transcribe_video(
     updated_metadata["transcription"] = {
         "status": result["status"],
         "quality": result["quality"],
+        "memory_profile": memory_profile,
         "model": model_size,
         "asr_pipeline_version": ASR_PIPELINE_VERSION,
-        "beam_size": settings.speech_beam_size,
+        "beam_size": effective_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
-        "parallel_workers": settings.speech_parallel_workers,
+        "parallel_workers": effective_workers,
         "vad_filter": settings.speech_vad_filter,
-        "min_available_ram_mb": settings.speech_min_available_ram_mb,
-        "chunk_seconds": settings.speech_chunk_seconds,
+        "min_available_ram_mb": effective_ram_floor,
+        "chunk_seconds": effective_chunk_seconds,
         "language": result["language"],
         "language_source": "explicit" if language else "detected",
         "language_hints": list(language_hints),
@@ -256,10 +276,10 @@ def transcribe_video(
         entity_id=video.id,
         details={
             "model": model_size,
-            "beam_size": settings.speech_beam_size,
+            "beam_size": effective_beam_size,
             "cpu_threads": settings.speech_cpu_threads,
-            "parallel_workers": settings.speech_parallel_workers,
-            "chunk_seconds": settings.speech_chunk_seconds,
+            "parallel_workers": effective_workers,
+            "chunk_seconds": effective_chunk_seconds,
             "language": result["language"],
             "language_hints": list(language_hints),
             "segment_count": len(result["segments"]),

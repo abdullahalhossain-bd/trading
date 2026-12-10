@@ -69,6 +69,35 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
     }
 
 
+def _resolve_language_and_prompt(
+    model: Any,
+    sample_path: Path,
+    requested_language: str,
+    prompt_mode: str,
+) -> tuple[str | None, str | None]:
+    """Resolve auto language first, then use the production language-specific prompt."""
+    from trading_intelligence.video.speech import _decode_audio, _initial_prompt
+
+    requested = None if requested_language.lower() == "auto" else requested_language
+    if requested is not None:
+        language = requested
+    else:
+        audio = _decode_audio(sample_path)
+        try:
+            try:
+                language, _, _ = model.detect_language(
+                    audio=audio,
+                    vad_filter=False,
+                    language_detection_segments=1,
+                    language_detection_threshold=0.0,
+                )
+            except TypeError:  # compatibility with older faster-whisper releases
+                language, _, _ = model.detect_language(audio)
+        finally:
+            del audio
+    return language, _initial_prompt(language, prompt_mode)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Benchmark a short audio sample with the local faster-whisper CPU backend."
@@ -76,11 +105,17 @@ def main() -> int:
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
-    parser.add_argument("--model", choices=("tiny", "base"), default="base")
+    parser.add_argument("--model", choices=("tiny", "base"), default="tiny")
+    parser.add_argument(
+        "--min-available-ram-mb",
+        type=int,
+        default=512,
+        help="Configured reserve; the model-specific safety floor may be higher.",
+    )
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
-    parser.add_argument("--cpu-threads", type=int, default=6)
-    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=2)
+    parser.add_argument("--cpu-threads", type=int, default=2)
+    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1)
     parser.add_argument(
         "--prompt-mode",
         choices=("trading", "none"),
@@ -107,12 +142,22 @@ def main() -> int:
     if not 1 <= args.cpu_threads <= 8:
         parser.error("--cpu-threads must be between 1 and 8.")
 
+    from trading_intelligence.video.speech_runtime import (
+        InsufficientMemoryError,
+        effective_model_ram_floor,
+        ensure_available_ram,
+    )
+
+    ram_floor_mb = effective_model_ram_floor(args.model, args.min_available_ram_mb)
+    try:
+        ensure_available_ram(ram_floor_mb)
+    except InsufficientMemoryError as exc:
+        raise SystemExit(f"Benchmark not started: {exc}") from exc
+
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise SystemExit('Install speech extras first: pip install -e ".[speech]"') from exc
-
-    from trading_intelligence.video.speech import TRADING_TERMINOLOGY_PROMPT
 
     try:
         import psutil
@@ -125,6 +170,10 @@ def main() -> int:
 
         with wave.open(str(sample), "rb") as wav_file:
             audio_seconds = wav_file.getnframes() / wav_file.getframerate()
+        try:
+            ensure_available_ram(ram_floor_mb)
+        except InsufficientMemoryError as exc:
+            raise SystemExit(f"Benchmark not started after sample extraction: {exc}") from exc
         process = psutil.Process() if psutil else None
         rss_before_mb = process.memory_info().rss / (1024 * 1024) if process else None
         model_started = time.perf_counter()
@@ -138,13 +187,22 @@ def main() -> int:
         model_load_seconds = time.perf_counter() - model_started
 
         inference_started = time.perf_counter()
+        try:
+            ensure_available_ram(ram_floor_mb)
+            resolved_language, initial_prompt = _resolve_language_and_prompt(
+                model, sample, args.language, args.prompt_mode
+            )
+            ensure_available_ram(ram_floor_mb)
+        except InsufficientMemoryError as exc:
+            raise SystemExit(f"Benchmark paused before inference: {exc}") from exc
+
         segments_iter, info = model.transcribe(
             str(sample),
-            language=None if args.language.lower() == "auto" else args.language,
+            language=resolved_language,
             beam_size=args.beam_size,
             vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
-            initial_prompt=(TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None),
+            initial_prompt=initial_prompt,
             word_timestamps=False,
         )
         segments = list(segments_iter)
@@ -175,6 +233,7 @@ def main() -> int:
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "parallel_workers": args.parallel_workers,
+        "ram_admission_floor_mb": ram_floor_mb,
         "audio_seconds": round(audio_seconds, 3),
         "elapsed_seconds": round(elapsed, 3),
         "model_load_seconds": round(model_load_seconds, 3),

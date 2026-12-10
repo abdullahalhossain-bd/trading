@@ -21,7 +21,34 @@ _ADMISSION = threading.BoundedSemaphore(1)
 _MODEL: tuple[tuple[Any, ...], Any] | None = None
 _PROCESS_LOCK_PATH = Path(tempfile.gettempdir()) / "trading_intelligence_asr.lock"
 _PROCESS_LOCK_HANDLE: Any | None = None
-DEFAULT_MIN_AVAILABLE_RAM_MB = 1536
+DEFAULT_MIN_AVAILABLE_RAM_MB = int(os.getenv("TIP_ASR_MIN_AVAILABLE_RAM_MB", "512"))
+# Conservative free-RAM reserves before loading a CPU INT8 model. These are
+# admission thresholds, not estimates of model-file size; they leave room for
+# Python, decoded audio, CTranslate2 workspaces, and the operating system.
+MODEL_MIN_AVAILABLE_RAM_MB = {
+    "tiny": 1024,
+    "base": 1536,
+    "small": 2048,
+    "medium": 3072,
+    "large-v2": 4096,
+    "large-v3": 4096,
+    "large-v3-turbo": 3072,
+}
+
+
+def minimum_model_ram_mb(model_size: str) -> int:
+    """Return the conservative host-RAM reserve required before loading a model."""
+    try:
+        return MODEL_MIN_AVAILABLE_RAM_MB[model_size]
+    except KeyError as exc:
+        raise ValueError(f"Unsupported ASR model size: {model_size}") from exc
+
+
+def effective_model_ram_floor(model_size: str, configured_floor_mb: int) -> int:
+    """Never let a low configured reserve bypass the model-specific admission floor."""
+    if configured_floor_mb < 256:
+        raise ValueError("min_available_ram_mb must be at least 256.")
+    return max(configured_floor_mb, minimum_model_ram_mb(model_size))
 
 
 def _try_lock_file(handle: Any) -> None:
@@ -105,14 +132,54 @@ def release_asr_slot() -> None:
 
 
 def ensure_available_ram(min_available_ram_mb: int) -> int:
-    """Return available RAM or fail before starting another inference chunk."""
+    """Fail closed before inference when the configured RAM reserve is unavailable."""
+    if min_available_ram_mb < 256:
+        raise ValueError("min_available_ram_mb must be at least 256.")
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
     if available_mb < min_available_ram_mb:
         raise InsufficientMemoryError(
             f"ASR paused before the next chunk: {available_mb} MiB RAM available; "
-            f"{min_available_ram_mb} MiB required."
+            f"{min_available_ram_mb} MiB required. Completed checkpoints are preserved."
         )
     return available_mb
+
+
+def low_memory_profile(
+    *,
+    requested_chunk_seconds: int,
+    requested_workers: int,
+    requested_min_available_ram_mb: int = DEFAULT_MIN_AVAILABLE_RAM_MB,
+    model_size: str | None = None,
+) -> dict[str, int | bool]:
+    """Choose conservative ASR settings from current host-available memory."""
+    available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
+    if available_mb < 1024:
+        chunk_seconds = min(requested_chunk_seconds, 30)
+        workers = 1
+        profile_floor = min(requested_min_available_ram_mb, 512)
+        low_memory_mode = True
+    elif available_mb < 2048:
+        chunk_seconds = min(requested_chunk_seconds, 60)
+        workers = 1
+        profile_floor = min(requested_min_available_ram_mb, 768)
+        low_memory_mode = True
+    else:
+        chunk_seconds = requested_chunk_seconds
+        workers = requested_workers
+        profile_floor = requested_min_available_ram_mb
+        low_memory_mode = False
+
+    return {
+        "available_ram_mb": available_mb,
+        "chunk_seconds": chunk_seconds,
+        "parallel_workers": workers,
+        "min_available_ram_mb": (
+            max(profile_floor, minimum_model_ram_mb(model_size))
+            if model_size is not None
+            else profile_floor
+        ),
+        "low_memory_mode": low_memory_mode,
+    }
 
 
 def get_whisper_model(
@@ -125,6 +192,7 @@ def get_whisper_model(
     min_available_ram_mb: int = DEFAULT_MIN_AVAILABLE_RAM_MB,
 ) -> Any:
     global _MODEL
+    min_available_ram_mb = effective_model_ram_floor(model_size, min_available_ram_mb)
     key = (model_size, device, compute_type, cpu_threads, parallel_workers)
     with _MODEL_LOCK:
         try:
@@ -158,8 +226,15 @@ def release_whisper_model_cache_if_memory_low(min_available_ram_mb: int) -> bool
     Keeps the warm cache during healthy periods, but avoids retaining a large
     CTranslate2 allocation after a job when the machine is under memory pressure.
     """
+    with _MODEL_LOCK:
+        cached_model_size = _MODEL[0][0] if _MODEL is not None else None
+    required_floor = (
+        effective_model_ram_floor(cached_model_size, min_available_ram_mb)
+        if cached_model_size is not None
+        else min_available_ram_mb
+    )
     try:
-        ensure_available_ram(min_available_ram_mb)
+        ensure_available_ram(required_floor)
     except InsufficientMemoryError:
         clear_whisper_model_cache()
         return True

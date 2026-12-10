@@ -39,27 +39,35 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["initial_prompt"] is None
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.91
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.91)
 
+    import numpy as np
+
+    monkeypatch.setattr(
+        speech,
+        "_decode_audio",
+        lambda _path: np.ones(30 * 16000, dtype=np.float32),
+    )
+    monkeypatch.setattr(
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"en": 1.0},
+    )
     monkeypatch.setattr(
         speech_runtime.psutil,
         "virtual_memory",
         lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
     )
-    monkeypatch.setattr(
-        speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"]
-    )
-    monkeypatch.setitem(
-        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel)
-    )
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"])
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     speech_runtime.clear_whisper_model_cache()
     try:
         result = speech.transcribe_audio(
             tmp_path / "audio.wav",
             parallel_workers=1,
             prompt_mode="none",
+            language_hints=("en",),
+            language_window_seconds=0,
         )
     finally:
         speech_runtime.clear_whisper_model_cache()
@@ -105,6 +113,7 @@ def test_coverage_diagnostics_reports_unavailable_without_duration():
     result = speech._speech_coverage_diagnostics([], None, [])
     assert result["available"] is False
 
+
 def test_boundary_merge_removes_only_near_identical_overlapping_segments():
     segments = [
         {"start_ms": 9900, "end_ms": 11200, "text": "buy gold", "avg_logprob": -0.8},
@@ -132,3 +141,63 @@ def test_boundary_merge_keeps_different_text_even_when_timestamps_overlap():
 
     assert duplicates == 0
     assert len(merged) == 2
+
+
+def test_low_memory_profile_adapts_chunk_workers_and_reserve(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=750 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=4,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile == {
+        "available_ram_mb": 750,
+        "chunk_seconds": 30,
+        "parallel_workers": 1,
+        "min_available_ram_mb": 512,
+        "low_memory_mode": True,
+    }
+
+
+def test_medium_memory_profile_uses_one_worker_and_bounded_chunk(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=1500 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=4,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile["chunk_seconds"] == 60
+    assert profile["parallel_workers"] == 1
+    assert profile["min_available_ram_mb"] == 768
+    assert profile["low_memory_mode"] is True
+
+
+def test_normal_memory_profile_preserves_requested_settings(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=3 * 1024 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=2,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile["chunk_seconds"] == 300
+    assert profile["parallel_workers"] == 2
+    assert profile["min_available_ram_mb"] == 1536
+    assert profile["low_memory_mode"] is False

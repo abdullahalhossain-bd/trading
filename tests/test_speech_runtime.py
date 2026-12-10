@@ -144,7 +144,6 @@ def test_ensure_available_ram_reports_current_memory_and_fails_closed(monkeypatc
         speech_runtime.ensure_available_ram(1536)
 
 
-
 def test_model_cache_is_released_when_available_memory_falls_below_floor(monkeypatch):
     class FakeWhisperModel:
         def __init__(self, *args, **kwargs):
@@ -204,3 +203,69 @@ def test_model_cache_is_retained_when_available_memory_is_healthy(monkeypatch):
     assert speech_runtime._MODEL is not None
     assert speech_runtime._MODEL[1] is model
     speech_runtime.clear_whisper_model_cache()
+
+
+@pytest.mark.parametrize(
+    ("model_size", "expected_floor"),
+    [
+        ("tiny", 1024),
+        ("base", 1536),
+        ("small", 2048),
+        ("medium", 3072),
+        ("large-v3", 4096),
+        ("large-v3-turbo", 3072),
+    ],
+)
+def test_model_specific_ram_floor_is_never_lowered_by_configuration(model_size, expected_floor):
+    assert speech_runtime.effective_model_ram_floor(model_size, 512) == expected_floor
+    assert speech_runtime.effective_model_ram_floor(model_size, 5000) == 5000
+
+
+def test_tiny_model_admission_pauses_before_load_when_free_ram_is_below_floor(monkeypatch):
+    calls = []
+
+    class FakeWhisperModel:
+        def __init__(self, *args, **kwargs):
+            calls.append((args, kwargs))
+
+    fake_module = ModuleType("faster_whisper")
+    fake_module.WhisperModel = FakeWhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=750 * 1024 * 1024),
+    )
+    speech_runtime.clear_whisper_model_cache()
+
+    with pytest.raises(speech_runtime.InsufficientMemoryError, match="1024 MiB required"):
+        speech_runtime.get_whisper_model(
+            "tiny",
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=2,
+            parallel_workers=1,
+            min_available_ram_mb=512,
+        )
+
+    assert calls == []
+
+
+def test_adaptive_profile_uses_model_specific_floor(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=750 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=4,
+        requested_min_available_ram_mb=512,
+        model_size="tiny",
+    )
+
+    assert profile["chunk_seconds"] == 30
+    assert profile["parallel_workers"] == 1
+    assert profile["min_available_ram_mb"] == 1024
+    assert profile["low_memory_mode"] is True

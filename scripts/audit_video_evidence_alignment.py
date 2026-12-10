@@ -176,7 +176,12 @@ def audit_evidence(ledger: dict[str, Any], zones: dict[str, Any]) -> dict[str, A
             "exact_index_plus_one_overlap_count": exact_plus_one,
             "ocr_unique_frame_count": len(ocr_frame_numbers),
             "zone_unique_frame_count": len(zone_frame_indices),
-            "note": "These are identifier overlaps only, not proof of timestamp or semantic alignment.",
+            "note": " ".join(
+                (
+                    "These are identifier overlaps only,",
+                    "not proof of timestamp or semantic alignment.",
+                )
+            ),
         },
         "visual_events": {
             "record_count": len(visual_records),

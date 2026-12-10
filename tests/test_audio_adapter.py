@@ -84,7 +84,7 @@ def test_chunk_boundary_planner_prefers_nearby_silence_without_dropping_time():
     assert boundaries == pytest.approx([0.0, 29.2, 61.5, 90.0])
     assert sum(
         right - left
-        for left, right in zip(boundaries, boundaries[1:], strict=True)
+        for left, right in zip(boundaries[:-1], boundaries[1:], strict=True)
     ) == pytest.approx(90.0)
 
 

@@ -99,3 +99,21 @@ Selected public references:
 - Available RAM is checked before model initialization and before each chunk. The scheduler submits no more than the configured worker count and stops scheduling after a failed chunk.
 - The benchmark reports model-load time, inference time, end-to-end RTF, process RSS samples, minimum system-available RAM, CPU time, and optional WER/CER.
 - Do not claim the one-hour 5–10 minute target until a representative Windows run reaches RTF <= 0.167 with accepted WER/CER and no memory-pressure failures.
+
+
+## Windows target-PC acceptance commands
+
+Run these only after the branch is pulled locally. They create a separate 120-second benchmark sample and do not overwrite the existing transcript or checkpoint:
+
+```powershell
+$audio = ".\data\videos\processed\video_3\audio\speech_16khz_mono.wav"
+$sample = ".\data\videos\processed\video_3\audio\fast_eval\asr_benchmark_120s.wav"
+New-Item -ItemType Directory -Force (Split-Path $sample) | Out-Null
+ffmpeg -nostdin -hide_banner -loglevel error -ss 432 -i $audio -t 120 -vn -ac 1 -ar 16000 -c:a pcm_s16le -y $sample
+
+$env:SPEECH_PARALLEL_WORKERS = "1"
+$env:SPEECH_MIN_AVAILABLE_RAM_MB = "1536"
+python scripts/benchmark_speech_matrix.py $sample --language hi --model base --chunk-seconds 120 --beam-sizes 1 --cpu-threads 4,6,8 --parallel-workers 1 --vad on,off --output ".\data\videos\processed\video_3\audio\fast_eval\asr_matrix_120s.json"
+```
+
+After selecting a configuration using both speed and a human-reviewed WER/CER reference, run one 60-minute audio sample with a single configuration (not the full matrix) to validate the 5–10 minute/hour target. Do not run a full video pipeline replay for this benchmark.

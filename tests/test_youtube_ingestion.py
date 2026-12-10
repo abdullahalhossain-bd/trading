@@ -201,7 +201,7 @@ def test_download_youtube_video_rejects_active_live_stream(monkeypatch, tmp_path
             return False
 
         def extract_info(self, _url, download):
-            assert download is True
+            assert download is False
             return {"id": "abc123", "is_live": True, "live_status": "is_live"}
 
     monkeypatch.setitem(sys.modules, "yt_dlp", SimpleNamespace(YoutubeDL=FakeYoutubeDL))

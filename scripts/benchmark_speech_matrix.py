@@ -24,7 +24,9 @@ def main() -> int:
     )
     parser.add_argument("video_or_audio", type=Path)
     parser.add_argument("--language", default="auto")
-    parser.add_argument("--model", default="base", choices=("tiny", "base", "small", "medium", "large-v3"))
+    parser.add_argument(
+        "--model", default="base", choices=("tiny", "base", "small", "medium", "large-v3")
+    )
     parser.add_argument("--chunk-seconds", default="300")
     parser.add_argument("--beam-sizes", default="1,3")
     parser.add_argument("--cpu-threads", default="6")
@@ -109,7 +111,8 @@ def main() -> int:
                 row["wer"] = error_rate(reference_text, transcript)
                 row["cer"] = error_rate(reference_text, transcript, characters=True)
             results.append(row)
-            print(json.dumps({key: value for key, value in row.items() if key != "transcript"}, ensure_ascii=False))
+            summary = {key: value for key, value in row.items() if key != "transcript"}
+            print(json.dumps(summary, ensure_ascii=False))
 
     report = {
         "input": str(args.video_or_audio),

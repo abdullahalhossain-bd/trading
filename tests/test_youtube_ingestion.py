@@ -62,10 +62,7 @@ def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tm
             return False
 
         def extract_info(self, _url, download):
-            assert download is True
-            output = tmp_path / "downloads" / "abc123.mp4"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(b"video-bytes")
+            assert download is False
             return {
                 "id": "abc123",
                 "title": "Gold market lesson",
@@ -75,6 +72,13 @@ def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tm
                 "upload_date": "20260101",
                 "extractor_key": "Youtube",
             }
+
+        def process_ie_result(self, info, download):
+            assert download is True
+            output = tmp_path / "downloads" / "abc123.mp4"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(b"video-bytes")
+            return info
 
     monkeypatch.setitem(sys.modules, "yt_dlp", SimpleNamespace(YoutubeDL=FakeYoutubeDL))
     metadata, path = youtube.download_youtube_video(

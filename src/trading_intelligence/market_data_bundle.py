@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Mapping
+from typing import Any
 
 from trading_intelligence.market_data_import import (
     MarketDataImportError,
@@ -108,7 +109,10 @@ def build_multi_timeframe_bundle(
         "data_quality": quality,
         "limitations": [
             "Symbol and source identity are caller-supplied and are not proven by CSV contents.",
-            "Matching timezone labels do not prove that exports use the same broker feed or price basis.",
+            (
+                "Matching timezone labels do not prove that exports use the same broker "
+                "feed or price basis."
+            ),
             "Gap reports may include market closures; no candles are synthesized.",
             "Broker DST/session conventions and candle timestamp semantics require verification.",
         ],

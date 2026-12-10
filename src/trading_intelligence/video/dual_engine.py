@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from time import perf_counter
 from typing import Any
 
 from trading_intelligence.video.language_detection import script_counts
@@ -54,6 +55,7 @@ def run_hindi_candidate_pass(
         from trading_intelligence.video.indicconformer import transcribe_hindi
 
         transcriber = transcribe_hindi
+    started_at = perf_counter()
     try:
         result = transcriber(
             audio_path,
@@ -74,6 +76,7 @@ def run_hindi_candidate_pass(
             return {
                 "status": "unavailable",
                 "reason": str(exc),
+                "elapsed_seconds": round(perf_counter() - started_at, 3),
                 "segments": [],
                 "candidate_regions": regions,
             }
@@ -92,6 +95,7 @@ def run_hindi_candidate_pass(
         "total_windows": result.get("total_windows"),
         "confidence_available": result.get("confidence_available", False),
         "timestamp_precision": result.get("timestamp_precision", "window-level"),
+        "elapsed_seconds": round(perf_counter() - started_at, 3),
         "candidate_regions": regions,
         "segments": segments,
         "transcript_text": result.get("transcript_text", ""),

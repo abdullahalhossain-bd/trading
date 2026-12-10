@@ -48,9 +48,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(
-        tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2
-    )
+    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2)
 
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.96
@@ -294,7 +292,6 @@ def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, t
     assert calls == [chunks[0].name]
 
 
-
 def test_transcribe_audio_classifies_mkl_allocation_failure_as_memory_pressure(
     monkeypatch, tmp_path: Path
 ):
@@ -309,9 +306,7 @@ def test_transcribe_audio_classifies_mkl_allocation_failure_as_memory_pressure(
         "virtual_memory",
         lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
     )
-    monkeypatch.setattr(
-        speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"]
-    )
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"])
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
 
     with pytest.raises(speech.InsufficientMemoryError, match="could not allocate"):

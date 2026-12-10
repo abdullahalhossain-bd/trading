@@ -235,6 +235,7 @@ def transcribe_audio(
                         "chunk_seconds": chunk_seconds,
                         "beam_size": beam_size,
                         "cpu_threads": cpu_threads,
+                        "parallel_workers": parallel_workers,
                         "vad_filter": vad_filter,
                         "prompt_version": "trading_terminology_prompt_v1",
                     },
@@ -365,5 +366,9 @@ def transcribe_audio(
         "language_fallback_count": sum(
             1 for item in language_observations if item["language_fallback"]
         ),
+        "languages_detected": sorted(
+            {item["language"] for item in language_observations}
+        ),
+        "timeline": {"origin": "source_video_start", "unit": "milliseconds"},
         "segments": all_segments,
     }

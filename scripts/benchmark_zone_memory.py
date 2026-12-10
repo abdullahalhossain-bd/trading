@@ -169,9 +169,18 @@ def evaluate_manifest(manifest_path: Path) -> dict[str, Any]:
         },
         "pairs": reports,
         "limitations": [
-            "Labels must be reviewed by a human; image similarity is not a ground-truth zone label.",
-            "Include adjacent positive pairs and hard negatives with changed scale, zoom, crop, symbol, timeframe, and drawings.",
-            "A small dataset with zero false positives does not prove a zero population false-positive rate.",
+            (
+                "Labels must be reviewed by a human; image similarity is not a "
+                "ground-truth zone label."
+            ),
+            (
+                "Include adjacent positive pairs and hard negatives with changed scale, "
+                "zoom, crop, symbol, timeframe, and drawings."
+            ),
+            (
+                "A small dataset with zero false positives does not prove a zero "
+                "population false-positive rate."
+            ),
             "OCR-derived calibration remains unverified and should be visually reviewed.",
         ],
     }

@@ -241,7 +241,9 @@ def _speech_coverage_diagnostics(segments: list[dict[str, Any]], duration: float
         "silence_threshold": "-40dB for at least 2 seconds",
         "unexplained_gap_count": len(unexplained), "unexplained_gaps": unexplained,
         "review_required": bool(unexplained), "policy": "flag_only_never_auto_fill_or_delete"}
-def _merge_overlapping_segments(segments: list[dict[str, Any]], *, boundary_tolerance_ms: int = 750) -> tuple[list[dict[str, Any]], int]:
+def _merge_overlapping_segments(
+    segments: list[dict[str, Any]], *, boundary_tolerance_ms: int = 750
+) -> tuple[list[dict[str, Any]], int]:
     """Remove only near-identical transcript duplicates created at chunk boundaries.
 
     A candidate must have normalized identical text and temporally overlap (or

@@ -123,7 +123,11 @@ def claim_next_video_job(
     candidate_id = (
         select(VideoProcessingJob.id)
         .where(eligible)
-        .order_by(VideoProcessingJob.available_at, VideoProcessingJob.created_at, VideoProcessingJob.id)
+        .order_by(
+            VideoProcessingJob.available_at,
+            VideoProcessingJob.created_at,
+            VideoProcessingJob.id,
+        )
         .limit(1)
         .scalar_subquery()
     )

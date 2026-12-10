@@ -14,7 +14,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.core.settings import get_settings
-
 from trading_intelligence.api.schemas import (
     AuditLogRead,
     EvidenceCreate,

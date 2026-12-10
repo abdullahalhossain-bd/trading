@@ -145,7 +145,11 @@ def extract_price_axis_calibration(
         if "," in raw and "." in raw:
             raw = raw.replace(",", "")
         elif "," in raw:
-            raw = raw.replace(",", ".") if len(raw.rsplit(",", 1)[-1]) != 3 else raw.replace(",", "")
+            raw = (
+                raw.replace(",", ".")
+                if len(raw.rsplit(",", 1)[-1]) != 3
+                else raw.replace(",", "")
+            )
         try:
             price = float(raw)
         except ValueError:

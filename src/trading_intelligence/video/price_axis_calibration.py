@@ -88,3 +88,177 @@ def calibrate_price_axis_robust(
         "method": "pair_consensus_least_squares_v1",
         "status": "calibrated_needs_visual_review",
     }
+
+
+
+def extract_price_axis_calibration(
+    words: list[dict[str, Any]],
+    *,
+    image_width: int,
+    image_height: int,
+    min_confidence: float = 0.75,
+) -> dict[str, Any]:
+    """Extract right-axis numeric labels from OCR boxes and robustly fit the scale.
+
+    Only labels in the far-right strip are considered. At least three distinct,
+    vertically separated and monotonic labels must agree with a robust linear
+    fit. Rejected results must never be used to authorize Zone Memory reuse.
+    """
+    import hashlib
+    import json
+
+    rejected = {
+        "status": "rejected",
+        "reason": "insufficient_right_axis_anchors",
+        "anchors": [],
+        "calibration_id": None,
+    }
+    if image_width <= 0 or image_height <= 0 or not isinstance(words, list):
+        return {**rejected, "reason": "invalid_image_dimensions_or_ocr_words"}
+
+    candidates: list[dict[str, float]] = []
+    for word in words:
+        if not isinstance(word, dict) or not isinstance(word.get("box"), dict):
+            continue
+        box = word["box"]
+        try:
+            left = float(box["left"])
+            top = float(box["top"])
+            width = float(box["width"])
+            height = float(box["height"])
+            confidence = float(word.get("confidence", 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not all(isfinite(value) for value in (left, top, width, height, confidence)):
+            continue
+        center_x = left + width / 2
+        center_y = top + height / 2
+        if confidence < min_confidence or width <= 0 or height <= 0:
+            continue
+        if not image_width * 0.84 <= center_x <= image_width * 0.999:
+            continue
+        if not image_height * 0.03 <= center_y <= image_height * 0.97:
+            continue
+        raw = str(word.get("text", "")).strip().replace(",", ".")
+        try:
+            price = float(raw)
+        except ValueError:
+            continue
+        if not isfinite(price):
+            continue
+        candidates.append(
+            {
+                "pixel_y": center_y,
+                "price": price,
+                "confidence": confidence,
+            }
+        )
+
+    # Merge duplicate OCR detections at essentially the same vertical row.
+    candidates.sort(key=lambda item: item["pixel_y"])
+    grouped: list[list[dict[str, float]]] = []
+    for candidate in candidates:
+        if grouped and candidate["pixel_y"] - grouped[-1][-1]["pixel_y"] <= max(
+            2.0, image_height * 0.004
+        ):
+            grouped[-1].append(candidate)
+        else:
+            grouped.append([candidate])
+    anchors = [
+        {
+            "pixel_y": median(item["pixel_y"] for item in group),
+            "price": median(item["price"] for item in group),
+            "confidence": median(item["confidence"] for item in group),
+        }
+        for group in grouped
+    ]
+    if len(anchors) < 3:
+        return {**rejected, "reason": "fewer_than_three_distinct_axis_labels"}
+
+    anchors.sort(key=lambda item: item["pixel_y"])
+    if len({round(item["price"], 10) for item in anchors}) < 3:
+        return {**rejected, "reason": "fewer_than_three_distinct_prices"}
+    if any(
+        anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"] < image_height * 0.02
+        for index in range(len(anchors) - 1)
+    ):
+        return {**rejected, "reason": "axis_labels_too_close"}
+    deltas = [
+        anchors[index + 1]["price"] - anchors[index]["price"]
+        for index in range(len(anchors) - 1)
+    ]
+    if not (all(delta > 0 for delta in deltas) or all(delta < 0 for delta in deltas)):
+        return {**rejected, "reason": "non_monotonic_axis_labels"}
+
+    price_span = max(item["price"] for item in anchors) - min(
+        item["price"] for item in anchors
+    )
+    if price_span <= 0:
+        return {**rejected, "reason": "zero_price_span"}
+    # Allow a small fraction of the displayed range for OCR outlier rejection.
+    tolerance = max(price_span * 0.0025, 1e-10)
+    try:
+        fit = calibrate_price_axis_robust(
+            anchors,
+            inlier_tolerance=tolerance,
+            minimum_inlier_ratio=0.75,
+        )
+    except PriceAxisCalibrationError as exc:
+        return {
+            **rejected,
+            "reason": "robust_fit_rejected",
+            "detail": str(exc),
+        }
+
+    inlier_anchors = [
+        anchor
+        for index, anchor in enumerate(anchors)
+        if index not in fit["rejected_anchor_indices"]
+    ]
+    normalized = [
+        {
+            "pixel_y": round(anchor["pixel_y"] / image_height, 5),
+            "price": round(anchor["price"], 10),
+            "confidence": round(anchor["confidence"], 4),
+        }
+        for anchor in inlier_anchors
+    ]
+    identity = {
+        "method": "right_axis_ocr_consensus_v1",
+        "anchors": [
+            [round(item["pixel_y"], 3), round(item["price"], 8)]
+            for item in normalized
+        ],
+    }
+    calibration_id = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:24]
+    return {
+        "status": "calibrated_needs_visual_review",
+        "reason": None,
+        "calibration_id": calibration_id,
+        "method": fit["method"],
+        "price_axis_anchors": normalized,
+        "roi": {
+            "x_min": 0.84,
+            "x_max": 1.0,
+            "y_min": min(item["pixel_y"] for item in normalized),
+            "y_max": max(item["pixel_y"] for item in normalized),
+        },
+        "mapping": {
+            "price_per_pixel": fit["price_per_pixel"],
+            "intercept": fit["intercept"],
+        },
+        "quality": {
+            "anchor_count": fit["anchor_count"],
+            "inlier_count": fit["inlier_count"],
+            "inlier_ratio": fit["inlier_ratio"],
+            "max_inlier_error": fit["max_inlier_error"],
+            "median_inlier_error": fit["median_inlier_error"],
+            "rejected_anchor_indices": fit["rejected_anchor_indices"],
+            "mean_ocr_confidence": round(
+                median(item["confidence"] for item in inlier_anchors), 4
+            ),
+        },
+        "interpretation_status": "unverified_ocr_calibration",
+    }

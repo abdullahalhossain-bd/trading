@@ -69,10 +69,14 @@ def run_hindi_candidate_pass(
             IndicConformerUnavailableError,
         )
 
+        memory_runtime_error = isinstance(exc, RuntimeError) and any(
+            token in str(exc).casefold()
+            for token in ("out of memory", "bad_alloc", "mkl_malloc", "failed to allocate")
+        )
         if isinstance(
             exc,
             (IndicConformerInsufficientMemoryError, IndicConformerUnavailableError, MemoryError),
-        ):
+        ) or memory_runtime_error:
             return {
                 "status": "unavailable",
                 "reason": str(exc),

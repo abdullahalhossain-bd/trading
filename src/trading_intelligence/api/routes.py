@@ -73,12 +73,12 @@ from trading_intelligence.video.frame_timeline import (
 )
 from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
-from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.opencv import (
     FrameReadError,
     OpenCVUnavailableError,
     inspect_frame,
 )
+from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import (
     UnsupportedVideoTypeError,
     VideoStorage,

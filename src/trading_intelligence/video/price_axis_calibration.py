@@ -194,8 +194,21 @@ def extract_price_axis_calibration(
     )
     if price_span <= 0:
         return {**rejected, "reason": "zero_price_span"}
-    # Allow a small fraction of the displayed range for OCR outlier rejection.
-    tolerance = max(price_span * 0.0025, 1e-10)
+    # Estimate local price-per-pixel from adjacent right-axis labels, then allow
+    # roughly three pixels of OCR/gridline placement error. A range-based
+    # tolerance is unsafe because it scales too loosely on wide price ranges.
+    adjacent_slopes = [
+        abs(
+            (anchors[index + 1]["price"] - anchors[index]["price"])
+            / (anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"])
+        )
+        for index in range(len(anchors) - 1)
+        if anchors[index + 1]["pixel_y"] > anchors[index]["pixel_y"]
+        and anchors[index + 1]["price"] != anchors[index]["price"]
+    ]
+    if not adjacent_slopes:
+        return {**rejected, "reason": "degenerate_axis_spacing"}
+    tolerance = max(median(adjacent_slopes) * 3.0, 1e-10)
     try:
         fit = calibrate_price_axis_robust(
             anchors,

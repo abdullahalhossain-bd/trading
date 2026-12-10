@@ -44,12 +44,13 @@ local frame knowledge and reports remote AI analysis as not sent.
 
 The pipeline maintains a durable local registry at `data/videos/zone_memory/registry.json`. It stores high-confidence AI zone interpretations (confidence >= 0.80), the source model, chart context, and bounded video/frame provenance.
 
-A memory lookup is enabled only when video metadata explicitly supplies both `symbol` and `timeframe` (at the root, `chart_calibration`, `chart_pipeline`, or `market_context` object). Reuse currently requires an exact fingerprint of the symbol, timeframe, and quantized local line geometry. A match reuses the previous zone description and skips the remote vision request. Missing instrument context, empty geometry, low-confidence results, or a geometry mismatch always falls back to normal analysis.
+A memory lookup requires explicit symbol, timeframe, and a calibrated price-axis identity. The video metadata must include a chart_calibration object with a non-empty calibration_id, at least two distinct price_axis_anchors (each containing pixel_y and price), and the calibrated ROI. The pipeline fingerprints those calibration values together with symbol/timeframe. If this evidence is absent, malformed, or changed, memory reuse is disabled and the frame follows normal analysis.
 
-Progress counters include `ai_frames_reused_from_memory`, plus `zone_memory_enabled`, symbol, and timeframe. Reused frames are not counted as AI requests or as lines sent to AI.
+After the calibration identity matches, reuse additionally requires a one-to-one match for every detected line segment: endpoint displacement <= 1.2% of the image diagonal, angle difference <= 2.5 degrees, and relative line-length difference <= 8%. Missing/extra lines, ambiguous stored matches, invalid geometry, old registry versions, or low-confidence interpretations fail closed. A small endpoint shift may therefore reuse the prior interpretation, but a changed price scale cannot. These thresholds intentionally prefer false misses over false matches.
 
-The registry is local to this application storage directory. The current implementation serializes concurrent threads in one process and writes atomically; multi-process distributed locking and price-scale-aware matching are future hardening work. The exact geometry fingerprint is deliberately conservative, so it may miss visually equivalent charts rather than risk reusing the wrong zone.
+Progress counters include ai_frames_reused_from_memory, plus zone_memory_enabled, symbol, and timeframe. Reused frames are not counted as AI requests or as lines sent to AI.
 
+The registry is local to this application storage directory. Writes are atomic and concurrent threads in one process are serialized. Cross-process locking remains future hardening; run a single API worker when sharing this JSON registry. This is not a guarantee that a Zone can never be wrong: calibrated axis identity and geometry reduce stale reuse risk, while all AI interpretations remain unverified observations and must not be treated as trading signals.
 
 ## Live dashboard
 
@@ -59,3 +60,15 @@ endpoint every two seconds and displays local frame inspections, line candidates
 lines sent/not sent to vision, AI request outcomes, detected zones, and Zone Memory
 reuse. The dashboard is intentionally served by FastAPI because this repository
 currently has no separate web frontend package.
+
+
+## Reference projects reviewed
+
+The implementation borrows concepts selectively rather than importing unrelated full applications:
+
+- [chart-info-detector](https://github.com/StephanAkkerman/chart-info-detector): detects chart symbol and last-price pill. This supports verifying symbol and visible price context independently of line geometry.
+- [chart-vision-mcp](https://github.com/nessos666/chart-vision-mcp): combines OCR price labels with level/zone detection; its separation of numeric labels from geometric candidates motivates the explicit price-axis calibration gate.
+- [vision-market-structure-analyzer](https://github.com/Rudra-kakade/vision-market-structure-analyzer): separates chart ROI, market-structure extraction, support/resistance zones, and trend-shift analysis.
+- [Algorithmic-Support-and-Resistance](https://github.com/BatuhanUsluel/Algorithmic-Support-and-Resistance): demonstrates clustering reversal points into price levels; useful as a deterministic complementary signal, not as proof that two screenshots show the same price scale.
+
+These projects are reference material, not runtime dependencies. Their outputs must be validated against this repository's chart formats and labelled fixtures before replacing existing pipeline behavior.

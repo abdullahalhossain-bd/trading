@@ -5,6 +5,7 @@ import itertools
 import json
 import tempfile
 import time
+import wave
 from pathlib import Path
 
 import psutil
@@ -77,11 +78,7 @@ def main() -> int:
             elapsed = time.perf_counter() - started
             rss_after = process.memory_info().rss
             cpu_after = process.cpu_times()
-            audio_seconds = sum(
-                float(segment.get("end_ms", 0)) - float(segment.get("start_ms", 0))
-                for segment in []
-            )
-            with __import__("wave").open(str(audio_path), "rb") as wav:
+            with wave.open(str(audio_path), "rb") as wav:
                 audio_seconds = wav.getnframes() / wav.getframerate()
             transcript = " ".join(segment["text"] for segment in result["segments"])
             row = {

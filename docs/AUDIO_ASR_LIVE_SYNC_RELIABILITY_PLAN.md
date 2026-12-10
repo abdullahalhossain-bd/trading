@@ -83,6 +83,13 @@ Acceptance: deterministic delayed/reordered chunk tests prove alignment by sourc
 
 Use Faster-Whisper/CTranslate2 for CPU INT8 inference and per-worker model reuse; FFmpeg/FFprobe for media decoding and stream metadata; and durable, fingerprinted per-chunk outputs for recovery. Treat vendor documentation and benchmark claims as implementation guidance only; validate on the project's target hardware and labeled audio.
 
+Selected public references:
+- Faster-Whisper: https://github.com/SYSTRAN/faster-whisper — CTranslate2 inference, CPU INT8 usage, VAD filtering and generator-based segment iteration.
+- CTranslate2: https://github.com/OpenNMT/CTranslate2 — supported compute types and quantization/runtime controls.
+- WhisperX: https://github.com/m-bain/whisperX — VAD-based chunking, timestamp alignment and batching architecture. Its high-throughput GPU benchmark is not assumed to apply to this CPU-only 7.6 GB target.
+- whisper.cpp: https://github.com/ggml-org/whisper.cpp — alternative quantized CPU backend to benchmark only if Faster-Whisper cannot meet the measured latency target.
+
+
 
 ## Low-memory target profile (2026-12-10)
 

@@ -284,6 +284,9 @@ def _detect_silence_intervals(
             "-hide_banner",
             "-i",
             str(audio_path),
+            "-map",
+            "0:a:0",
+            "-vn",
             "-af",
             "silencedetect=noise=-40dB:d=0.35",
             "-f",
@@ -321,7 +324,7 @@ def _plan_chunk_boundaries(
         ]
         chosen = min(candidates, key=lambda value: abs(value - nominal)) if candidates else nominal
         lower = boundaries[-1] + max(30.0, chunk_seconds * 0.5)
-        upper = duration - 30.0
+        upper = duration - min(15.0, chunk_seconds * 0.5)
         if lower < upper:
             chosen = min(max(chosen, lower), upper)
             boundaries.append(chosen)

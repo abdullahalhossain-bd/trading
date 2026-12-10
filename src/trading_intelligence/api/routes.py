@@ -72,13 +72,13 @@ from trading_intelligence.video.frame_timeline import (
     load_frame_timestamps,
     write_frame_timeline,
 )
+from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.opencv import (
     FrameReadError,
     OpenCVUnavailableError,
     inspect_frame,
 )
 from trading_intelligence.video.pipeline import process_video_pipeline
-from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.storage import (
     UnsupportedVideoTypeError,
     VideoStorage,

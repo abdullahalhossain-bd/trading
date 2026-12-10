@@ -72,13 +72,19 @@ from trading_intelligence.video.frame_timeline import (
     load_frame_timestamps,
     write_frame_timeline,
 )
+from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.opencv import (
     FrameReadError,
     OpenCVUnavailableError,
     inspect_frame,
 )
 from trading_intelligence.video.pipeline import process_video_pipeline
-from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.storage import (
+    UnsupportedVideoTypeError,
+    VideoStorage,
+    VideoStorageError,
+    VideoTooLargeError,
+)
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
@@ -528,12 +534,16 @@ def upload_video(
     stored = None
     try:
         stored = storage.save_stream(file.file, file.filename)
+        media_probe = validate_video_file(stored.path)
         clean_name = (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
         source = VideoSource(
             source_type="upload",
             source_uri=stored.uri,
             title=clean_name[:512],
-            metadata_json={"original_filename": clean_name},
+            metadata_json={
+                "original_filename": clean_name,
+                "media_probe": media_probe,
+            },
         )
         session.add(source)
         _flush(session)
@@ -542,6 +552,7 @@ def upload_video(
             source_id=source.id,
             title=clean_name[:512],
             status="stored",
+            duration_ms=media_probe["duration_ms"],
             storage_uri=stored.uri,
             sha256=stored.sha256,
             metadata_json={
@@ -549,7 +560,9 @@ def upload_video(
                     "status": "stored",
                     "size_bytes": stored.size_bytes,
                     "sha256": stored.sha256,
-                }
+                    "media_validation": "passed",
+                },
+                "media_probe": media_probe,
             },
         )
         session.add(video)
@@ -570,9 +583,25 @@ def upload_video(
         session.refresh(video)
         background_tasks.add_task(process_video_pipeline, video.id)
         return video
+    except UnsupportedVideoTypeError as exc:
+        session.rollback()
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except VideoTooLargeError as exc:
+        session.rollback()
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     except VideoStorageError as exc:
         session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FFmpegUnavailableError as exc:
+        session.rollback()
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except MediaProcessingError as exc:
+        session.rollback()
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception:
         session.rollback()
         if stored is not None:

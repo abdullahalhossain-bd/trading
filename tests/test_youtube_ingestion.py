@@ -154,6 +154,28 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         queued_video_ids.append(video_id)
 
     monkeypatch.setattr(youtube_routes, "download_youtube_video", fake_download)
+    monkeypatch.setattr(
+        youtube_routes,
+        "validate_video_file",
+        lambda _path: {
+            "duration_ms": 60_000,
+            "format_name": "mov,mp4",
+            "size_bytes": 12,
+            "streams": [{"codec_type": "video", "codec_name": "h264"}],
+            "container_format": "mov,mp4",
+            "video": {
+                "codec": "h264",
+                "width": 1280,
+                "height": 720,
+                "fps": 30.0,
+                "avg_frame_rate": "30/1",
+                "r_frame_rate": "30/1",
+            },
+            "audio": [],
+            "has_audio": False,
+            "validated": True,
+        },
+    )
     monkeypatch.setattr(youtube_routes, "process_video_pipeline", fake_process_video_pipeline)
     app.dependency_overrides[get_db] = override_get_db
 

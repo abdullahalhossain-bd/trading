@@ -19,6 +19,28 @@ quality status, and the downstream gates. A failed stage marks the video
 `processing_failed`; a successful media pass ends as `completed_needs_review`,
 not as a verified trading analysis.
 
+## Upload validation
+
+Direct uploads are streamed to local storage in bounded 1 MiB reads while SHA-256 and
+the configured byte limit are calculated. Before any Video or VideoSource database row
+is created, the stored bytes are inspected with ffprobe. The validator requires a
+readable container, a video stream, positive duration and dimensions, a video codec,
+and a usable average or nominal frame rate. Audio is optional and is recorded separately.
+
+The accepted upload extension allowlist includes MP4, MKV and MOV (and the existing
+M4V/WebM compatibility formats). The extension and client MIME type are not treated as
+proof of media validity. The normalized container, duration, video codec, dimensions,
+FPS and audio stream metadata are persisted with the ingestion record. Invalid media
+is removed and receives HTTP 422; unsupported extensions receive 415; size overflow
+receives 413; missing FFprobe receives 503.
+
+YouTube downloads pass through the same ffprobe-backed validation before they are
+copied into permanent storage and registered. This phase does not yet make queueing
+restart-durable: the next phase replaces in-process background tasks with a persistent
+job/outbox and a separate worker process.
+
+See VIDEO_INGESTION_RELIABILITY_PLAN.md for the complete five-phase acceptance plan.
+
 ## Explicit downstream gates
 
 The URL-only worker does **not** yet have enough information to run the

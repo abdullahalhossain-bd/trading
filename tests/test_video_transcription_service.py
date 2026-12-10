@@ -104,7 +104,6 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     assert (storage_root / "processed/video_7/audio/transcript.json").is_file()
 
 
-
 @pytest.mark.parametrize(
     ("error_type", "expected_status"),
     [

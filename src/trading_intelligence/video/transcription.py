@@ -164,6 +164,7 @@ def transcribe_video(
         memory_profile = low_memory_profile(
             requested_chunk_seconds=settings.speech_chunk_seconds,
             requested_workers=settings.speech_parallel_workers,
+            requested_min_available_ram_mb=settings.speech_min_available_ram_mb,
         )
         effective_chunk_seconds = int(memory_profile["chunk_seconds"])
         effective_workers = int(memory_profile["parallel_workers"])
@@ -180,7 +181,7 @@ def transcribe_video(
             language=language,
             device=settings.speech_device,
             compute_type=settings.speech_compute_type,
-            chunk_seconds=settings.speech_chunk_seconds,
+            chunk_seconds=effective_chunk_seconds,
             checkpoint_dir=output_dir / "transcription_chunks",
             beam_size=effective_beam_size,
             cpu_threads=settings.speech_cpu_threads,
@@ -188,6 +189,9 @@ def transcribe_video(
             vad_filter=settings.speech_vad_filter,
             min_available_ram_mb=effective_ram_floor,
             language_hints=language_hints,
+            detection_sample_chunks=(
+                1 if memory_profile["low_memory_mode"] else 6
+            ),
             chunk_override_threshold=float(
                 getattr(
                     settings,

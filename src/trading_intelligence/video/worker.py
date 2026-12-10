@@ -31,8 +31,6 @@ def make_worker_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:12]}"[:128]
 
 
-
-
 def apply_cpu_affinity(cpu_cores: int) -> bool:
     """Restrict this worker process to a bounded number of logical CPUs."""
     if cpu_cores < 1:
@@ -55,6 +53,8 @@ def _memory_guard_loop(
     process_factory: Callable = psutil.Process,
     kill_function: Callable = os.kill,
 ) -> None:
+    if max_ram_mb < 1:
+        raise ValueError("max_ram_mb must be positive.")
     process = process_factory()
     limit_bytes = max_ram_mb * 1024 * 1024
     while not stop_event.wait(interval_seconds):
@@ -76,13 +76,14 @@ def _memory_guard_loop(
                 resident_bytes / (1024 * 1024),
                 max_ram_mb,
             )
-            for child in process.children(recursive=True):
+            for child in children:
                 try:
                     child.terminate()
                 except psutil.Error:
                     continue
             kill_function(os.getpid(), signal.SIGTERM)
             return
+
 
 def _heartbeat_loop(
     job_id: int,

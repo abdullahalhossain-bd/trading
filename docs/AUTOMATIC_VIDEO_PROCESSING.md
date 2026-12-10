@@ -87,3 +87,20 @@ queue and active work can be interrupted by process restart. It is suitable for
 the local single-process workflow, not multi-worker production processing.
 A persistent queue/worker and cross-process job lease are required before
 claiming restart-safe automation.
+
+
+## Parallel multimodal chunk processing
+
+After the shared frame extraction stage, the pipeline partitions the sampled frame timeline into
+independent time windows (five minutes by default). Each window runs visual-change detection and
+chart OCR in a bounded thread pool; the default is two concurrent chunk workers, configurable with
+`VIDEO_PARALLEL_WORKERS` (1-12). The number of time chunks is independent of the worker count, so
+a one-hour recording normally creates twelve chunk records without forcing twelve simultaneous
+OCR jobs. Per-chunk status is persisted under `automatic_processing.chunk_progress` and exposed
+through `GET /api/v1/videos/{video_id}/progress`.
+
+Whisper continues to split audio into matching five-minute chunks and uses its own bounded worker
+pool. Audio transcription and full-video frame extraction are still separate pipeline stages;
+this implementation parallelizes the per-window visual detection and OCR work, not every modality
+in a single shared cross-modal worker. The unified observation ledger joins outputs by source
+timestamp. Chunk completion is not proof of broker-time alignment or a trade signal.

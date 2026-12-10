@@ -1,0 +1,40 @@
+# Historical candle and Muse frame review
+
+## What the pipeline does
+
+For OCR frames whose price-axis calibration is rejected or still requires visual review, the video pipeline now:
+
+1. Reads the frame playback timestamp and the video's explicit `recorded_at` value.
+2. Falls back to a source `release_timestamp`, `published_at`, or application upload `created_at` only as a **provisional upload-time proxy**.
+3. Requires the frame PTS mapping to be `mapped` before it reports exact market-time alignment.
+4. Uses the configured chart symbol/timeframe and the existing MetaTrader 5 historical candle adapter to fetch OHLCV context.
+5. Sends the actual frame image, OCR right-axis candidates, rejection reason, and candle context to the configured OpenRouter vision model (Muse by default) when the frame is ambiguous.
+6. Stores the review result inside the OCR observation payload. Candle and Muse results never overwrite OCR prices, create ground truth, authorize calibration, or permit Zone Memory reuse.
+
+## Configuration and prerequisites
+
+- `OPENROUTER_API_KEY`: existing OpenRouter secret setting. Keep the real key in local `.env`; never commit it.
+- `OPENROUTER_ZONE_MODEL`: existing model setting; defaults to `meta/muse-ember-1.1:free`. The same configured model is used for ambiguous-frame review.
+- MetaTrader 5 terminal: installed, open, logged in, and connected to the broker. The optional Python `MetaTrader5` package must be installed on Windows.
+- Chart symbol and timeframe: preferably set explicitly in video metadata (the existing `market_context.symbol` and `market_context.timeframe` fields). OCR fallback is accepted only when exactly one symbol and one timeframe are detected.
+- Exchange timezone: set `market_context.exchange_timezone` or top-level `exchange_timezone`. UTC is used as a neutral display fallback; naive timestamps are rejected rather than assigned an assumed timezone.
+- Recording start: populate `Video.recorded_at` with a timezone-aware ISO timestamp. Otherwise the upload-time proxy is used only provisionally.
+- Frame PTS: the frame timeline must have `mapping_status=mapped` for exact frame-to-candle time alignment. CFR-estimated or unmapped frame times remain provisional.
+
+## Important limits
+
+- A YouTube `upload_date` containing only a calendar date is not an exact recording time and is not used as an exact candle timestamp.
+- The upload time may be hours, days, or weeks after recording. The pipeline labels this as a proxy and never calls it exact.
+- MT5 symbols are broker-specific. If OCR says `BTCUSD` but the broker uses another symbol suffix, configure the exact broker symbol in video market metadata.
+- A price-axis tick can legitimately be outside the current candle's OHLC range. Such a result is a discrepancy cue for Muse, not proof that the tick is wrong.
+- Historical candles cannot identify every axis label or replace a chart's price scale. They are independent context only.
+- Muse output is an explanation, not verified ground truth. Human-reviewed annotations and measured chart anchors are still required before calibration metrics or Zone Memory reuse.
+
+## Stored review payload
+
+Each reviewed OCR observation can include `market_evidence_review` with:
+- `market_time`: source, timezone, UTC/exchange time, and exact/provisional status.
+- `historical_candle`: matched OHLCV candle or a not-found/unavailable reason.
+- `ocr_candidates_with_market_context`: unchanged OCR prices plus descriptive candle-range context.
+- `muse_visual_review`: Muse explanation or skipped/failed status.
+- `safety`: explicit flags that no ground truth or calibration authorization was created.

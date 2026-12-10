@@ -80,6 +80,7 @@ def main() -> int:
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=6)
+    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=2)
     parser.add_argument(
         "--prompt-mode",
         choices=("trading", "none"),
@@ -132,7 +133,7 @@ def main() -> int:
             device="cpu",
             compute_type="int8",
             cpu_threads=args.cpu_threads,
-            num_workers=1,
+            num_workers=args.parallel_workers,
         )
         model_load_seconds = time.perf_counter() - model_started
 
@@ -173,6 +174,7 @@ def main() -> int:
         "vad_mode": args.vad_mode,
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
+        "parallel_workers": args.parallel_workers,
         "audio_seconds": round(audio_seconds, 3),
         "elapsed_seconds": round(elapsed, 3),
         "model_load_seconds": round(model_load_seconds, 3),

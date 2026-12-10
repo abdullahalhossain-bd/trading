@@ -13,6 +13,9 @@ def test_memory_guard_requests_worker_termination_above_configured_limit():
         def memory_info(self):
             return SimpleNamespace(rss=20 * 1024 * 1024)
 
+        def children(self, recursive=True):
+            return []
+
     thread = threading.Thread(
         target=worker._memory_guard_loop,
         args=(stopped, 10),

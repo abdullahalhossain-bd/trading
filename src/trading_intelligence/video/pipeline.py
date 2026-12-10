@@ -272,7 +272,9 @@ def _process_multimodal_chunk(
     if chunk_frame_indices and settings.openrouter_api_key:
         sample_count = min(ai_budget, len(chunk_frame_indices))
         ai_frame_indices = {
-            chunk_frame_indices[round(i * (len(chunk_frame_indices) - 1) / max(sample_count - 1, 1))]
+            chunk_frame_indices[
+                round(i * (len(chunk_frame_indices) - 1) / max(sample_count - 1, 1))
+            ]
             for i in range(sample_count)
         }
     zone_frames: list[dict[str, Any]] = []
@@ -327,7 +329,9 @@ def _process_multimodal_chunk(
                         video_id=video_id,
                         event_type="chart_zone_observation",
                         timestamp_ms=timestamp["timestamp_ms"],
-                        description=str(zone.get("name") or zone.get("kind") or "Chart zone")[:1000],
+                        description=str(
+                            zone.get("name") or zone.get("kind") or "Chart zone"
+                        )[:1000],
                         payload={
                             "frame_index": frame_index,
                             "chunk_index": chunk_index,

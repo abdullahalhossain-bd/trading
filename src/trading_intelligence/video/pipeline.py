@@ -15,7 +15,6 @@ from sqlalchemy import delete, select
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
-from trading_intelligence.video.latency import summarize_durations
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_timeline import load_frame_timestamp, load_frame_timestamps
@@ -349,26 +348,7 @@ def process_video_pipeline(video_id: int) -> None:
         chunk_results = _run_multimodal_chunks(video_id, frame_dir, frame_count, fps)
         ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
         failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
-        ocr_durations_ms = []
         completed.append("multimodal_chunks")
-        with factory() as session:
-            video = session.get(Video, video_id)
-            if video is not None:
-                metadata = dict(video.metadata_json or {})
-                state = dict(metadata.get("automatic_processing") or {})
-                state["ocr_frame_latency"] = summarize_durations(ocr_durations_ms)
-                state["ocr_frame_latency"]["requested_frames"] = frame_count
-                state["ocr_frame_latency"]["selected_frames"] = len(selected_frame_indices)
-                state["ocr_frame_latency"]["selection_interval_seconds"] = 10.0
-                state["ocr_frame_latency"]["selection_policy"] = "regular_plus_visual_events"
-                state["ocr_frame_latency"]["failed_frames"] = len(ocr_errors)
-                state["ocr_frame_latency"]["processed_frames"] = len(ocr_durations_ms)
-                state["ocr_frame_latency"]["quality_status"] = (
-                    "partial" if ocr_errors else "completed"
-                )
-                video.metadata_json = metadata
-                session.commit()
-
         with factory() as session:
             _progress(session, video_id, "processing", "build_observation_ledger", completed)
             video = session.get(Video, video_id)

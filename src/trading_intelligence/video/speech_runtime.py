@@ -149,6 +149,7 @@ def low_memory_profile(
     requested_chunk_seconds: int,
     requested_workers: int,
     requested_min_available_ram_mb: int = DEFAULT_MIN_AVAILABLE_RAM_MB,
+    model_size: str | None = None,
 ) -> dict[str, int | bool]:
     """Choose conservative ASR settings from current host-available memory."""
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
@@ -172,7 +173,11 @@ def low_memory_profile(
         "available_ram_mb": available_mb,
         "chunk_seconds": chunk_seconds,
         "parallel_workers": workers,
-        "min_available_ram_mb": profile_floor,
+        "min_available_ram_mb": (
+            max(profile_floor, minimum_model_ram_mb(model_size))
+            if model_size is not None
+            else profile_floor
+        ),
         "low_memory_mode": low_memory_mode,
     }
 

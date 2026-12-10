@@ -137,7 +137,12 @@ def _detect_silence(path: Path, *, timeout_seconds: int) -> dict[str, Any]:
     peak = re.search(r"max_volume:\s*(-?inf|[-+]?\d+(?:\.\d+)?)\s*dB", output)
     mean_value = match.group(1) if match else None
     peak_value = peak.group(1) if peak else None
-    if mean_value in {"-inf", None} or peak_value == "-inf":
+    try:
+        mean_db = float(mean_value) if mean_value not in {None, "-inf"} else float("-inf")
+        peak_db = float(peak_value) if peak_value not in {None, "-inf"} else float("-inf")
+    except ValueError:
+        mean_db = peak_db = float("-inf")
+    if mean_db <= -60.0 or peak_db <= -60.0:
         raise AudioProcessingError("Extracted audio is silent (no measurable audio energy).")
     return {"mean_volume_db": mean_value, "max_volume_db": peak_value}
 

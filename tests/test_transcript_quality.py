@@ -1,5 +1,9 @@
 from scripts.evaluate_transcript import error_rate
+from trading_intelligence.video.language_detection import analyze_script_quality
 from trading_intelligence.video.transcription import _validate_transcript
+from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
+from trading_intelligence.video.transcript_refinement import refine_segments
+from trading_intelligence.video.transcript_validation import diagnose_segments, evaluate_transcript
 
 
 def test_transcript_quality_rejects_empty_and_out_of_range_segments():
@@ -37,11 +41,6 @@ def test_wer_and_cer_are_reported_with_unicode_normalization():
     assert cer["rate"] == 0
     assert error_rate("a b c", "a c")["rate"] == 1 / 3
 
-
-from trading_intelligence.video.language_detection import analyze_script_quality
-from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
-from trading_intelligence.video.transcript_refinement import refine_segments
-from trading_intelligence.video.transcript_validation import diagnose_segments, evaluate_transcript
 
 
 def test_multilingual_script_diagnostics_detect_hindi_latin_mismatch():

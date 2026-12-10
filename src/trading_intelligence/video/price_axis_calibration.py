@@ -90,7 +90,6 @@ def calibrate_price_axis_robust(
     }
 
 
-
 def extract_price_axis_calibration(
     words: list[dict[str, Any]],
     *,
@@ -145,11 +144,7 @@ def extract_price_axis_calibration(
         if "," in raw and "." in raw:
             raw = raw.replace(",", "")
         elif "," in raw:
-            raw = (
-                raw.replace(",", ".")
-                if len(raw.rsplit(",", 1)[-1]) != 3
-                else raw.replace(",", "")
-            )
+            raw = raw.replace(",", ".") if len(raw.rsplit(",", 1)[-1]) != 3 else raw.replace(",", "")
         try:
             price = float(raw)
         except ValueError:
@@ -193,9 +188,7 @@ def extract_price_axis_calibration(
         for index in range(len(anchors) - 1)
     ):
         return {**rejected, "reason": "axis_labels_too_close"}
-    price_span = max(item["price"] for item in anchors) - min(
-        item["price"] for item in anchors
-    )
+    price_span = max(item["price"] for item in anchors) - min(item["price"] for item in anchors)
     if price_span <= 0:
         return {**rejected, "reason": "zero_price_span"}
     # Estimate local price-per-pixel from adjacent right-axis labels, then allow
@@ -236,10 +229,7 @@ def extract_price_axis_calibration(
         inlier_anchors[index + 1]["price"] - inlier_anchors[index]["price"]
         for index in range(len(inlier_anchors) - 1)
     ]
-    if not (
-        all(delta > 0 for delta in inlier_deltas)
-        or all(delta < 0 for delta in inlier_deltas)
-    ):
+    if not (all(delta > 0 for delta in inlier_deltas) or all(delta < 0 for delta in inlier_deltas)):
         return {**rejected, "reason": "non_monotonic_inlier_axis"}
     normalized = [
         {
@@ -251,10 +241,7 @@ def extract_price_axis_calibration(
     ]
     identity = {
         "method": "right_axis_ocr_consensus_v1",
-        "anchors": [
-            [round(item["pixel_y"], 3), round(item["price"], 8)]
-            for item in normalized
-        ],
+        "anchors": [[round(item["pixel_y"], 3), round(item["price"], 8)] for item in normalized],
     }
     calibration_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -282,9 +269,7 @@ def extract_price_axis_calibration(
             "max_inlier_error": fit["max_inlier_error"],
             "median_inlier_error": fit["median_inlier_error"],
             "rejected_anchor_indices": fit["rejected_anchor_indices"],
-            "mean_ocr_confidence": round(
-                median(item["confidence"] for item in inlier_anchors), 4
-            ),
+            "mean_ocr_confidence": round(median(item["confidence"] for item in inlier_anchors), 4),
         },
         "interpretation_status": "unverified_ocr_calibration",
     }

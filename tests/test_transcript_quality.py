@@ -1,9 +1,9 @@
 from scripts.evaluate_transcript import error_rate
 from trading_intelligence.video.language_detection import analyze_script_quality
-from trading_intelligence.video.transcription import _validate_transcript
 from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
 from trading_intelligence.video.transcript_refinement import refine_segments
 from trading_intelligence.video.transcript_validation import diagnose_segments, evaluate_transcript
+from trading_intelligence.video.transcription import _validate_transcript
 
 
 def test_transcript_quality_rejects_empty_and_out_of_range_segments():
@@ -42,7 +42,6 @@ def test_wer_and_cer_are_reported_with_unicode_normalization():
     assert error_rate("a b c", "a c")["rate"] == 1 / 3
 
 
-
 def test_multilingual_script_diagnostics_detect_hindi_latin_mismatch():
     result = analyze_script_quality([{"text": "namaste dosto"}], "hi")
     assert result["script_mismatch_segment_indices"] == [0]
@@ -56,28 +55,31 @@ def test_multilingual_script_diagnostics_allow_code_switching():
 
 
 def test_refinement_preserves_raw_asr_text():
-    original = [{"text": "  hello\\n gold  "}]
+    original = [{"text": "  hello\n gold  "}]
     refined = refine_segments(original)
     assert refined[0]["text"] == original[0]["text"]
     assert refined[0]["display_text"] == "hello gold"
 
 
 def test_timestamped_transcript_formatter_creates_readable_paragraphs():
-    rendered = format_timestamped_transcript([
-        {"start_ms": 1000, "end_ms": 2500, "text": " hello "},
-        {"start_ms": 3661000, "end_ms": 3663000, "text": "gold"},
-    ])
+    rendered = format_timestamped_transcript(
+        [
+            {"start_ms": 1000, "end_ms": 2500, "text": " hello "},
+            {"start_ms": 3661000, "end_ms": 3663000, "text": "gold"},
+        ]
+    )
     assert rendered == (
-        "[00:00:01 - 00:00:02] hello\\n\\n"
-        "[01:01:01 - 01:01:03] gold\\n"
+        "[00:00:01 - 00:00:02] hello\n\n[01:01:01 - 01:01:03] gold\n"
     )
 
 
 def test_segment_diagnostics_flag_review_candidates_without_deleting_text():
-    diagnostics = diagnose_segments([
-        {"start": 0, "end": 40, "text": "same", "avg_logprob": -1.5},
-        {"start": 40, "end": 41, "text": "same", "no_speech_prob": 0.7},
-    ])
+    diagnostics = diagnose_segments(
+        [
+            {"start": 0, "end": 40, "text": "same", "avg_logprob": -1.5},
+            {"start": 40, "end": 41, "text": "same", "no_speech_prob": 0.7},
+        ]
+    )
     assert diagnostics["long_segment_review_count"] == 1
     assert diagnostics["consecutive_duplicate_count"] == 1
     assert diagnostics["low_confidence_review_count"] == 2

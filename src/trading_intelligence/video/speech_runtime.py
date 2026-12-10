@@ -39,6 +39,8 @@ def get_whisper_model(
     with _MODEL_LOCK:
         if _MODEL is not None and _MODEL[0] == key:
             return _MODEL[1]
+        _MODEL = None
+        gc.collect()
         available_mb = psutil.virtual_memory().available / (1024 * 1024)
         if available_mb < min_available_ram_mb:
             raise SpeechRecognitionError(
@@ -51,8 +53,6 @@ def get_whisper_model(
             raise SpeechRecognitionUnavailableError(
                 'Speech dependencies are missing. Install with: pip install -e ".[speech]"'
             ) from exc
-        _MODEL = None
-        gc.collect()
         model = WhisperModel(
             model_size,
             device=device,

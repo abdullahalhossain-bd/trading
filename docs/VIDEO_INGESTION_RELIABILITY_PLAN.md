@@ -125,3 +125,11 @@ operator-tested backup/restore procedure.
 - Real-media acceptance covers MP4, MKV, MOV, silent MP4, variable-frame-rate MP4, corrupt MP4, API-client restart between enqueue and worker execution, and durable final observation-ledger creation.
 - CI installs FFmpeg/FFprobe explicitly; a missing binary must not silently skip these media tests in the hosted CI job.
 - Production multi-host contention, actual OS-process kill/restart against a persistent deployment volume, large real-world long-form videos, and hardware-specific CPU/RAM/disk limits remain deployment acceptance tasks; CI fixtures do not prove those production properties.
+
+
+### External implementation references reviewed
+- FFmpeg/FFprobe — container and stream probing, machine-readable metadata, and invalid-input failure behavior: https://ffmpeg.org/ffprobe.html
+- Dramatiq — idempotent background actors, bounded retries, exponential backoff, and dead-letter handling: https://dramatiq.io/guide.html
+- Prefect — persisted task results, per-stage retries, run history, and resuming downstream work from successful stages: https://www.prefect.io/solutions/durable-execution
+
+These projects are architectural references only. This repository keeps its own SQLAlchemy/Alembic-backed job and stage tables; no runtime dependency on Dramatiq or Prefect was introduced. PostgreSQL-specific locking is tested separately from SQLite unit tests.

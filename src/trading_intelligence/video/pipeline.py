@@ -19,6 +19,8 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
+from trading_intelligence.video.frame_evidence_review import review_frame_evidence
+from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
@@ -42,6 +44,72 @@ from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
+
+
+def _market_timestamp_iso(value: Any) -> str | None:
+    """Normalize an explicit timestamp; never assign a timezone to naive values."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            return None
+        return value.isoformat()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(value, tz=UTC).isoformat()
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _right_axis_ocr_candidates(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """Keep raw right-edge OCR candidates for review; do not promote them to prices."""
+    width = int(result.get("image_width") or 0)
+    height = int(result.get("image_height") or 0)
+    words = result.get("words")
+    if width <= 0 or height <= 0 or not isinstance(words, list):
+        return []
+    candidates = []
+    for word in words:
+        if not isinstance(word, dict) or not isinstance(word.get("box"), dict):
+            continue
+        box = word["box"]
+        try:
+            left = float(box["left"])
+            top = float(box["top"])
+            box_width = float(box["width"])
+            box_height = float(box["height"])
+            confidence = float(word.get("confidence", 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        center_x = left + box_width / 2
+        center_y = top + box_height / 2
+        if (
+            box_width <= 0
+            or box_height <= 0
+            or confidence < 0.35
+            or center_x < width * 0.90
+            or left + box_width < width * 0.96
+            or not height * 0.03 <= center_y <= height * 0.97
+        ):
+            continue
+        raw = str(word.get("text") or "").strip().replace(" ", "")
+        normalized = raw.replace(",", "") if "," in raw and "." in raw else raw
+        try:
+            price = float(normalized)
+        except ValueError:
+            continue
+        if not math.isfinite(price):
+            continue
+        candidates.append(
+            {
+                "pixel_y": round(center_y, 2),
+                "price": price,
+                "confidence": confidence,
+                "raw_text": raw,
+            }
+        )
+    return sorted(candidates, key=lambda item: item["pixel_y"])
 
 
 def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
@@ -381,6 +449,39 @@ def _process_multimodal_chunk(
         max_frames=100,
     )
     selected_indices = [start_frame + index - 1 for index in selected]
+    market_metadata: dict[str, Any] = {}
+    with factory() as session:
+        market_video = session.get(Video, video_id)
+        if market_video is not None:
+            source_metadata = dict(market_video.source.metadata_json or {})
+            video_metadata = dict(market_video.metadata_json or {})
+            market_context = dict(video_metadata.get("market_context") or {})
+            market_metadata = {
+                "recording_started_at": _market_timestamp_iso(market_video.recorded_at),
+                "upload_published_at": (
+                    _market_timestamp_iso(source_metadata.get("release_timestamp"))
+                    or _market_timestamp_iso(source_metadata.get("published_at"))
+                    or _market_timestamp_iso(market_video.created_at)
+                ),
+                "exchange_timezone": (
+                    market_context.get("exchange_timezone")
+                    or video_metadata.get("exchange_timezone")
+                    or "UTC"
+                ),
+            }
+    market_symbol, market_timeframe, _ = _zone_memory_context(video_id)
+    market_candle_provider = None
+    market_provider_attempted = False
+    timeframe_seconds_map = {
+        "M1": 60,
+        "M5": 300,
+        "M15": 900,
+        "M30": 1800,
+        "H1": 3600,
+        "H4": 14400,
+        "D1": 86400,
+        "W1": 604800,
+    }
     completed_ocr = 0
     for frame_index in selected_indices:
         try:
@@ -392,6 +493,55 @@ def _process_multimodal_chunk(
                 "pts_mapping_status": "not_available",
                 "pts_mapping_delta_ms": None,
             }
+            fields = result.get("fields") or {}
+            symbols = fields.get("symbols") if isinstance(fields, dict) else []
+            timeframes = fields.get("timeframes") if isinstance(fields, dict) else []
+            symbol = market_symbol or (symbols[0] if isinstance(symbols, list) and len(symbols) == 1 else "")
+            timeframe = market_timeframe or (
+                timeframes[0] if isinstance(timeframes, list) and len(timeframes) == 1 else ""
+            )
+            timeframe_seconds = timeframe_seconds_map.get(str(timeframe).upper())
+            calibration = result.get("price_axis_calibration") or {}
+            calibration_reason = calibration.get("reason")
+            if calibration.get("status") == "calibrated_needs_visual_review":
+                calibration_reason = "calibration_requires_visual_review"
+            if calibration.get("status") == "rejected" and not calibration_reason:
+                calibration_reason = "price_axis_calibration_rejected"
+            if calibration_reason:
+                if symbol and timeframe_seconds and not market_provider_attempted:
+                    market_provider_attempted = True
+                    try:
+                        market_candle_provider = MetaTrader5HistoricalCandleProvider()
+                    except Exception as provider_error:
+                        logger.warning("Historical candle provider unavailable: %s", provider_error)
+                try:
+                    review = review_frame_evidence(
+                        image_path=frame_path,
+                        frame_timestamp_ms=int(timestamp["timestamp_ms"]),
+                        exchange_timezone=str(market_metadata.get("exchange_timezone") or "UTC"),
+                        symbol=symbol,
+                        timeframe=str(timeframe).upper(),
+                        timeframe_seconds=timeframe_seconds or 60,
+                        ocr_candidates=_right_axis_ocr_candidates(result),
+                        rejection_reason=str(calibration_reason),
+                        recording_started_at=market_metadata.get("recording_started_at"),
+                        upload_published_at=market_metadata.get("upload_published_at"),
+                        allow_upload_time_proxy=True,
+                        candle_provider=(
+                            market_candle_provider
+                            if symbol and timeframe_seconds
+                            else None
+                        ),
+                        muse_api_key=get_settings().openrouter_api_key,
+                        frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
+                    )
+                    result["market_evidence_review"] = review
+                except Exception as review_error:
+                    result["market_evidence_review"] = {
+                        "status": "failed",
+                        "error": str(review_error)[:400],
+                        "ground_truth_created": False,
+                    }
             with factory() as session:
                 _upsert_video_event(
                     session,
@@ -437,6 +587,11 @@ def _process_multimodal_chunk(
                     "error": str(exc)[:400],
                 }
             )
+    if market_candle_provider is not None:
+        try:
+            market_candle_provider.close()
+        except Exception as provider_error:
+            logger.warning("Could not close historical candle provider: %s", provider_error)
 
     # Inspect every extracted frame locally; reserve a deterministic sample
     # for the remote vision model to control latency and API usage.

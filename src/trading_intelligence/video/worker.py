@@ -119,6 +119,7 @@ def run_once(
 ) -> bool:
     """Claim and execute one job. Returns False when the queue has no ready job."""
     settings = get_settings()
+    apply_cpu_affinity(settings.video_job_cpu_cores)
     ram_limit = settings.video_job_max_ram_mb if max_ram_mb is None else max_ram_mb
     session_factory = get_session_factory()
     with session_factory() as session:

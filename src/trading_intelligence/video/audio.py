@@ -323,7 +323,7 @@ def _plan_chunk_boundaries(
             <= search_window_seconds
         ]
         chosen = min(candidates, key=lambda value: abs(value - nominal)) if candidates else nominal
-        lower = boundaries[-1] + max(30.0, chunk_seconds * 0.5)
+        lower = boundaries[-1] + max(15.0, chunk_seconds * 0.5)
         upper = duration - min(15.0, chunk_seconds * 0.5)
         if lower < upper:
             chosen = min(max(chosen, lower), upper)

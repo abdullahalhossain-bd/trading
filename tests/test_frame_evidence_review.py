@@ -265,3 +265,61 @@ def test_local_ollama_vision_review_needs_no_api_key(tmp_path, monkeypatch):
     assert captured["url"].endswith("/api/chat")
     assert captured["payload"]["messages"][0]["images"]
     assert result["ground_truth_created"] is False
+
+
+def test_selected_frame_review_attaches_closed_candle_smc_context(monkeypatch):
+    from datetime import UTC, timedelta
+
+    class HistoryProvider:
+        def fetch_candles(self, **kwargs):
+            start = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+            rows = []
+            for index in range(21):
+                opened = start + timedelta(minutes=index)
+                base = 4200 + (index % 5) * 2
+                rows.append(
+                    {
+                        "open_time": opened.isoformat(),
+                        "open": base,
+                        "high": base + 4,
+                        "low": base - 4,
+                        "close": base + (1 if index % 2 else -1),
+                        "volume": 10,
+                    }
+                )
+            return rows
+
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: {"status": "not_needed"},
+    )
+    result = review_frame_evidence(
+        image_path="frame.jpg",
+        frame_timestamp_ms=20 * 60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="UTC",
+        symbol="XAUUSD",
+        timeframe="M1",
+        timeframe_seconds=60,
+        ocr_candidates=[],
+        rejection_reason=None,
+        candle_provider=HistoryProvider(),
+        frame_pts_mapping_status="mapped",
+        allow_muse_review=False,
+        analyze_structure=True,
+        dealing_range={"high": 4300, "low": 4100},
+        fibonacci_anchors={
+            "anchor_a_price": 4100,
+            "anchor_b_price": 4300,
+            "ratios": [0.5, 0.618],
+        },
+    )
+
+    structure = result["historical_candle"]["market_structure"]
+    assert structure["status"] == "analyzed"
+    assert structure["market_time_exact"] is True
+    assert structure["closed_candle_count"] == 20
+    assert structure["excluded_unclosed_count"] == 1
+    assert structure["premium_discount"]["status"] == "calculated_from_explicit_range"
+    assert structure["fibonacci"]["status"] == "calculated_from_explicit_anchors"

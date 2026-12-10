@@ -1,0 +1,139 @@
+from pathlib import Path
+
+from trading_intelligence.video import frame_evidence_review as review_module
+from trading_intelligence.video.frame_evidence_review import review_frame_evidence
+from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
+from trading_intelligence.video.muse_visual_review import review_uncertain_chart_frame
+
+
+class FakeCandleProvider:
+    def __init__(self) -> None:
+        self.calls = []
+
+    def fetch_candles(self, **kwargs):
+        self.calls.append(kwargs)
+        return [
+            {
+                "open_time": "2026-12-10T10:00:00+00:00",
+                "open": 4200,
+                "high": 4210,
+                "low": 4190,
+                "close": 4205,
+                "volume": 10,
+            }
+        ]
+
+
+class FakeMT5Adapter:
+    def __init__(self) -> None:
+        self.connected = False
+        self.closed = False
+
+    def connect(self):
+        self.connected = True
+
+    def candles_range(self, **kwargs):
+        return [
+            {
+                "timestamp": "2026-12-10T10:00:00+00:00",
+                "open": 4200,
+                "high": 4210,
+                "low": 4190,
+                "close": 4205,
+                "real_volume": 10,
+            }
+        ]
+
+    def close(self):
+        self.closed = True
+
+
+def test_frame_review_uses_candle_as_context_and_calls_muse(monkeypatch) -> None:
+    provider = FakeCandleProvider()
+    seen = {}
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: seen.update(kwargs) or {
+            "status": "completed",
+            "review_status": "ai_explanation_only",
+        },
+    )
+    result = review_frame_evidence(
+        image_path=Path("frame.jpg"),
+        frame_timestamp_ms=60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="UTC",
+        symbol="XAUUSD",
+        timeframe="M5",
+        timeframe_seconds=300,
+        ocr_candidates=[{"pixel_y": 220, "price": 4480, "confidence": 0.6}],
+        rejection_reason="robust_fit_rejected",
+        candle_provider=provider,
+        muse_api_key="test-key",
+        muse_model="meta/muse-ember-1.1:free",
+        frame_pts_mapping_status="mapped",
+    )
+
+    assert provider.calls[0]["symbol"] == "XAUUSD"
+    assert result["historical_candle"]["status"] == "matched"
+    assert result["ocr_candidates_with_market_context"][0]["price"] == 4480
+    assert result["muse_visual_review"]["status"] == "completed"
+    assert seen["model"] == "meta/muse-ember-1.1:free"
+    assert result["safety"]["ground_truth_created"] is False
+
+
+def test_upload_time_and_unmapped_pts_never_claim_exact_market_time(monkeypatch) -> None:
+    provider = FakeCandleProvider()
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: {"status": "skipped"},
+    )
+    result = review_frame_evidence(
+        image_path="frame.jpg",
+        frame_timestamp_ms=0,
+        upload_published_at="2026-12-10T10:00:00+00:00",
+        allow_upload_time_proxy=True,
+        exchange_timezone="UTC",
+        symbol="BTCUSD",
+        timeframe="M1",
+        timeframe_seconds=60,
+        ocr_candidates=[],
+        rejection_reason="no_axis_labels",
+        candle_provider=provider,
+        frame_pts_mapping_status="not_available",
+    )
+
+    assert result["market_time"]["market_time_exact"] is False
+    assert result["market_time"]["status"] == "provisional_frame_timeline"
+    assert result["historical_candle"]["status"] == "matched"
+
+
+def test_mt5_provider_normalizes_timestamp_and_volume() -> None:
+    adapter = FakeMT5Adapter()
+    provider = MetaTrader5HistoricalCandleProvider(adapter=adapter)
+    rows = provider.fetch_candles(
+        symbol="XAUUSD",
+        start_utc=__import__("datetime").datetime.fromisoformat("2026-12-10T10:00:00+00:00"),
+        end_utc=__import__("datetime").datetime.fromisoformat("2026-12-10T10:05:00+00:00"),
+        timeframe="M5",
+    )
+
+    assert adapter.connected is True
+    assert rows[0]["open_time"] == "2026-12-10T10:00:00+00:00"
+    assert rows[0]["volume"] == 10
+    provider.close()
+    assert adapter.closed is True
+
+
+def test_muse_skips_cleanly_when_api_key_is_missing(monkeypatch) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    result = review_uncertain_chart_frame(
+        "missing-frame.jpg",
+        ocr_candidates=[],
+        rejection_reason="ambiguous_axis",
+        api_key="",
+    )
+    assert result["status"] == "skipped"
+    assert result["reason"] == "OPENROUTER_API_KEY_not_configured"

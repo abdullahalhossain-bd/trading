@@ -194,6 +194,9 @@ def detect_horizontal_zone_candidates(
             "Irregular gridlines and UI separators may still be detected as candidates.",
             "This detector does not classify support, resistance, supply, or demand.",
             "No price value is assigned without independently verified axis calibration.",
-            "Candidates and probable gridlines require human visual review and market-data corroboration.",
+            (
+                "Candidates and probable gridlines require human visual review "
+                "and market-data corroboration."
+            ),
         ],
     }

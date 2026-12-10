@@ -27,8 +27,8 @@ from trading_intelligence.video.sampling import (
     select_chart_ocr_frame_indices,
 )
 from trading_intelligence.video.storage import VideoStorage
-from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 from trading_intelligence.video.transcription import transcribe_video
+from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
 STAGES = [

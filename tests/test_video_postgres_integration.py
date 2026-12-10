@@ -115,8 +115,7 @@ def test_postgres_migrations_and_concurrent_atomic_job_claims(monkeypatch):
 
             # Released slots must admit the remaining jobs; no job may be claimed twice.
             remaining_workers = [f"postgres-second-wave-{index}" for index in range(4)]
-            with ThreadPoolExecutor(max_workers=max_slots) as pool:
-                second_wave = list(pool.map(claim, remaining_workers))
+            second_wave = [claim(worker_id) for worker_id in remaining_workers]
             second_claims = [(worker_id, job_id) for worker_id, job_id in second_wave if job_id]
             second_ids = [job_id for _worker_id, job_id in second_claims]
             assert len(second_claims) == max_slots

@@ -5,7 +5,8 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 
 class SpeechRecognitionUnavailableError(RuntimeError):
@@ -270,13 +271,19 @@ def transcribe_audio(
                         if progress_callback is not None:
                             progress_callback(
                                 {
-                                    "status": "completed" if len(chunk_results) == len(chunks) else "running",
+                                    "status": (
+                                "completed"
+                                if len(chunk_results) == len(chunks)
+                                else "running"
+                            ),
                                     "total_chunks": len(chunks),
                                     "completed_chunks": len(chunk_results),
                                     "completed_chunk_indices": sorted(chunk_results),
                                     "parallel_workers": parallel_workers,
                                     "chunk_seconds": chunk_seconds,
-                                    "progress_percent": round(100 * len(chunk_results) / len(chunks)),
+                                    "progress_percent": round(
+                                100 * len(chunk_results) / len(chunks)
+                            ),
                                 }
                             )
 

@@ -193,6 +193,12 @@ def extract_audio(
             timeout_seconds,
         )
         wav_info = _wav_info(temporary_path)
+        if (
+            wav_info["sample_rate_hz"] != 16000
+            or wav_info["channels"] != 1
+            or wav_info["sample_width_bytes"] != 2
+        ):
+            raise AudioProcessingError("Extracted WAV must be 16 kHz mono 16-bit PCM.")
         expected = expected_duration_seconds or metadata["audio_duration_seconds"]
         difference = abs(wav_info["duration_seconds"] - expected)
         tolerance = max(duration_tolerance_seconds, expected * 0.002)
@@ -220,7 +226,6 @@ def extract_audio(
         _write_json_atomic(sidecar, metadata)
     except Exception:
         temporary_path.unlink(missing_ok=True)
-        output_path.unlink(missing_ok=True)
         raise
     return output_path
 
@@ -278,6 +283,13 @@ def extract_audio_chunks(
                 timeout_seconds,
             )
             info = _wav_info(temporary)
+            if (
+                info["sample_rate_hz"] != 16000
+                or info["channels"] != 1
+                or info["sample_width_bytes"] != 2
+            ):
+                temporary.unlink(missing_ok=True)
+                raise AudioProcessingError(f"Audio chunk {index} is not 16 kHz mono 16-bit PCM.")
             if abs(info["duration_seconds"] - expected) > max(
                 duration_tolerance_seconds, expected * 0.002
             ):

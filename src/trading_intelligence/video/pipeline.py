@@ -136,11 +136,14 @@ def _persist_chunk_state(video_id: int, chunk_index: int, total_chunks: int, sta
         automatic = dict(metadata.get("automatic_processing") or {})
         progress = dict(automatic.get("chunk_progress") or {})
         progress[str(chunk_index)] = state
-        completed = sum(item.get("status") == "completed" for item in progress.values())
+        terminal = {"completed", "partial", "failed"}
+        completed = sum(item.get("status") in terminal for item in progress.values())
+        failed = sum(item.get("status") == "failed" for item in progress.values())
         automatic["chunk_progress"] = progress
         automatic["chunk_summary"] = {
             "total_chunks": total_chunks,
             "completed_chunks": completed,
+            "failed_chunks": failed,
             "progress_percent": round(100 * completed / max(total_chunks, 1)),
         }
         metadata["automatic_processing"] = automatic
@@ -228,7 +231,7 @@ def _process_multimodal_chunk(
 
 def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps: float) -> list[dict]:
     settings = get_settings()
-    frames_per_chunk = max(1, round(settings.video_chunk_seconds * fps))
+    frames_per_chunk = max(1, round(settings.speech_chunk_seconds * fps))
     chunks = [
         (index, start, min(frame_count, start + frames_per_chunk - 1))
         for index, start in enumerate(range(1, frame_count + 1, frames_per_chunk))

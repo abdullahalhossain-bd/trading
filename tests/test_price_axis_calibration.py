@@ -67,9 +67,7 @@ def test_ocr_price_axis_extraction_uses_right_edge_and_rejects_one_outlier() -> 
         _axis_word("2100.0", 400),  # OCR outlier should be excluded by consensus.
         _axis_word("9999.0", 250, x=450),  # Plot text is not a price-axis label.
     ]
-    result = extract_price_axis_calibration(
-        words, image_width=1000, image_height=500
-    )
+    result = extract_price_axis_calibration(words, image_width=1000, image_height=500)
 
     assert result["status"] == "calibrated_needs_visual_review"
     assert result["quality"]["anchor_count"] == 4
@@ -89,18 +87,24 @@ def test_ocr_price_axis_extraction_fails_closed_on_low_confidence_or_bad_scale()
         _axis_word("2045.0", 200, confidence=0.4),
         _axis_word("2040.0", 300, confidence=0.4),
     ]
-    assert extract_price_axis_calibration(
-        low_confidence, image_width=1000, image_height=500
-    )["status"] == "rejected"
+    assert (
+        extract_price_axis_calibration(low_confidence, image_width=1000, image_height=500)[
+            "status"
+        ]
+        == "rejected"
+    )
 
     non_linear = [
         _axis_word("2050.0", 100),
         _axis_word("2045.0", 200),
         _axis_word("2048.0", 300),
     ]
-    assert extract_price_axis_calibration(
-        non_linear, image_width=1000, image_height=500
-    )["status"] == "rejected"
+    assert (
+        extract_price_axis_calibration(non_linear, image_width=1000, image_height=500)[
+            "status"
+        ]
+        == "rejected"
+    )
 
 
 def test_ocr_price_axis_extraction_ignores_numbers_outside_right_scale() -> None:

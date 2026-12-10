@@ -15,8 +15,9 @@ import argparse
 import json
 import re
 from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 FRAME_NUMBER = re.compile(r"frame_(\d+)", re.IGNORECASE)
 REPORT_SCHEMA_VERSION = 1
@@ -149,10 +150,18 @@ def audit_evidence(ledger: dict[str, Any], zones: dict[str, Any]) -> dict[str, A
             "candidate_count_declared": zones.get("candidate_count"),
             "candidate_count_actual": len(candidates),
             "candidate_kinds": dict(
-                Counter(str(item.get("kind", "missing")) for item in candidates if isinstance(item, dict))
+                Counter(
+                    str(item.get("kind", "missing"))
+                    for item in candidates
+                    if isinstance(item, dict)
+                )
             ),
             "candidate_statuses": dict(
-                Counter(str(item.get("status", "missing")) for item in candidates if isinstance(item, dict))
+                Counter(
+                    str(item.get("status", "missing"))
+                    for item in candidates
+                    if isinstance(item, dict)
+                )
             ),
             "unique_frame_indices": len(zone_frame_indices),
             "timestamp_range_ms": _numeric_range(zone_times),
@@ -160,12 +169,17 @@ def audit_evidence(ledger: dict[str, Any], zones: dict[str, Any]) -> dict[str, A
         },
         "frame_identifier_comparison": {
             "ocr_frame_number_convention": "parsed from source_id such as frame_000092.jpg",
-            "zone_frame_index_convention": "reported as stored; zero/one-based convention not assumed",
+            "zone_frame_index_convention": (
+                "reported as stored; zero/one-based convention not assumed"
+            ),
             "exact_index_overlap_count": exact_same_index,
             "exact_index_plus_one_overlap_count": exact_plus_one,
             "ocr_unique_frame_count": len(ocr_frame_numbers),
             "zone_unique_frame_count": len(zone_frame_indices),
-            "note": "These are identifier overlaps only, not proof of timestamp or semantic alignment.",
+            "note": (
+                "These are identifier overlaps only, not proof of timestamp "
+                "or semantic alignment."
+            ),
         },
         "visual_events": {
             "record_count": len(visual_records),
@@ -178,10 +192,13 @@ def audit_evidence(ledger: dict[str, Any], zones: dict[str, Any]) -> dict[str, A
             "trading_or_execution_enabled": False,
         },
         "limitations": [
-            "OCR timestamps use a constant-rate playback estimate while speech and visual observations use different declared time bases.",
-            "Market-time mapping is not established; numeric timestamp overlap is not proof of synchronization.",
+            "OCR timestamps use a constant-rate playback estimate while speech and "
+            "visual observations use different declared time bases.",
+            "Market-time mapping is not established; numeric timestamp overlap "
+            "is not proof of synchronization.",
             "All ledger observations and zone candidates remain unverified.",
-            "Frame identifier overlap does not establish that a candidate is a support/resistance zone.",
+            "Frame identifier overlap does not establish that a candidate is a "
+            "support/resistance zone.",
             "Precision and recall require independently reviewed ground-truth annotations.",
         ],
     }
@@ -204,13 +221,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(json.dumps({
-        "status": report["status"],
-        "ocr_quality": report["ocr_quality"],
-        "zone_candidates": report["zone_candidates"],
-        "frame_identifier_comparison": report["frame_identifier_comparison"],
-        "output": str(args.output),
-    }, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "status": report["status"],
+                "ocr_quality": report["ocr_quality"],
+                "zone_candidates": report["zone_candidates"],
+                "frame_identifier_comparison": report["frame_identifier_comparison"],
+                "output": str(args.output),
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 

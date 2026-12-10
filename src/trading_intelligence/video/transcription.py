@@ -182,6 +182,12 @@ def transcribe_video(
         "chunk_seconds": settings.speech_chunk_seconds,
         "language": result["language"],
         "language_probability": result["language_probability"],
+        "languages_detected": result.get("languages_detected", [result["language"]]),
+        "language_fallback_count": result.get("language_fallback_count", 0),
+        "timeline": result.get(
+            "timeline", {"origin": "source_video_start", "unit": "milliseconds"}
+        ),
+        "chunk_languages": result.get("chunk_languages", []),
         "segment_count": len(result["segments"]),
         "chunk_count": len(result.get("chunk_languages", [])),
         "checkpointing": "enabled",

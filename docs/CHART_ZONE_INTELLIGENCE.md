@@ -40,10 +40,12 @@ Restart the application after changing environment variables. The pipeline does
 not need the OpenRouter key for local line geometry; without a key it still records
 local frame knowledge and reports remote AI analysis as not sent.
 
-## Current scope and next step
+## Persistent Zone Memory
 
-This phase persists per-frame line geometry and semantic zone observations. It does
-not yet implement cross-video semantic deduplication or automatic reuse of a known
-zone to skip future model calls. That requires a durable zone knowledge index with
-symbol/timeframe/price-scale-aware matching and confidence thresholds; visual
-similarity alone must not cause a false cache hit.
+The pipeline maintains a durable local registry at `data/videos/zone_memory/registry.json`. It stores high-confidence AI zone interpretations (confidence >= 0.80), the source model, chart context, and bounded video/frame provenance.
+
+A memory lookup is enabled only when video metadata explicitly supplies both `symbol` and `timeframe` (at the root, `chart_calibration`, `chart_pipeline`, or `market_context` object). Reuse currently requires an exact fingerprint of the symbol, timeframe, and quantized local line geometry. A match reuses the previous zone description and skips the remote vision request. Missing instrument context, empty geometry, low-confidence results, or a geometry mismatch always falls back to normal analysis.
+
+Progress counters include `ai_frames_reused_from_memory`, plus `zone_memory_enabled`, symbol, and timeframe. Reused frames are not counted as AI requests or as lines sent to AI.
+
+The registry is local to this application storage directory. The current implementation serializes concurrent threads in one process and writes atomically; multi-process distributed locking and price-scale-aware matching are future hardening work. The exact geometry fingerprint is deliberately conservative, so it may miss visually equivalent charts rather than risk reusing the wrong zone.

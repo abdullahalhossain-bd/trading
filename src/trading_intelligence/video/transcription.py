@@ -34,6 +34,63 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     session.commit()
 
 
+
+def _validate_transcript(result: dict, audio_duration: float) -> dict:
+    """Attach deterministic timestamp and transcript-quality diagnostics."""
+    segments = result.get("segments") or []
+    warnings: list[str] = []
+    invalid_timestamps = 0
+    overlaps = 0
+    duplicates = 0
+    previous_end = -1
+    previous_text = ""
+    for segment in segments:
+        start, end = segment.get("start_ms"), segment.get("end_ms")
+        text = " ".join(str(segment.get("text") or "").casefold().split())
+        valid = (
+            isinstance(start, (int, float))
+            and isinstance(end, (int, float))
+            and math.isfinite(float(start))
+            and math.isfinite(float(end))
+            and start >= 0
+            and end > start
+            and end <= audio_duration * 1000 + 500
+        )
+        if not valid:
+            invalid_timestamps += 1
+        elif start < previous_end:
+            overlaps += 1
+        if text and text == previous_text:
+            duplicates += 1
+        if isinstance(end, (int, float)):
+            previous_end = max(previous_end, end)
+        if text:
+            previous_text = text
+    if not segments:
+        warnings.append("empty_transcript")
+    if invalid_timestamps:
+        warnings.append("invalid_timestamps")
+    if overlaps:
+        warnings.append("overlapping_segments")
+    if duplicates:
+        warnings.append("consecutive_duplicate_segments")
+    logprobs = [float(s["avg_logprob"]) for s in segments if isinstance(s.get("avg_logprob"), (int, float))]
+    no_speech = [float(s["no_speech_prob"]) for s in segments if isinstance(s.get("no_speech_prob"), (int, float))]
+    quality = {
+        "audio_duration_seconds": round(audio_duration, 3),
+        "segment_count": len(segments),
+        "invalid_timestamp_count": invalid_timestamps,
+        "overlap_count": overlaps,
+        "consecutive_duplicate_count": duplicates,
+        "mean_avg_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
+        "mean_no_speech_probability": round(sum(no_speech) / len(no_speech), 4) if no_speech else None,
+        "warnings": warnings,
+    }
+    result["quality"] = quality
+    result["status"] = "completed_needs_review" if warnings else "completed"
+    return result
+
+
 def transcribe_video(
     video_id: int,
     session: Session,
@@ -75,6 +132,7 @@ def transcribe_video(
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
         result = _validate_transcript(result, audio_duration)
+        result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except SpeechRecognitionUnavailableError as exc:
@@ -93,9 +151,12 @@ def transcribe_video(
         "path": audio_path.relative_to(storage.root).as_posix(),
         "sample_rate_hz": 16000,
         "channels": 1,
+        "duration_seconds": round(audio_duration, 3),
+        "source_metadata": audio_metadata,
     }
     updated_metadata["transcription"] = {
-        "status": "completed",
+        "status": result["status"],
+        "quality": result["quality"],
         "model": model_size,
         "beam_size": settings.speech_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
@@ -144,7 +205,8 @@ def transcribe_video(
         raise
     return {
         "video_id": video.id,
-        "status": "completed",
+        "status": result["status"],
+        "quality": result["quality"],
         "model": model_size,
         "language": result["language"],
         "language_probability": result["language_probability"],

@@ -78,4 +78,3 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
         "low_confidence_review_count": int(low_confidence),
         "confidence_is_not_accuracy": True,
     }
-}

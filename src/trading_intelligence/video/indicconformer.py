@@ -15,6 +15,35 @@ MODEL_FILENAME = "model.int8.onnx"
 TOKENS_FILENAME = "tokens.txt"
 SAMPLE_RATE = 16_000
 DEFAULT_WINDOW_SECONDS = 30
+AUTO_THREAD_3_MIN_RAM_MB = 1792
+AUTO_THREAD_2_MIN_RAM_MB = 1280
+
+
+class IndicConformerInsufficientMemoryError(RuntimeError):
+    """Raised when automatic CPU-thread selection cannot preserve a safe RAM reserve."""
+
+
+def _resolve_num_threads(num_threads: int | None, available_ram_mb: int | None = None) -> int:
+    """Resolve automatic threading conservatively from currently available host RAM."""
+    if num_threads is not None:
+        if not 1 <= num_threads <= 4:
+            raise ValueError(
+                "num_threads must be between 1 and 4, or None for automatic selection."
+            )
+        return num_threads
+    if available_ram_mb is None:
+        import psutil
+
+        available_ram_mb = int(psutil.virtual_memory().available // (1024 * 1024))
+    if available_ram_mb >= AUTO_THREAD_3_MIN_RAM_MB:
+        return 3
+    if available_ram_mb >= AUTO_THREAD_2_MIN_RAM_MB:
+        return 2
+    raise IndicConformerInsufficientMemoryError(
+        "Automatic IndicConformer inference requires at least "
+        f"{AUTO_THREAD_2_MIN_RAM_MB} MiB available RAM; found {available_ram_mb} MiB. "
+        "Close memory-heavy applications or retry later, or explicitly choose a thread count."
+    )
 
 
 class IndicConformerUnavailableError(RuntimeError):
@@ -52,7 +81,7 @@ def transcribe_hindi(
     *,
     cache_dir: Path | None = None,
     window_seconds: int = DEFAULT_WINDOW_SECONDS,
-    num_threads: int = 2,
+    num_threads: int | None = 2,
 ) -> dict[str, Any]:
     """Transcribe 16 kHz mono PCM WAV as Hindi, returning chunk-timestamped segments.
 
@@ -62,8 +91,7 @@ def transcribe_hindi(
     """
     if window_seconds < 5 or window_seconds > 60:
         raise ValueError("window_seconds must be between 5 and 60.")
-    if not 1 <= num_threads <= 4:
-        raise ValueError("num_threads must be between 1 and 4.")
+    effective_num_threads = _resolve_num_threads(num_threads)
     path = Path(audio_path)
     if not path.is_file():
         raise FileNotFoundError(path)
@@ -73,7 +101,7 @@ def transcribe_hindi(
     recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
         model=model_path,
         tokens=tokens_path,
-        num_threads=num_threads,
+        num_threads=effective_num_threads,
         sample_rate=SAMPLE_RATE,
         feature_dim=80,
         decoding_method="greedy_search",
@@ -123,6 +151,7 @@ def transcribe_hindi(
         "language": "hi",
         "sample_rate": SAMPLE_RATE,
         "window_seconds": window_seconds,
+        "num_threads": effective_num_threads,
         "segments": segments,
         "transcript_text": " ".join(item["text"] for item in segments),
         "confidence_available": False,

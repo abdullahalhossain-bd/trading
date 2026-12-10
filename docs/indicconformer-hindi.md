@@ -21,6 +21,14 @@ by the project's speech audio extraction stage).
 python scripts/benchmark_indicconformer.py ".\data\videos\processed\video_3\audio\speech_16khz_mono.wav" --window-seconds 15 --num-threads 2 --transcript-output ".\indicconformer-hi.txt" --json-output ".\indicconformer-hi.json"
 ```
 
+For a RAM-aware thread choice, pass `--num-threads auto`. The current policy
+selects 3 threads at 1792 MiB or more available RAM, 2 threads at 1280–1791 MiB,
+and fails closed below 1280 MiB rather than risking an unsafe low-memory run.
+These thresholds are conservative starting points based on measured 8 GB
+machine runs; fixed values (`1`–`4`) remain available for controlled benchmarks.
+The benchmark JSON records the effective thread count and whether it was chosen
+automatically or explicitly.
+
 The default INT8 export is a community sherpa-onnx conversion derived from
 AI4Bharat's official Hindi IndicConformer checkpoint. The original model is MIT
 licensed. The conversion is CPU-oriented and approximately 138 MB for weights.

@@ -84,7 +84,7 @@ def detect_horizontal_zone_candidates(
         if len(group) < 2:
             continue
         y = sum(item["y"] for item in group) / len(group)
-        coverage = min(1.0, max(item["x2"] for item in group) - min(item["x1"] for item in group))
+        coverage = max(item["x2"] for item in group) - min(item["x1"] for item in group)
         coverage_ratio = coverage / max(1, x1 - x0)
         confidence = min(0.65, 0.25 + 0.2 * min(len(group), 3) + 0.2 * coverage_ratio)
         candidates.append(

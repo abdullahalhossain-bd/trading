@@ -145,7 +145,6 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     return result
 
 
-
 def _ollama_interpret(
     frame_path: Path,
     model: str,
@@ -153,7 +152,6 @@ def _ollama_interpret(
     timeout_seconds: float,
 ) -> dict[str, Any]:
     """Request structured chart interpretation from a local Ollama vision model."""
-    mime = "image/jpeg" if frame_path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
     encoded = base64.b64encode(frame_path.read_bytes()).decode("ascii")
     payload = {
         "model": model,
@@ -188,6 +186,7 @@ def _ollama_interpret(
     if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):
         raise ZoneAnalysisUnavailable("Ollama zone response has an invalid schema.")
     return result
+
 
 def analyze_frame_zones(
     frame_path: Path,

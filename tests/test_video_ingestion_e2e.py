@@ -197,7 +197,9 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(
             }
             assert all(stage["status"] == "completed" for stage in status_body["job"]["stages"])
 
-            ledger_path = storage.root / "processed" / f"video_{video_id}" / "observation_ledger.json"
+            ledger_path = (
+                storage.root / "processed" / f"video_{video_id}" / "observation_ledger.json"
+            )
             assert ledger_path.is_file()
             assert storage.verify_integrity(
                 uploaded.json()["storage_uri"],

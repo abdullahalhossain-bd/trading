@@ -40,16 +40,14 @@ def find_orphaned_storage(
         for video in videos
         if video.storage_uri and video.storage_uri.startswith("local-video://")
     }
-    active_video_ids = set()
-    for job in session.scalars(
-        select(VideoProcessingJob).where(VideoProcessingJob.status == "running")
-    ).all():
-        expiry = job.lease_expires_at
-        if expiry is not None:
-            if expiry.tzinfo is None:
-                expiry = expiry.replace(tzinfo=UTC)
-            if expiry > current:
-                active_video_ids.add(job.video_id)
+    # Even an expired lease may still have a stalled original process writing.
+    # Cleanup is intentionally more conservative than job reclamation.
+    active_video_ids = {
+        job.video_id
+        for job in session.scalars(
+            select(VideoProcessingJob).where(VideoProcessingJob.status == "running")
+        ).all()
+    }
 
     def belongs_to_active_video(relative_path: Path) -> bool:
         return any(

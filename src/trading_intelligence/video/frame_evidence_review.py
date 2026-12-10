@@ -33,6 +33,9 @@ def review_frame_evidence(
     candle_provider: HistoricalCandleProvider | None = None,
     muse_api_key: str | None = None,
     muse_model: str | None = None,
+    muse_backend: str = "ollama",
+    ollama_base_url: str = "http://127.0.0.1:11434",
+    muse_timeout_seconds: float = 45,
     frame_pts_mapping_status: str | None = None,
     allow_muse_review: bool = True,
     analyze_structure: bool = False,
@@ -121,6 +124,9 @@ def review_frame_evidence(
             candle_context=candle_match,
             api_key=muse_api_key,
             model=muse_model,
+            backend=muse_backend,
+            ollama_base_url=ollama_base_url,
+            timeout_seconds=muse_timeout_seconds,
         )
         if uncertain and allow_muse_review
         else (

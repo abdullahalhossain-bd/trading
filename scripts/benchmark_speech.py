@@ -130,7 +130,30 @@ def main() -> int:
     except ImportError as exc:
         raise SystemExit('Install speech extras first: pip install -e ".[speech]"') from exc
 
-    from trading_intelligence.video.speech import TRADING_TERMINOLOGY_PROMPT
+    from trading_intelligence.video.speech import _decode_audio, _initial_prompt
+
+    def resolve_language_and_prompt(model: Any, sample_path: Path) -> tuple[str | None, str | None]:
+        requested = None if args.language.lower() == "auto" else args.language
+        if requested is not None:
+            language = requested
+        else:
+            # Match production's language-aware prompt selection. Detect on the
+            # extracted sample before decoding it a second time for transcription.
+            ensure_available_ram(ram_floor_mb)
+            audio = _decode_audio(sample_path)
+            try:
+                try:
+                    language, _, _ = model.detect_language(
+                        audio=audio,
+                        vad_filter=False,
+                        language_detection_segments=1,
+                        language_detection_threshold=0.0,
+                    )
+                except TypeError:  # compatibility with older faster-whisper releases
+                    language, _, _ = model.detect_language(audio)
+            finally:
+                del audio
+        return language, _initial_prompt(language, args.prompt_mode)
 
     try:
         import psutil
@@ -159,14 +182,21 @@ def main() -> int:
         )
         model_load_seconds = time.perf_counter() - model_started
 
+        try:
+            ensure_available_ram(ram_floor_mb)
+            resolved_language, initial_prompt = resolve_language_and_prompt(model, sample)
+            ensure_available_ram(ram_floor_mb)
+        except InsufficientMemoryError as exc:
+            raise SystemExit(f"Benchmark paused before inference: {exc}") from exc
+
         inference_started = time.perf_counter()
         segments_iter, info = model.transcribe(
             str(sample),
-            language=None if args.language.lower() == "auto" else args.language,
+            language=resolved_language,
             beam_size=args.beam_size,
             vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
-            initial_prompt=(TRADING_TERMINOLOGY_PROMPT if args.prompt_mode == "trading" else None),
+            initial_prompt=initial_prompt,
             word_timestamps=False,
         )
         segments = list(segments_iter)

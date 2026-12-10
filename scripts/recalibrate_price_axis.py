@@ -4,7 +4,7 @@ The source observation ledger is never modified. The output is a separate JSON
 artifact suitable for comparing old and new calibration decisions.
 
 Example:
-    python scripts/recalibrate_price_axis.py --ledger data/videos/processed/video_3/observation_ledger.json
+    python scripts/recalibrate_price_axis.py --ledger PATH_TO_LEDGER
 """
 
 from __future__ import annotations
@@ -104,9 +104,7 @@ def recalibrate_ledger(ledger: dict[str, Any]) -> tuple[dict[str, Any], dict[str
     summary = {
         "status": "research_only",
         "ocr_record_count": sum(
-            1
-            for r in records
-            if isinstance(r, dict) and r.get("modality") == "ocr"
+            1 for r in records if isinstance(r, dict) and r.get("modality") == "ocr"
         ),
         "recalculated_or_checked_count": recalculated,
         "skipped_missing_words": skipped_missing_words,

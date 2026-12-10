@@ -47,7 +47,9 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
 
 def _validate_transcript(result: dict, audio_duration: float) -> dict:
     """Attach deterministic timestamp and transcript-quality diagnostics."""
-    segments = refine_segments(result.get("segments") or [])
+    segments = refine_segments(
+        result.get("segments") or [], trading_terms=result.get("language") == "hi"
+    )
     result["segments"] = segments
     warnings: list[str] = list(result.get("asr_warnings") or [])
     script_quality = analyze_script_quality(segments, result.get("language"))

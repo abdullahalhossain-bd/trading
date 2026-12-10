@@ -183,3 +183,27 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_download_youtube_video_rejects_active_live_stream(monkeypatch, tmp_path) -> None:
+    class FakeYoutubeDL:
+        def __init__(self, _options):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def extract_info(self, _url, download):
+            assert download is True
+            return {"id": "abc123", "is_live": True, "live_status": "is_live"}
+
+    monkeypatch.setitem(sys.modules, "yt_dlp", SimpleNamespace(YoutubeDL=FakeYoutubeDL))
+    with pytest.raises(youtube.YouTubeDownloadError, match="currently live"):
+        youtube.download_youtube_video(
+            "https://www.youtube.com/live/abc123",
+            tmp_path,
+            max_size_bytes=1024,
+        )

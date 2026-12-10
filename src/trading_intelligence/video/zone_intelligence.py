@@ -145,6 +145,50 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     return result
 
 
+
+def _ollama_interpret(
+    frame_path: Path,
+    model: str,
+    base_url: str,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    """Request structured chart interpretation from a local Ollama vision model."""
+    mime = "image/jpeg" if frame_path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
+    encoded = base64.b64encode(frame_path.read_bytes()).decode("ascii")
+    payload = {
+        "model": model,
+        "stream": False,
+        "format": "json",
+        "options": {"temperature": 0.1},
+        "messages": [
+            {
+                "role": "user",
+                "content": PROMPT,
+                "images": [encoded],
+            }
+        ],
+    }
+    request = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise ZoneAnalysisUnavailable(f"Ollama request failed: {exc}") from exc
+    message = body.get("message")
+    text = message.get("content", "") if isinstance(message, dict) else ""
+    try:
+        result = json.loads(str(text))
+    except json.JSONDecodeError as exc:
+        raise ZoneAnalysisUnavailable("Ollama returned non-JSON zone analysis.") from exc
+    if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):
+        raise ZoneAnalysisUnavailable("Ollama zone response has an invalid schema.")
+    return result
+
 def analyze_frame_zones(
     frame_path: Path,
     *,
@@ -156,6 +200,10 @@ def analyze_frame_zones(
     video_id: int = 0,
     frame_index: int = 0,
     price_scale_signature: str = "",
+    backend: str = "ollama",
+    ollama_base_url: str = "http://127.0.0.1:11434",
+    timeout_seconds: float = 45,
+    allow_ai: bool = True,
 ) -> dict[str, Any]:
     """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
     geometry = detect_line_candidates(frame_path)
@@ -192,12 +240,26 @@ def analyze_frame_zones(
     if geometry["candidate_count"] < 2:
         result["ai_skip_reason"] = "insufficient_line_candidates"
         return result
-    if not api_key:
+    if not allow_ai:
+        result["ai_skip_reason"] = "ai_review_budget_exhausted"
+        return result
+    selected_backend = backend.strip().lower()
+    if selected_backend == "openrouter" and not api_key:
         result["ai_skip_reason"] = "openrouter_api_key_not_configured"
         return result
+    if selected_backend not in {"ollama", "openrouter"}:
+        result["ai_skip_reason"] = "unsupported_vision_backend"
+        result["configured_backend"] = selected_backend
+        return result
     try:
-        interpretation = _openrouter_interpret(frame_path, model, api_key)
+        if selected_backend == "ollama":
+            interpretation = _ollama_interpret(
+                frame_path, model, ollama_base_url, timeout_seconds
+            )
+        else:
+            interpretation = _openrouter_interpret(frame_path, model, api_key)
         result.update(interpretation)
+        result["ai_provider"] = selected_backend
         result["ai_status"] = "sent_and_completed"
         if memory_path is not None and symbol and timeframe:
             result["memory_saved"] = remember_zones(

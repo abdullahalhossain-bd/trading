@@ -41,7 +41,9 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
         import cv2
         import numpy as np
     except ImportError as exc:
-        raise ZoneAnalysisUnavailable("Install video dependencies: pip install -e '.[video]'") from exc
+        raise ZoneAnalysisUnavailable(
+            "Install video dependencies: pip install -e '.[video]'"
+        ) from exc
     image = cv2.imread(str(frame_path), cv2.IMREAD_COLOR)
     if image is None:
         raise ZoneAnalysisUnavailable(f"Cannot decode frame: {frame_path.name}")

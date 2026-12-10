@@ -8,6 +8,7 @@ from trading_intelligence.database.models.trade import Trade
 from trading_intelligence.database.models.trader import Trader
 from trading_intelligence.database.models.video import Video, VideoEvent, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 
 __all__ = [
     "AuditLog",
@@ -24,4 +25,5 @@ __all__ = [
     "VideoEvent",
     "VideoSource",
     "VideoProcessingJob",
+    "VideoProcessingStage",
 ]

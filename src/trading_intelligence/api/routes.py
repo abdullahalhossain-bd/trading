@@ -621,7 +621,7 @@ def upload_video(
                         "processing_job_id": job.id,
                     },
                 )
-        except IntegrityError:
+        except IntegrityError as exc:
             existing_video = session.scalar(
                 select(Video)
                 .where(Video.sha256 == stored.sha256)
@@ -632,7 +632,7 @@ def upload_video(
                 raise HTTPException(
                     status_code=409,
                     detail="An upload with this content identity is being registered.",
-                )
+                ) from exc
             return reuse_existing_video(existing_video)
 
         _commit(session)

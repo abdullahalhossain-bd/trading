@@ -1,0 +1,147 @@
+"""Resolve video-frame time to exchange time without inventing recording timestamps."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+class MarketTimeError(ValueError):
+    """Raised when video time cannot be mapped safely to exchange time."""
+
+
+def _aware_datetime(value: str, field: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (TypeError, ValueError) as exc:
+        raise MarketTimeError(f"{field} must be an ISO-8601 datetime.") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise MarketTimeError(f"{field} must include a timezone offset.")
+    return parsed
+
+
+def resolve_frame_market_time(
+    *,
+    frame_timestamp_ms: int,
+    exchange_timezone: str,
+    recording_started_at: str | None = None,
+    upload_published_at: str | None = None,
+    allow_upload_time_proxy: bool = False,
+) -> dict[str, Any]:
+    """Resolve a frame timestamp using recording time, or an explicitly allowed upload proxy.
+
+    Upload/publish time is never silently treated as recording time. A proxy result
+    remains provisional and must not independently authorize exact-price matching.
+    """
+    if isinstance(frame_timestamp_ms, bool) or not isinstance(frame_timestamp_ms, int):
+        raise MarketTimeError("frame_timestamp_ms must be a non-negative integer.")
+    if frame_timestamp_ms < 0:
+        raise MarketTimeError("frame_timestamp_ms must be a non-negative integer.")
+    try:
+        exchange_zone = ZoneInfo(exchange_timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise MarketTimeError(f"Unknown exchange timezone: {exchange_timezone}") from exc
+
+    if recording_started_at:
+        origin = _aware_datetime(recording_started_at, "recording_started_at")
+        source = "recording_start"
+        status = "recording_time_based"
+        exact = True
+    elif upload_published_at and allow_upload_time_proxy:
+        origin = _aware_datetime(upload_published_at, "upload_published_at")
+        source = "upload_published_at_proxy"
+        status = "provisional_upload_time_proxy"
+        exact = False
+    else:
+        return {
+            "status": "unresolved",
+            "reason": "recording_start_missing",
+            "exchange_timezone": exchange_timezone,
+            "market_time_exact": False,
+        }
+
+    frame_time = origin.astimezone(timezone.utc) + timedelta(milliseconds=frame_timestamp_ms)
+    return {
+        "status": status,
+        "source": source,
+        "frame_time_utc": frame_time.isoformat(),
+        "frame_time_exchange": frame_time.astimezone(exchange_zone).isoformat(),
+        "exchange_timezone": exchange_timezone,
+        "market_time_exact": exact,
+        "warning": (
+            None
+            if exact
+            else "Upload time may differ from recording time; candle matching is provisional."
+        ),
+    }
+
+
+def match_historical_candle(
+    candles: list[dict[str, Any]],
+    *,
+    frame_time_utc: str,
+    timeframe_seconds: int,
+) -> dict[str, Any]:
+    """Find the candle containing the frame time; return context, never a price correction."""
+    if timeframe_seconds <= 0:
+        raise MarketTimeError("timeframe_seconds must be positive.")
+    target = _aware_datetime(frame_time_utc, "frame_time_utc").astimezone(timezone.utc)
+    matches: list[tuple[datetime, dict[str, Any]]] = []
+    for candle in candles:
+        try:
+            opened = _aware_datetime(str(candle["open_time"]), "candle.open_time")
+            opened = opened.astimezone(timezone.utc)
+            values = {key: float(candle[key]) for key in ("open", "high", "low", "close")}
+            volume = float(candle.get("volume", 0))
+        except (KeyError, TypeError, ValueError, MarketTimeError):
+            continue
+        if not all(value == value and abs(value) != float("inf") for value in values.values()):
+            continue
+        if values["high"] < max(values["open"], values["close"], values["low"]):
+            continue
+        if values["low"] > min(values["open"], values["close"], values["high"]):
+            continue
+        if opened <= target < opened + timedelta(seconds=timeframe_seconds):
+            matches.append((opened, {**candle, **values, "volume": volume}))
+    if not matches:
+        return {"status": "not_found", "reason": "no_candle_contains_frame_time"}
+    opened, candle = max(matches, key=lambda item: item[0])
+    return {
+        "status": "matched",
+        "candle": candle,
+        "candle_open_time_utc": opened.isoformat(),
+        "frame_time_utc": target.isoformat(),
+        "timeframe_seconds": timeframe_seconds,
+        "use": "independent_market_context_only",
+        "warning": (
+            "OHLCV context can flag inconsistencies but cannot prove a chart-axis tick "
+            "is wrong; axis labels may lie outside the current candle range."
+        ),
+    }
+
+
+def compare_axis_candidates_to_candle(
+    candidates: list[dict[str, Any]], candle_match: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Add descriptive OHLC-range context without changing candidate prices or scores."""
+    if candle_match.get("status") != "matched":
+        return [{**item, "market_context": "unavailable"} for item in candidates]
+    candle = candle_match["candle"]
+    low, high = float(candle["low"]), float(candle["high"])
+    ohlc = [float(candle[key]) for key in ("open", "high", "low", "close")]
+    result = []
+    for item in candidates:
+        price = float(item["price"])
+        nearest = min(abs(price - value) for value in ohlc)
+        result.append(
+            {
+                **item,
+                "market_context": (
+                    "within_candle_range" if low <= price <= high else "outside_candle_range"
+                ),
+                "distance_to_nearest_ohlc": round(nearest, 10),
+                "market_context_is_not_ground_truth": True,
+            }
+        )
+    return result

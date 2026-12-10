@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
@@ -1217,6 +1218,13 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "ocr_detector": "tesseract-chart-ocr-v2-smc-price-context",
                     "zone_model": settings.openrouter_zone_model,
                     "zone_ai_enabled": bool(settings.openrouter_api_key),
+                    "vision_review_backend": os.getenv("VIDEO_MUSE_BACKEND", "ollama"),
+                    "vision_review_model": os.getenv(
+                        "OLLAMA_VISION_MODEL", "qwen3-vl:8b"
+                    ),
+                    "vision_review_budget": settings.video_muse_review_max_frames_per_chunk,
+                    "market_structure_version": "smc-internal-external-v1",
+                    "market_structure_lookback_bars": 200,
                     "symbol": zone_symbol,
                     "timeframe": zone_timeframe,
                     "price_scale_signature": zone_scale_signature,

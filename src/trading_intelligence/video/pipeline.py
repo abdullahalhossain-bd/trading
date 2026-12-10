@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
@@ -603,7 +602,14 @@ def _process_multimodal_chunk(
                             else None
                         ),
                         muse_api_key=get_settings().openrouter_api_key,
-                        muse_model=get_settings().openrouter_muse_model,
+                        muse_model=(
+                            get_settings().ollama_vision_model
+                            if get_settings().video_muse_backend.lower() == "ollama"
+                            else get_settings().openrouter_muse_model
+                        ),
+                        muse_backend=get_settings().video_muse_backend,
+                        ollama_base_url=get_settings().ollama_base_url,
+                        muse_timeout_seconds=get_settings().video_muse_timeout_seconds,
                         frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
                         allow_muse_review=frame_index in muse_review_indices,
                         analyze_structure=frame_index in muse_review_indices,
@@ -668,15 +674,24 @@ def _process_multimodal_chunk(
         except Exception as provider_error:
             logger.warning("Could not close historical candle provider: %s", provider_error)
 
-    # Inspect every extracted frame locally; reserve a deterministic sample
-    # for the remote vision model to control latency and API usage.
+    # Inspect every frame locally; send only a deterministic bounded sample to
+    # the selected vision provider to control latency and Colab resource usage.
     settings = get_settings()
     zone_symbol, zone_timeframe, zone_price_scale_signature = _zone_memory_context(video_id)
     zone_memory_path = VideoStorage().root / "zone_memory" / "registry.json"
     chunk_frame_indices = list(range(start_frame, end_frame + 1))
-    ai_budget = 5
+    ai_budget = settings.video_muse_review_max_frames_per_chunk
+    vision_backend = settings.video_muse_backend.strip().lower()
+    vision_model = (
+        settings.ollama_vision_model
+        if vision_backend == "ollama"
+        else settings.openrouter_zone_model
+    )
+    vision_available = vision_backend == "ollama" or (
+        vision_backend == "openrouter" and bool(settings.openrouter_api_key)
+    )
     ai_frame_indices = set()
-    if chunk_frame_indices and settings.openrouter_api_key:
+    if chunk_frame_indices and ai_budget > 0 and vision_available:
         sample_count = min(ai_budget, len(chunk_frame_indices))
         ai_frame_indices = {
             chunk_frame_indices[
@@ -699,8 +714,12 @@ def _process_multimodal_chunk(
         try:
             zone_result = analyze_frame_zones(
                 frame_path,
-                model=settings.openrouter_zone_model,
-                api_key=(settings.openrouter_api_key if frame_index in ai_frame_indices else ""),
+                model=vision_model,
+                api_key=settings.openrouter_api_key,
+                backend=vision_backend,
+                ollama_base_url=settings.ollama_base_url,
+                timeout_seconds=settings.video_muse_timeout_seconds,
+                allow_ai=frame_index in ai_frame_indices,
                 symbol=zone_symbol,
                 timeframe=zone_timeframe,
                 memory_path=zone_memory_path,
@@ -808,11 +827,12 @@ def _process_multimodal_chunk(
                             "frame_index": frame_index,
                             "chunk_index": chunk_index,
                             "zone": zone,
-                            "ai_model": settings.openrouter_zone_model,
+                            "ai_model": zone_result.get("ai_model", vision_model),
+                            "ai_provider": zone_result.get("ai_provider"),
                             "source": (
                                 "zone_memory"
                                 if zone_result["ai_status"] == "reused_from_memory"
-                                else "openrouter_vision"
+                                else f"{vision_backend}_vision"
                             ),
                             "interpretation_status": (
                                 "reused_prior_ai_observation"
@@ -860,7 +880,9 @@ def _process_multimodal_chunk(
         "zone_memory_symbol": zone_symbol or None,
         "zone_memory_timeframe": zone_timeframe or None,
         "zone_memory_enabled": bool(zone_symbol and zone_timeframe and zone_price_scale_signature),
-        "ai_model": settings.openrouter_zone_model,
+        "ai_model": vision_model,
+        "ai_backend": vision_backend,
+        "ai_budget_per_chunk": ai_budget,
     }
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -1216,12 +1238,20 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "chunk_seconds": settings.speech_chunk_seconds,
                     "visual_detector": "opencv-events-v2-price-axis-mapping",
                     "ocr_detector": "tesseract-chart-ocr-v2-smc-price-context",
-                    "zone_model": settings.openrouter_zone_model,
-                    "zone_ai_enabled": bool(settings.openrouter_api_key),
-                    "vision_review_backend": os.getenv("VIDEO_MUSE_BACKEND", "ollama"),
-                    "vision_review_model": os.getenv(
-                        "OLLAMA_VISION_MODEL", "qwen3-vl:8b"
+                    "zone_model": (
+                        settings.ollama_vision_model
+                        if settings.video_muse_backend.lower() == "ollama"
+                        else settings.openrouter_zone_model
                     ),
+                    "zone_ai_backend": settings.video_muse_backend,
+                    "zone_ai_enabled": (
+                        settings.video_muse_backend.lower() == "ollama"
+                        or bool(settings.openrouter_api_key)
+                    ),
+                    "vision_review_backend": settings.video_muse_backend,
+                    "vision_review_model": settings.ollama_vision_model
+                    if settings.video_muse_backend.lower() == "ollama"
+                    else settings.openrouter_muse_model,
                     "vision_review_budget": settings.video_muse_review_max_frames_per_chunk,
                     "market_structure_version": "smc-internal-external-v1",
                     "market_structure_lookback_bars": 200,

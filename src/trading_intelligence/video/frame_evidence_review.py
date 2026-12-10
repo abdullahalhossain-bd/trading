@@ -30,6 +30,7 @@ def review_frame_evidence(
     allow_upload_time_proxy: bool = False,
     candle_provider: HistoricalCandleProvider | None = None,
     muse_api_key: str | None = None,
+    frame_pts_mapping_status: str | None = None,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
     timing = resolve_frame_market_time(
@@ -39,6 +40,12 @@ def review_frame_evidence(
         upload_published_at=upload_published_at,
         allow_upload_time_proxy=allow_upload_time_proxy,
     )
+    if timing.get("market_time_exact") and frame_pts_mapping_status != "mapped":
+        timing["status"] = "provisional_frame_timeline"
+        timing["market_time_exact"] = False
+        timing["warning"] = (
+            "Source frame PTS is not verified as mapped; candle alignment is provisional."
+        )
     candle_match: dict[str, Any] = {"status": "unavailable"}
     if timing.get("frame_time_utc") and candle_provider is not None:
         frame_time = datetime.fromisoformat(timing["frame_time_utc"])

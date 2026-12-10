@@ -37,6 +37,7 @@ from trading_intelligence.video.stage_checkpoints import (
     write_json_atomic,
 )
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
+from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
@@ -85,6 +86,7 @@ STAGES = [
     "analyze_transcript",
     "multimodal_chunks",
     "build_observation_ledger",
+    "strategy_research",
 ]
 
 
@@ -1096,6 +1098,50 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
         else:
             ledger_result = previous_result
 
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            ledger_path = (storage.root / ledger_result["path"]).resolve()
+            ledger_data = json.loads(ledger_path.read_text(encoding="utf-8"))
+            video_metadata = dict(video.metadata_json or {})
+            _progress(session, video_id, "processing", "strategy_research", completed)
+
+        ledger_records = collect_artifact_records(storage.root, [ledger_path])
+        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+            "strategy_research",
+            {
+                "ledger_sha256": ledger_records[0]["sha256"],
+                "research_version": "video-strategy-research-v1",
+            },
+        )
+        if should_execute:
+            research_report = build_strategy_research_report(
+                ledger_data,
+                video_id=video_id,
+                video_metadata=video_metadata,
+            )
+            research_path = (
+                storage.root / "processed" / f"video_{video_id}" / "strategy_research.json"
+            )
+            write_json_atomic(research_path, research_report)
+            strategy_result = {
+                "path": research_path.relative_to(storage.root).as_posix(),
+                "status": research_report["status"],
+                "candidate_count": research_report["transcript_analysis"]["candidate_count"],
+                "ready_for_backtest": research_report["readiness"]["ready_for_backtest"],
+                "gates": research_report["readiness"]["gates"],
+            }
+            finish_stage(
+                "strategy_research",
+                stage_fingerprint,
+                [research_path],
+                result_json=strategy_result,
+            )
+        else:
+            strategy_result = previous_result
+        completed.append("strategy_research")
+
         finished_at = datetime.now(UTC)
         with factory() as session:
             video = session.get(Video, video_id)
@@ -1105,6 +1151,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             metadata["observation_ledger"] = {
                 "status": "completed",
                 **ledger_result,
+            }
+            metadata["strategy_research"] = {
+                "status": "research_only",
+                **strategy_result,
             }
             processing_state = dict(metadata.get("automatic_processing") or {})
             stage_metrics = dict(processing_state.get("stage_metrics") or {})
@@ -1143,18 +1193,12 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),
                 "next_required": [
-                    "establish_chart_market_time_and_timezone",
-                    "match_chart_candles_against_MT5_history",
-                    "verify_trade_evidence_before_strategy_learning",
+                    "review_strategy_research_candidates",
+                    "establish_verified_chart_market_time_and_timezone",
+                    "reconcile_chart_candles_against_MT5_history",
+                    "validate_strategy_rules_before_backtesting",
                 ],
-                "downstream_gates": {
-                    "market_time_mapping": "blocked_missing_verified_chart_time",
-                    "mt5_reconciliation": "blocked_missing_broker_history",
-                    "strategy_research": "blocked_until_market_reconciliation",
-                    "backtest": "blocked_until_validated_strategy_rules",
-                    "paper_trading": "disabled",
-                    "live_execution": "disabled",
-                },
+                "downstream_gates": strategy_result.get("gates", {}),
             }
             video.metadata_json = metadata
             video.status = "needs_review"

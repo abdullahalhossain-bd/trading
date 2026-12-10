@@ -203,7 +203,6 @@ def transcribe_audio(
                         "chunk_seconds": chunk_seconds,
                         "beam_size": beam_size,
                         "cpu_threads": cpu_threads,
-                        "parallel_workers": parallel_workers,
                         "prompt_version": "trading_terminology_prompt_v1",
                     },
                     sort_keys=True,

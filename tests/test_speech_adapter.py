@@ -5,7 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from trading_intelligence.video import speech
+from trading_intelligence.video import audio, speech
+
+
+@pytest.fixture(autouse=True)
+def reset_whisper_model_cache():
+    from trading_intelligence.video.speech_runtime import clear_whisper_model_cache
+
+    clear_whisper_model_cache()
+    yield
+    clear_whisper_model_cache()
 
 
 def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Path) -> None:
@@ -52,7 +61,11 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     audio_path.write_bytes(b"stable audio fixture")
     checkpoint_dir = tmp_path / "checkpoints"
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
-    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(
+        audio,
+        "extract_audio_chunks",
+        lambda *args, **kwargs: {"chunks": [{"path": str(path)} for path in chunks]},
+    )
     calls = []
 
     class FakeSegment:
@@ -96,6 +109,7 @@ def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_p
         return original_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", guarded_import)
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: [tmp_path / "chunk.wav"])
     with pytest.raises(speech.SpeechRecognitionUnavailableError, match="pip install -e"):
         speech.transcribe_audio(tmp_path / "audio.wav")
 

@@ -15,9 +15,6 @@ from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
 from trading_intelligence.video.language_detection import analyze_script_quality
-from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
-from trading_intelligence.video.transcript_refinement import refine_segments
-from trading_intelligence.video.transcript_validation import diagnose_segments
 from trading_intelligence.video.speech import (
     ASR_PIPELINE_VERSION,
     DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
@@ -32,6 +29,9 @@ from trading_intelligence.video.speech import (
 )
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
+from trading_intelligence.video.transcript_refinement import refine_segments
+from trading_intelligence.video.transcript_validation import diagnose_segments
 
 
 def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> None:

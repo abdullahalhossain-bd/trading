@@ -28,6 +28,13 @@ from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
 )
+from trading_intelligence.video.stage_checkpoints import (
+    begin_stage,
+    collect_artifact_records,
+    complete_stage,
+    fail_stage,
+    fingerprint_for,
+)
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
@@ -272,8 +279,39 @@ def _process_multimodal_chunk(
     end_frame: int,
     frame_dir: Any,
     fps: float,
+    job_id: int | None = None,
 ) -> dict[str, Any]:
     factory = get_session_factory()
+    storage_root = VideoStorage().root
+    stage_name = f"multimodal_chunk_{chunk_index:04d}"
+    stage_fingerprint = None
+    if job_id is not None:
+        with factory() as session:
+            video = session.get(Video, video_id)
+            symbol, timeframe, scale_signature = _zone_memory_context(video_id)
+            stage_fingerprint = fingerprint_for(
+                stage_name,
+                {
+                    "video_sha256": video.sha256 if video else None,
+                    "start_frame": start_frame,
+                    "end_frame": end_frame,
+                    "fps": fps,
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    "price_scale_signature": scale_signature,
+                    "zone_model": get_settings().openrouter_zone_model,
+                    "chunk_seconds": get_settings().speech_chunk_seconds,
+                },
+            )
+            should_execute, previous_result = begin_stage(
+                session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage_root,
+            )
+        if not should_execute:
+            return previous_result
     _persist_chunk_state(
         video_id,
         chunk_index,
@@ -546,6 +584,18 @@ def _process_multimodal_chunk(
         "errors": errors[:20],
     }
     _persist_chunk_state(video_id, chunk_index, total_chunks, result)
+    if job_id is not None and stage_fingerprint is not None:
+        with factory() as session:
+            complete_stage(
+                session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage_root,
+                [zone_path],
+                result_json=result,
+                status="completed" if result["status"] == "completed" else "partial",
+            )
     return result
 
 
@@ -568,43 +618,45 @@ def _run_multimodal_chunks(
     frame_dir: Any,
     frame_count: int,
     fps: float,
+    job_id: int | None = None,
 ) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
     if not chunks:
         return []
-    generated_types = (
-        "visual_change_candidate",
-        "scene_change_candidate",
-        "chart_viewport_shift_candidate",
-        "chart_ocr_observation",
-        "chart_zone_observation",
-    )
     factory = get_session_factory()
     with factory() as session:
-        session.execute(
-            delete(VideoEvent).where(
-                VideoEvent.video_id == video_id,
-                VideoEvent.event_type.in_(generated_types),
-            )
-        )
         video = session.get(Video, video_id)
         if video is not None:
             metadata = dict(video.metadata_json or {})
             automatic = dict(metadata.get("automatic_processing") or {})
-            automatic["chunk_progress"] = {
-                str(index): {
-                    "status": "pending",
-                    "start_frame": start,
-                    "end_frame": end,
-                }
-                for index, start, end in chunks
-            }
+            existing_progress = dict(automatic.get("chunk_progress") or {})
+            chunk_progress = {}
+            for index, start, end in chunks:
+                previous = existing_progress.get(str(index)) or {}
+                if (
+                    previous.get("start_frame") == start
+                    and previous.get("end_frame") == end
+                    and previous.get("status") in {"completed", "partial"}
+                ):
+                    chunk_progress[str(index)] = previous
+                else:
+                    chunk_progress[str(index)] = {
+                        "status": "pending",
+                        "start_frame": start,
+                        "end_frame": end,
+                    }
+            completed_count = sum(
+                item["status"] in {"completed", "partial"} for item in chunk_progress.values()
+            )
+            automatic["chunk_progress"] = chunk_progress
             automatic["chunk_summary"] = {
                 "total_chunks": len(chunks),
-                "completed_chunks": 0,
-                "failed_chunks": 0,
-                "progress_percent": 0,
+                "completed_chunks": completed_count,
+                "failed_chunks": sum(
+                    item["status"] == "failed" for item in chunk_progress.values()
+                ),
+                "progress_percent": round(100 * completed_count / len(chunks)),
             }
             metadata["automatic_processing"] = automatic
             video.metadata_json = metadata
@@ -622,6 +674,7 @@ def _run_multimodal_chunks(
                 end,
                 frame_dir,
                 fps,
+                job_id,
             ): index
             for index, start, end in chunks
         }

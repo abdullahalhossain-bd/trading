@@ -83,11 +83,12 @@ def match_historical_candle(
     frame_time_utc: str,
     timeframe_seconds: int,
 ) -> dict[str, Any]:
-    """Find the candle containing the frame time; return context, never a price correction."""
+    """Find the frame's candle and prior closed candle without hiding look-ahead risk."""
     if timeframe_seconds <= 0:
         raise MarketTimeError("timeframe_seconds must be positive.")
     target = _aware_datetime(frame_time_utc, "frame_time_utc").astimezone(timezone.utc)
-    matches: list[tuple[datetime, dict[str, Any]]] = []
+    containing: list[tuple[datetime, dict[str, Any]]] = []
+    prior_closed: list[tuple[datetime, dict[str, Any]]] = []
     for candle in candles:
         try:
             opened = _aware_datetime(str(candle["open_time"]), "candle.open_time")
@@ -96,30 +97,50 @@ def match_historical_candle(
             volume = float(candle.get("volume", 0))
         except (KeyError, TypeError, ValueError, MarketTimeError):
             continue
-        if not all(value == value and abs(value) != float("inf") for value in values.values()):
+        if not all(
+            value == value and abs(value) != float("inf")
+            for value in (*values.values(), volume)
+        ):
+            continue
+        if volume < 0:
             continue
         if values["high"] < max(values["open"], values["close"], values["low"]):
             continue
         if values["low"] > min(values["open"], values["close"], values["high"]):
             continue
-        if opened <= target < opened + timedelta(seconds=timeframe_seconds):
-            matches.append((opened, {**candle, **values, "volume": volume}))
-    if not matches:
-        return {"status": "not_found", "reason": "no_candle_contains_frame_time"}
-    opened, candle = max(matches, key=lambda item: item[0])
+        normalized = {**candle, **values, "volume": volume}
+        candle_end = opened + timedelta(seconds=timeframe_seconds)
+        if opened <= target < candle_end:
+            containing.append((opened, normalized))
+        elif candle_end <= target:
+            prior_closed.append((opened, normalized))
+
+    current = max(containing, key=lambda item: item[0]) if containing else None
+    previous = max(prior_closed, key=lambda item: item[0]) if prior_closed else None
+    if current is None and previous is None:
+        return {"status": "not_found", "reason": "no_candle_or_prior_closed_candle_found"}
+    current_candle = current[1] if current else None
+    previous_candle = previous[1] if previous else None
     return {
-        "status": "matched",
-        "candle": candle,
-        "candle_open_time_utc": opened.isoformat(),
+        "status": "matched" if current else "matched_previous_closed_only",
+        "candle": current_candle or previous_candle,
+        "candle_open_time_utc": (
+            current[0].isoformat() if current else previous[0].isoformat()
+        ),
+        "containing_candle": current_candle,
+        "previous_closed_candle": previous_candle,
         "frame_time_utc": target.isoformat(),
         "timeframe_seconds": timeframe_seconds,
+        "containing_candle_status": (
+            "forming_at_frame_time" if current else "not_available"
+        ),
         "use": "independent_market_context_only",
         "warning": (
-            "OHLCV context can flag inconsistencies but cannot prove a chart-axis tick "
-            "is wrong; axis labels may lie outside the current candle range."
+            "The candle containing the frame timestamp may include high/low/close "
+            "movement that happened after the frame. Use previous_closed_candle for "
+            "no-look-ahead comparisons; the containing candle is visual context only."
         ),
     }
-
 
 def compare_axis_candidates_to_candle(
     candidates: list[dict[str, Any]], candle_match: dict[str, Any]
@@ -127,7 +148,16 @@ def compare_axis_candidates_to_candle(
     """Add descriptive OHLC-range context without changing candidate prices or scores."""
     if candle_match.get("status") != "matched":
         return [{**item, "market_context": "unavailable"} for item in candidates]
-    candle = candle_match["candle"]
+    candle = candle_match.get("previous_closed_candle")
+    if not isinstance(candle, dict):
+        return [
+            {
+                **item,
+                "market_context": "unavailable_no_prior_closed_candle",
+                "forming_candle_available": bool(candle_match.get("containing_candle")),
+            }
+            for item in candidates
+        ]
     low, high = float(candle["low"]), float(candle["high"])
     ohlc = [float(candle[key]) for key in ("open", "high", "low", "close")]
     result = []
@@ -138,8 +168,11 @@ def compare_axis_candidates_to_candle(
             {
                 **item,
                 "market_context": (
-                    "within_candle_range" if low <= price <= high else "outside_candle_range"
+                    "within_previous_closed_candle_range"
+                    if low <= price <= high
+                    else "outside_previous_closed_candle_range"
                 ),
+                "market_context_reference": "previous_closed_candle",
                 "distance_to_nearest_ohlc": round(nearest, 10),
                 "market_context_is_not_ground_truth": True,
             }

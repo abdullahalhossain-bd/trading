@@ -26,7 +26,7 @@ def _database():
     return engine
 
 
-def _create_job(session: Session) -> tuple[Video, VideoProcessingJob]:
+def _create_job(session: Session) -> tuple[int, int]:
     source = VideoSource(
         source_type="upload",
         source_uri="local-video://checkpoint.mp4",
@@ -88,7 +88,7 @@ def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifact
         artifact.write_bytes(b"corrupted")
         with Session(engine) as session:
             should_execute, previous = begin_stage(
-                session, job.id, "extract_frames", fingerprint, storage
+                session, job_id, "extract_frames", fingerprint, storage
             )
             assert should_execute is True
             assert previous == {}
@@ -137,7 +137,7 @@ def test_stage_checkpoint_rejects_changed_inputs_and_partial_outputs(tmp_path):
         with Session(engine) as session:
             complete_stage(
                 session,
-                job.id,
+                job_id,
                 "transcribe",
                 first_fingerprint,
                 storage,

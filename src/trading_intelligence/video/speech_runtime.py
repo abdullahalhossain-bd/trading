@@ -14,6 +14,13 @@ from trading_intelligence.video.speech import (
 _MODEL_LOCK = threading.Lock()
 _ADMISSION = threading.BoundedSemaphore(1)
 _MODEL: tuple[tuple[Any, ...], Any] | None = None
+_MODEL_MIN_RAM_MB = {
+    "tiny": 512,
+    "base": 768,
+    "small": 1536,
+    "medium": 3072,
+    "large-v3": 6144,
+}
 
 
 def acquire_asr_slot(timeout_seconds: float = 60) -> None:
@@ -42,10 +49,11 @@ def get_whisper_model(
         _MODEL = None
         gc.collect()
         available_mb = psutil.virtual_memory().available / (1024 * 1024)
-        if available_mb < min_available_ram_mb:
+        required_mb = max(min_available_ram_mb, _MODEL_MIN_RAM_MB.get(model_size, 768))
+        if available_mb < required_mb:
             raise SpeechRecognitionError(
-                f"ASR admission denied: {available_mb:.0f} MiB RAM available; "
-                f"{min_available_ram_mb} MiB required."
+                f"ASR admission denied for {model_size}: {available_mb:.0f} MiB RAM available; "
+                f"{required_mb} MiB required."
             )
         try:
             from faster_whisper import WhisperModel

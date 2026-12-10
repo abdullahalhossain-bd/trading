@@ -10,12 +10,12 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 
-from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
@@ -182,7 +182,6 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
         current_metadata = dict(video.metadata_json or {})
         current_extraction = dict(current_metadata.get("frame_extraction") or {})
         current_transcription = dict(current_metadata.get("transcription") or {})
-        current_frame_dir = (storage.root / str(current_extraction.get("output_dir") or "")).resolve()
         current_transcript_path = (
             storage.root / str(current_transcription.get("transcript_path") or "")
         ).resolve()
@@ -257,9 +256,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "ocr_failures": failures[:100],
             "observation_ledger_path": ledger_path.relative_to(storage.root).as_posix(),
             "strategy_research_path": report_path.relative_to(storage.root).as_posix(),
-            "completed_at": __import__("datetime").datetime.now(
-                __import__("datetime").UTC
-            ).isoformat(),
+            "completed_at": datetime.now(UTC).isoformat(),
         }
         current_metadata["ocr_recovery"] = recovery
         current_metadata["observation_ledger"] = {

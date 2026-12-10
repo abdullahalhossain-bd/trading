@@ -1,6 +1,4 @@
 from pathlib import Path
-from types import SimpleNamespace
-
 from scripts import benchmark_speech
 from trading_intelligence.video import speech
 

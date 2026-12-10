@@ -64,9 +64,7 @@ def test_storage_cleanup_is_dry_run_first_and_preserves_originals_by_default(tmp
             job.lease_expires_at = datetime.now(UTC) + timedelta(hours=1)
             session.commit()
 
-            dry_run = cleanup_orphaned_storage(
-                session, root, older_than_hours=24, apply=False
-            )
+            dry_run = cleanup_orphaned_storage(session, root, older_than_hours=24, apply=False)
             reasons = {item["reason"] for item in dry_run["candidates"]}
             assert dry_run["mode"] == "dry_run"
             assert "stale_temporary_file" in reasons
@@ -79,9 +77,7 @@ def test_storage_cleanup_is_dry_run_first_and_preserves_originals_by_default(tmp
             assert active_dir.exists()
             assert active_temp_dir.exists()
 
-            applied = cleanup_orphaned_storage(
-                session, root, older_than_hours=24, apply=True
-            )
+            applied = cleanup_orphaned_storage(session, root, older_than_hours=24, apply=True)
             assert applied["deleted_count"] == 2
             assert not stale_temp.exists()
             assert not orphan_dir.exists()

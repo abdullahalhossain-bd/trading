@@ -28,8 +28,7 @@ def _load_dependencies() -> tuple[Any, Any, Any]:
         from huggingface_hub import hf_hub_download
     except ImportError as exc:
         raise IndicConformerUnavailableError(
-            "Install the optional Hindi ASR dependencies with "
-            "`pip install -e .[speech-indic]`."
+            "Install the optional Hindi ASR dependencies with `pip install -e .[speech-indic]`."
         ) from exc
     return np, sherpa_onnx, hf_hub_download
 

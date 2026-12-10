@@ -31,7 +31,7 @@ def test_knowledge_context_links_nearby_frame_without_claiming_confirmation():
                 "segment_index": 2,
                 "start_ms": 10_000,
                 "end_ms": 12_000,
-                "text": "Price takes sell-side liquidity then makes MSS.",
+                "text": "Price takes a sell-side liquidity sweep then makes MSS.",
                 "recognition_quality": "unscored_or_acceptable",
             }
         ],

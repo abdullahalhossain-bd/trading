@@ -55,13 +55,21 @@ def test_naive_timestamp_is_rejected() -> None:
 def test_candle_match_requires_containing_interval_and_keeps_ocr_price_unchanged() -> None:
     candles = [
         {
-            "open_time": "2026-12-10T10:00:00Z",
+            "open_time": "2026-12-10T09:55:00Z",
             "open": 4200,
             "high": 4210,
             "low": 4190,
             "close": 4205,
             "volume": 12,
-        }
+        },
+        {
+            "open_time": "2026-12-10T10:00:00Z",
+            "open": 4205,
+            "high": 4215,
+            "low": 4200,
+            "close": 4210,
+            "volume": 14,
+        },
     ]
     match = match_historical_candle(
         candles,
@@ -72,8 +80,11 @@ def test_candle_match_requires_containing_interval_and_keeps_ocr_price_unchanged
     enriched = compare_axis_candidates_to_candle(candidates, match)
 
     assert match["status"] == "matched"
+    assert match["containing_candle_status"] == "forming_at_frame_time"
+    assert match["previous_closed_candle"]["open_time"] == "2026-12-10T09:55:00Z"
     assert enriched[0]["price"] == 4480
-    assert enriched[0]["market_context"] == "outside_candle_range"
+    assert enriched[0]["market_context"] == "outside_previous_closed_candle_range"
+    assert enriched[0]["market_context_reference"] == "previous_closed_candle"
     assert enriched[0]["market_context_is_not_ground_truth"] is True
 
 

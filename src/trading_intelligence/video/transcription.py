@@ -14,6 +14,7 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
+from trading_intelligence.video.dual_engine import run_hindi_candidate_pass
 from trading_intelligence.video.language_detection import analyze_script_quality
 from trading_intelligence.video.speech import (
     ASR_PIPELINE_VERSION,
@@ -229,6 +230,22 @@ def transcribe_video(
             ),
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
+        hindi_result = run_hindi_candidate_pass(
+            audio_path,
+            result.get("segments") or [],
+            enabled=getattr(settings, "speech_indic_enabled", True),
+            window_seconds=getattr(settings, "speech_indic_window_seconds", 30),
+        )
+        result["hindi_engine"] = hindi_result
+        performance = dict(result.get("performance") or {})
+        hindi_seconds = float(hindi_result.get("elapsed_seconds") or 0.0)
+        performance["hindi_engine_seconds"] = round(hindi_seconds, 3)
+        performance["total_seconds"] = round(
+            float(performance.get("total_seconds") or 0.0) + hindi_seconds, 3
+        )
+        result["performance"] = performance
+        if hindi_result["status"] == "unavailable":
+            result.setdefault("asr_warnings", []).append("indicconformer_unavailable")
         result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -272,6 +289,13 @@ def transcribe_video(
         "language_probability": result["language_probability"],
         "languages_detected": result.get("languages_detected", [result["language"]]),
         "language_fallback_count": result.get("language_fallback_count", 0),
+        "hindi_engine": {
+            "status": hindi_result["status"],
+            "engine": hindi_result.get("engine"),
+            "selected_windows": hindi_result.get("selected_windows"),
+            "total_windows": hindi_result.get("total_windows"),
+            "candidate_region_count": len(hindi_result.get("candidate_regions", [])),
+        },
         "timeline": result.get(
             "timeline", {"origin": "source_video_start", "unit": "milliseconds"}
         ),
@@ -303,6 +327,7 @@ def transcribe_video(
             "language_hints": list(language_hints),
             "segment_count": len(result["segments"]),
             "chunk_count": len(result.get("chunk_languages", [])),
+            "hindi_engine_status": hindi_result["status"],
             "performance": result.get("performance", {}),
         },
     )
@@ -327,6 +352,7 @@ def transcribe_video(
         "language_detection": result.get("language_detection", {}),
         "segment_count": len(result["segments"]),
         "transcript_text": result.get("transcript_text", ""),
+        "hindi_engine": hindi_result,
         "quality_diagnostics": result.get("quality_diagnostics", {}),
         "performance": result.get("performance", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),

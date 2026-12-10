@@ -42,7 +42,7 @@ def _resolve_num_threads(num_threads: int | None, available_ram_mb: int | None =
     raise IndicConformerInsufficientMemoryError(
         "Automatic IndicConformer inference requires at least "
         f"{AUTO_THREAD_2_MIN_RAM_MB} MiB available RAM; found {available_ram_mb} MiB. "
-        "Close memory-heavy applications or retry later, or explicitly choose a thread count."
+        "Retry later when more RAM is available."
     )
 
 
@@ -82,15 +82,18 @@ def transcribe_hindi(
     cache_dir: Path | None = None,
     window_seconds: int = DEFAULT_WINDOW_SECONDS,
     num_threads: int | None = 2,
+    regions_ms: list[tuple[int, int]] | None = None,
 ) -> dict[str, Any]:
-    """Transcribe 16 kHz mono PCM WAV as Hindi, returning chunk-timestamped segments.
+    """Transcribe selected 16 kHz mono PCM WAV windows as Hindi.
 
-    Short windows cap peak memory and avoid feeding long continuous audio to the
-    CTC model in a single request. Timestamps identify the window, not word-level
-    alignment; CTC confidence is not exposed by this runtime.
+    If regions_ms is supplied, only fixed windows intersecting those Hindi candidate
+    regions are decoded. This keeps the second engine focused on Hindi portions of a
+    mixed-language recording. Timestamps are window-level, not word-level.
     """
     if window_seconds < 5 or window_seconds > 60:
         raise ValueError("window_seconds must be between 5 and 60.")
+    if regions_ms is not None and any(start < 0 or end <= start for start, end in regions_ms):
+        raise ValueError("regions_ms must contain non-negative, increasing intervals.")
     effective_num_threads = _resolve_num_threads(num_threads)
     path = Path(audio_path)
     if not path.is_file():
@@ -109,6 +112,8 @@ def transcribe_hindi(
     )
 
     segments: list[dict[str, Any]] = []
+    selected_windows = 0
+    total_windows = 0
     with wave.open(str(path), "rb") as wav_file:
         if wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
             raise ValueError("IndicConformer expects 16-bit mono PCM WAV audio.")
@@ -121,29 +126,37 @@ def transcribe_hindi(
             start_frame = chunk_index * window_frames
             if start_frame >= total_frames:
                 break
-            wav_file.setpos(start_frame)
-            raw = wav_file.readframes(min(window_frames, total_frames - start_frame))
-            if not raw:
-                break
-            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-            stream = recognizer.create_stream()
-            stream.accept_waveform(SAMPLE_RATE, samples)
-            recognizer.decode_stream(stream)
-            text = str(stream.result.text or "").strip()
+            end_frame = min(start_frame + window_frames, total_frames)
             start_ms = round(start_frame * 1000 / SAMPLE_RATE)
-            end_ms = round((start_frame + len(samples)) * 1000 / SAMPLE_RATE)
-            if text:
-                segments.append(
-                    {
-                        "start_ms": start_ms,
-                        "end_ms": end_ms,
-                        "timestamp_basis": "audio_window",
-                        "text": text,
-                        "chunk_index": chunk_index,
-                        "language": "hi",
-                        "engine": "ai4bharat_indicconformer_hi_ctc_int8",
-                    }
-                )
+            end_ms = round(end_frame * 1000 / SAMPLE_RATE)
+            total_windows += 1
+            should_decode = regions_ms is None or any(
+                start_ms < region_end and end_ms > region_start
+                for region_start, region_end in regions_ms
+            )
+            if should_decode:
+                wav_file.setpos(start_frame)
+                raw = wav_file.readframes(end_frame - start_frame)
+                if not raw:
+                    break
+                samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+                stream = recognizer.create_stream()
+                stream.accept_waveform(SAMPLE_RATE, samples)
+                recognizer.decode_stream(stream)
+                text = str(stream.result.text or "").strip()
+                selected_windows += 1
+                if text:
+                    segments.append(
+                        {
+                            "start_ms": start_ms,
+                            "end_ms": end_ms,
+                            "timestamp_basis": "audio_window",
+                            "text": text,
+                            "chunk_index": chunk_index,
+                            "language": "hi",
+                            "engine": "ai4bharat_indicconformer_hi_ctc_int8",
+                        }
+                    )
             chunk_index += 1
 
     return {
@@ -152,6 +165,8 @@ def transcribe_hindi(
         "sample_rate": SAMPLE_RATE,
         "window_seconds": window_seconds,
         "num_threads": effective_num_threads,
+        "selected_windows": selected_windows,
+        "total_windows": total_windows,
         "segments": segments,
         "transcript_text": " ".join(item["text"] for item in segments),
         "confidence_available": False,

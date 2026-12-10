@@ -229,7 +229,11 @@ def main() -> int:
     thread_counts = args.thread_sweep or (args.num_threads,)
 
     with wave.open(str(args.audio), "rb") as source:
-        if source.getnchannels() != 1 or source.getsampwidth() != 2 or source.getframerate() != 16000:
+        if (
+            source.getnchannels() != 1
+            or source.getsampwidth() != 2
+            or source.getframerate() != 16000
+        ):
             parser.error("Input must be 16 kHz mono 16-bit PCM WAV.")
         total_frames = source.getnframes()
         start_frame = round(args.start_seconds * 16000)

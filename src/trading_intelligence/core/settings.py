@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     speech_min_available_ram_mb: int = Field(default=1536, ge=512, le=32768)
     speech_vad_filter: bool = True
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
+    speech_indic_enabled: bool = True
+    speech_indic_window_seconds: int = Field(default=30, ge=5, le=60)
     video_parallel_workers: int = Field(default=2, ge=1, le=12)
     video_job_lease_seconds: int = Field(default=300, ge=5, le=3600)
     video_job_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)

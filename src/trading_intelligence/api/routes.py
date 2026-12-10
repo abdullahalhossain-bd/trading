@@ -193,6 +193,32 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
 
 
+@router.get("/videos/{video_id}/progress")
+def get_video_processing_progress(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Return stage-level and per-chunk progress for a video processing job."""
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    metadata = video.metadata_json or {}
+    automatic = metadata.get("automatic_processing") or {}
+    transcription = metadata.get("transcription") or {}
+    return {
+        "video_id": video.id,
+        "video_status": video.status,
+        "pipeline": {
+            "status": automatic.get("status", "pending"),
+            "stage": automatic.get("stage"),
+            "stages": automatic.get("stages", []),
+            "completed_stages": automatic.get("completed_stages", []),
+            "progress_percent": automatic.get("progress_percent", 0),
+        },
+        "transcription": {
+            "status": transcription.get("status", "pending"),
+            "chunk_progress": transcription.get("chunk_progress", {}),
+        },
+    }
+
+
 @router.post("/videos", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
 def create_video(payload: VideoCreate, session: Session = Depends(get_db)) -> Video:
     video = Video(

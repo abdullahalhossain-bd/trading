@@ -69,7 +69,6 @@ class VideoStorage:
         if self.min_free_space_bytes < 0:
             raise ValueError("min_free_space_bytes cannot be negative.")
 
-
     def ensure_available_space(self, required_bytes: int = 0) -> int:
         """Return free bytes or fail before consuming the configured disk reserve."""
         if required_bytes < 0:

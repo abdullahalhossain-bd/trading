@@ -126,7 +126,12 @@ def _progress(
 
 
 
-def _persist_chunk_state(video_id: int, chunk_index: int, total_chunks: int, state: dict) -> None:
+def _persist_chunk_state(
+    video_id: int,
+    chunk_index: int,
+    total_chunks: int,
+    state: dict,
+) -> None:
     factory = get_session_factory()
     with factory() as session:
         video = session.get(Video, video_id)
@@ -152,30 +157,46 @@ def _persist_chunk_state(video_id: int, chunk_index: int, total_chunks: int, sta
 
 
 def _process_multimodal_chunk(
-    video_id: int, chunk_index: int, total_chunks: int,
-    start_frame: int, end_frame: int, frame_dir: Any, fps: float,
+    video_id: int,
+    chunk_index: int,
+    total_chunks: int,
+    start_frame: int,
+    end_frame: int,
+    frame_dir: Any,
+    fps: float,
 ) -> dict[str, Any]:
     factory = get_session_factory()
-    _persist_chunk_state(video_id, chunk_index, total_chunks, {
-        "status": "running", "start_frame": start_frame, "end_frame": end_frame,
-    })
+    _persist_chunk_state(
+        video_id,
+        chunk_index,
+        total_chunks,
+        {"status": "running", "start_frame": start_frame, "end_frame": end_frame},
+    )
     errors: list[dict[str, Any]] = []
     visual_events: list[dict[str, Any]] = []
     visual_status = "completed"
     try:
         visual = detect_visual_events(
-            frame_dir, fps=fps, max_frames=max(1, end_frame - start_frame + 1),
+            frame_dir,
+            fps=fps,
+            max_frames=max(1, end_frame - start_frame + 1),
             frame_timestamps_ms=load_frame_timestamps(frame_dir),
-            start_frame=start_frame, end_frame=end_frame,
+            start_frame=start_frame,
+            end_frame=end_frame,
         )
         visual_events = visual["events"]
         with factory() as session:
             for item in visual_events:
-                session.add(VideoEvent(
-                    video_id=video_id, event_type=item["event_type"],
-                    timestamp_ms=item["timestamp_ms"], description=item["description"],
-                    payload=item["payload"], confidence=None,
-                ))
+                session.add(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type=item["event_type"],
+                        timestamp_ms=item["timestamp_ms"],
+                        description=item["description"],
+                        payload=item["payload"],
+                        confidence=None,
+                    )
+                )
             session.commit()
     except Exception as exc:
         visual_status = "failed"
@@ -183,13 +204,17 @@ def _process_multimodal_chunk(
 
     event_indices = []
     for item in visual_events:
-        match = re.fullmatch(r"frame_(\d+)\.jpg", str((item.get("payload") or {}).get("current_frame") or ""))
+        current_frame = (item.get("payload") or {}).get("current_frame") or ""
+        match = re.fullmatch(r"frame_(\d+)\.jpg", str(current_frame))
         if match:
             event_indices.append(int(match.group(1)))
     local_event_indices = [index - start_frame + 1 for index in event_indices]
     selected = select_chart_ocr_frame_indices(
-        end_frame - start_frame + 1, fps=fps,
-        event_frame_indices=local_event_indices, interval_seconds=10.0, max_frames=100,
+        end_frame - start_frame + 1,
+        fps=fps,
+        event_frame_indices=local_event_indices,
+        interval_seconds=10.0,
+        max_frames=100,
     )
     selected_indices = [start_frame + index - 1 for index in selected]
     completed_ocr = 0
@@ -204,32 +229,58 @@ def _process_multimodal_chunk(
                 "pts_mapping_delta_ms": None,
             }
             with factory() as session:
-                session.add(VideoEvent(
-                    video_id=video_id, event_type="chart_ocr_observation",
-                    timestamp_ms=timestamp["timestamp_ms"],
-                    description=result["raw_text"][:1000] or "No readable chart text detected.",
-                    payload={
-                        "detector": "tesseract_chart_ocr_v1", "frame_index": frame_index,
-                        "chunk_index": chunk_index, **result, **timestamp,
-                    }, confidence=None,
-                ))
+                session.add(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type="chart_ocr_observation",
+                        timestamp_ms=timestamp["timestamp_ms"],
+                        description=(
+                            result["raw_text"][:1000]
+                            or "No readable chart text detected."
+                        ),
+                        payload={
+                            "detector": "tesseract_chart_ocr_v1",
+                            "frame_index": frame_index,
+                            "chunk_index": chunk_index,
+                            **result,
+                            **timestamp,
+                        },
+                        confidence=None,
+                    )
+                )
                 session.commit()
             completed_ocr += 1
         except Exception as exc:
-            errors.append({"modality": "chart_ocr", "frame_index": frame_index, "error": str(exc)[:400]})
+            errors.append(
+                {
+                    "modality": "chart_ocr",
+                    "frame_index": frame_index,
+                    "error": str(exc)[:400],
+                }
+            )
 
     result = {
-        "status": "completed" if visual_status == "completed" and not errors else "partial",
-        "start_frame": start_frame, "end_frame": end_frame,
-        "visual_status": visual_status, "ocr_status": "partial" if errors else "completed",
-        "visual_events": len(visual_events), "ocr_frames_selected": len(selected_indices),
-        "ocr_frames_completed": completed_ocr, "errors": errors[:20],
+        "status": (
+            "completed" if visual_status == "completed" and not errors else "partial"
+        ),
+        "start_frame": start_frame,
+        "end_frame": end_frame,
+        "visual_status": visual_status,
+        "ocr_status": "partial" if errors else "completed",
+        "visual_events": len(visual_events),
+        "ocr_frames_selected": len(selected_indices),
+        "ocr_frames_completed": completed_ocr,
+        "errors": errors[:20],
     }
     _persist_chunk_state(video_id, chunk_index, total_chunks, result)
     return result
 
 
-def _build_chunk_ranges(frame_count: int, fps: float, chunk_seconds: int) -> list[tuple[int, int, int]]:
+def _build_chunk_ranges(
+    frame_count: int,
+    fps: float,
+    chunk_seconds: int,
+) -> list[tuple[int, int, int]]:
     if frame_count < 0 or fps <= 0 or chunk_seconds < 1:
         raise ValueError("Invalid multimodal chunk dimensions.")
     frames_per_chunk = max(1, round(chunk_seconds * fps))
@@ -239,40 +290,66 @@ def _build_chunk_ranges(frame_count: int, fps: float, chunk_seconds: int) -> lis
     ]
 
 
-def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps: float) -> list[dict]:
+def _run_multimodal_chunks(
+    video_id: int,
+    frame_dir: Any,
+    frame_count: int,
+    fps: float,
+) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
     if not chunks:
         return []
     generated_types = (
-        "visual_change_candidate", "scene_change_candidate",
-        "chart_viewport_shift_candidate", "chart_ocr_observation",
+        "visual_change_candidate",
+        "scene_change_candidate",
+        "chart_viewport_shift_candidate",
+        "chart_ocr_observation",
     )
     factory = get_session_factory()
     with factory() as session:
-        session.execute(delete(VideoEvent).where(
-            VideoEvent.video_id == video_id, VideoEvent.event_type.in_(generated_types)
-        ))
+        session.execute(
+            delete(VideoEvent).where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type.in_(generated_types),
+            )
+        )
         video = session.get(Video, video_id)
         if video is not None:
             metadata = dict(video.metadata_json or {})
             automatic = dict(metadata.get("automatic_processing") or {})
             automatic["chunk_progress"] = {
-                str(index): {"status": "pending", "start_frame": start, "end_frame": end}
+                str(index): {
+                    "status": "pending",
+                    "start_frame": start,
+                    "end_frame": end,
+                }
                 for index, start, end in chunks
             }
             automatic["chunk_summary"] = {
-                "total_chunks": len(chunks), "completed_chunks": 0, "progress_percent": 0,
+                "total_chunks": len(chunks),
+                "completed_chunks": 0,
+                "failed_chunks": 0,
+                "progress_percent": 0,
             }
             metadata["automatic_processing"] = automatic
             video.metadata_json = metadata
         session.commit()
+
     results = []
-    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
+    with ThreadPoolExecutor(
+        max_workers=min(settings.video_parallel_workers, len(chunks))
+    ) as pool:
         futures = {
             pool.submit(
-                _process_multimodal_chunk, video_id, index, len(chunks),
-                start, end, frame_dir, fps,
+                _process_multimodal_chunk,
+                video_id,
+                index,
+                len(chunks),
+                start,
+                end,
+                frame_dir,
+                fps,
             ): index
             for index, start, end in chunks
         }
@@ -282,7 +359,12 @@ def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps:
                 results.append(future.result())
             except Exception as exc:
                 start, end = next((s, e) for i, s, e in chunks if i == index)
-                failed = {"status": "failed", "start_frame": start, "end_frame": end, "error": str(exc)[:500]}
+                failed = {
+                    "status": "failed",
+                    "start_frame": start,
+                    "end_frame": end,
+                    "error": str(exc)[:500],
+                }
                 _persist_chunk_state(video_id, index, len(chunks), failed)
                 results.append(failed)
     return sorted(results, key=lambda item: item.get("start_frame", 0))
@@ -292,8 +374,6 @@ def process_video_pipeline(video_id: int) -> None:
     """Run media-analysis stages; broker reconciliation remains an explicit gate."""
     from trading_intelligence.api.routes import (
         analyze_stored_transcript,
-        analyze_video_chart_frame,
-        detect_video_events,
         extract_video_frames,
         probe_stored_video,
     )
@@ -301,7 +381,6 @@ def process_video_pipeline(video_id: int) -> None:
     factory = get_session_factory()
     completed: list[str] = []
     pipeline_started = perf_counter()
-    ocr_durations_ms: list[float] = []
     try:
         with factory() as session:
             video = session.get(Video, video_id)

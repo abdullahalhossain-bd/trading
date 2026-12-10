@@ -87,9 +87,7 @@ def test_claim_lease_heartbeat_and_expired_lease_recovery():
             job_id = job.id
 
         with Session(engine) as session:
-            first = claim_next_video_job(
-                session, "worker-a", lease_seconds=30, now=now
-            )
+            first = claim_next_video_job(session, "worker-a", lease_seconds=30, now=now)
             assert first is not None
             assert first.id == job_id
             assert first.status == "running"
@@ -202,9 +200,7 @@ def test_completion_requires_current_lease_owner():
         with Session(engine) as session:
             assert not complete_video_job(session, job_id, "worker-b")
         with Session(engine) as session:
-            assert complete_video_job(
-                session, job_id, "worker-a", result_json={"ready": True}
-            )
+            assert complete_video_job(session, job_id, "worker-a", result_json={"ready": True})
         with Session(engine) as session:
             job = session.get(VideoProcessingJob, job_id)
             assert job.status == "completed"

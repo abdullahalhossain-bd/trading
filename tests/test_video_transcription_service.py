@@ -64,6 +64,16 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     monkeypatch.setattr(transcription, "transcribe_audio", fake_transcribe_audio)
     monkeypatch.setattr(transcription, "append_audit", lambda *args, **kwargs: None)
     monkeypatch.setattr(
+        "trading_intelligence.video.speech_runtime.low_memory_profile",
+        lambda **kwargs: {
+            "available_ram_mb": 4096,
+            "chunk_seconds": 300,
+            "parallel_workers": 1,
+            "min_available_ram_mb": 1536,
+            "low_memory_mode": False,
+        },
+    )
+    monkeypatch.setattr(
         transcription,
         "get_settings",
         lambda: SimpleNamespace(
@@ -92,6 +102,11 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "parallel_workers": 1,
         "vad_filter": True,
         "min_available_ram_mb": 1536,
+        "language_hints": ("bn", "hi", "ur", "en"),
+        "detection_sample_chunks": 6,
+        "chunk_override_threshold": 0.85,
+        "language_window_seconds": 20,
+        "language_switch_threshold": 0.7,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"

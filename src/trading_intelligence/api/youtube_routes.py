@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit
-from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
+from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.storage import (
     UnsupportedVideoTypeError,

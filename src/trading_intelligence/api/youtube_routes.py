@@ -12,8 +12,15 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit
+from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
+from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.pipeline import process_video_pipeline
-from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.storage import (
+    UnsupportedVideoTypeError,
+    VideoStorage,
+    VideoStorageError,
+    VideoTooLargeError,
+)
 from trading_intelligence.video.youtube import (
     YouTubeDownloadError,
     YouTubeUnavailableError,
@@ -45,6 +52,7 @@ def import_youtube_video(
                 Path(temporary),
                 max_size_bytes=storage.max_size_bytes,
             )
+            media_probe = validate_video_file(downloaded_path)
             external_id = str(metadata["youtube_id"])
             canonical_url = f"https://www.youtube.com/watch?v={external_id}"
 
@@ -79,7 +87,7 @@ def import_youtube_video(
                 source_type="youtube",
                 source_uri=canonical_url,
                 title=str(metadata["title"])[:512],
-                metadata_json=metadata,
+                metadata_json={**metadata, "media_probe": media_probe},
             )
             session.add(source)
             session.flush()
@@ -88,7 +96,7 @@ def import_youtube_video(
                 source_id=source.id,
                 external_id=external_id,
                 title=str(metadata["title"])[:512],
-                duration_ms=metadata.get("duration_ms"),
+                duration_ms=media_probe["duration_ms"],
                 status="stored",
                 storage_uri=stored.uri,
                 sha256=stored.sha256,
@@ -99,7 +107,9 @@ def import_youtube_video(
                         "size_bytes": stored.size_bytes,
                         "sha256": stored.sha256,
                         "youtube": metadata,
-                    }
+                        "media_validation": "passed",
+                    },
+                    "media_probe": media_probe,
                 },
             )
             session.add(video)
@@ -133,9 +143,21 @@ def import_youtube_video(
                 },
                 "processing_status_url": f"/api/v1/videos/{video.id}/processing",
             }
-    except VideoStorageError as exc:
+    except UnsupportedVideoTypeError as exc:
+        session.rollback()
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except VideoTooLargeError as exc:
         session.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except VideoStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FFmpegUnavailableError as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except MediaProcessingError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc

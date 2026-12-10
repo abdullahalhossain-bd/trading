@@ -49,6 +49,8 @@ def detect_visual_events(
     min_event_gap_seconds: float = 10.0,
     max_frames: int = 5000,
     frame_timestamps_ms: dict[int, int] | None = None,
+    start_frame: int = 1,
+    end_frame: int | None = None,
 ) -> dict[str, Any]:
     """Detect visual-change candidates in timestamped sampled frames.
 
@@ -73,12 +75,19 @@ def detect_visual_events(
             "OpenCV is required. Install it with: pip install -e '.[video]'"
         ) from exc
 
+    if start_frame < 1 or (end_frame is not None and end_frame < start_frame):
+        raise ValueError("Invalid frame range.")
+
     indexed_paths = []
     for path in frame_dir.glob("frame_*.jpg"):
         match = _FRAME_INDEX.match(path.name)
         if match:
             indexed_paths.append((int(match.group(1)), path))
-    frame_paths = [path for _, path in sorted(indexed_paths)[:max_frames]]
+    frame_paths = [
+        path
+        for index, path in sorted(indexed_paths)
+        if index >= start_frame and (end_frame is None or index <= end_frame)
+    ][:max_frames]
     if not frame_paths:
         raise EventFrameReadError("No extracted frame_*.jpg files were found.")
 

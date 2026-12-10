@@ -13,7 +13,6 @@ import psutil
 from trading_intelligence.video.speech import (
     InsufficientMemoryError,
     SpeechRecognitionBusyError,
-    SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
 )
 

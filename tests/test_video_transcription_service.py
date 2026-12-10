@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import wave
 
 from trading_intelligence.video import transcription
 
@@ -39,7 +40,11 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
 
     def fake_extract_audio(source_path, output_path):
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_bytes(b"wav")
+        with wave.open(str(output_path), "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(16000)
+            wav_file.writeframes(b"\\x01\\x00" * 16000)
         return output_path
 
     def fake_transcribe_audio(audio_path, **kwargs):

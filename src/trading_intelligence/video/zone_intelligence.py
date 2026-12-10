@@ -34,6 +34,7 @@ Coordinates are normalized 0..1 relative to the full image. Never invent prices,
 indicator names, or drawing intent. If nothing is clear, return empty zones.
 Do not provide a trade recommendation."""
 
+
 class ZoneAnalysisUnavailable(RuntimeError):
     """Raised when local chart geometry cannot be inspected."""
 
@@ -68,19 +69,33 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
             dx, dy = x2 - x1, y2 - y1
             length = float((dx * dx + dy * dy) ** 0.5)
             angle = float(math.degrees(math.atan2(dy, dx)))
-            color = image[max(0, min(height - 1, (y1 + y2) // 2)),
-                          max(0, min(width - 1, (x1 + x2) // 2))].tolist()
-            segments.append({
-                "x1": round(x1 / width, 5), "y1": round(y1 / height, 5),
-                "x2": round(x2 / width, 5), "y2": round(y2 / height, 5),
-                "length_px": round(length, 2), "angle_degrees": round(angle, 2),
-                "sampled_bgr": color,
-                "orientation": "horizontal" if abs(angle) <= 12 or abs(angle) >= 168
-                    else "vertical" if 78 <= abs(angle) <= 102 else "diagonal",
-            })
-    return {"frame": frame_path.name, "image_width": width, "image_height": height,
-            "detector": "opencv_hough_line_segments_v1",
-            "candidate_count": len(segments), "segments": segments}
+            color = image[
+                max(0, min(height - 1, (y1 + y2) // 2)), max(0, min(width - 1, (x1 + x2) // 2))
+            ].tolist()
+            segments.append(
+                {
+                    "x1": round(x1 / width, 5),
+                    "y1": round(y1 / height, 5),
+                    "x2": round(x2 / width, 5),
+                    "y2": round(y2 / height, 5),
+                    "length_px": round(length, 2),
+                    "angle_degrees": round(angle, 2),
+                    "sampled_bgr": color,
+                    "orientation": "horizontal"
+                    if abs(angle) <= 12 or abs(angle) >= 168
+                    else "vertical"
+                    if 78 <= abs(angle) <= 102
+                    else "diagonal",
+                }
+            )
+    return {
+        "frame": frame_path.name,
+        "image_width": width,
+        "image_height": height,
+        "detector": "opencv_hough_line_segments_v1",
+        "candidate_count": len(segments),
+        "segments": segments,
+    }
 
 
 def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[str, Any]:
@@ -88,10 +103,15 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     encoded = base64.b64encode(frame_path.read_bytes()).decode("ascii")
     body = {
         "model": model,
-        "messages": [{"role": "user", "content": [
-            {"type": "text", "text": PROMPT},
-            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
-        ]}],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+                ],
+            }
+        ],
         "temperature": 0.1,
         "max_tokens": 1600,
         "stream": False,
@@ -99,9 +119,11 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     request = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions",
         data=json.dumps(body).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}",
-                 "Content-Type": "application/json",
-                 "X-Title": "Trading Intelligence Platform"},
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-Title": "Trading Intelligence Platform",
+        },
         method="POST",
     )
     try:

@@ -151,6 +151,7 @@ def _transcribe_chunk(
         {
             "start_ms": max(0, offset_ms + round(segment.start * 1000)),
             "end_ms": max(0, offset_ms + round(segment.end * 1000)),
+            "timestamp_basis": "video_playback_time",
             "text": segment.text.strip(),
             "chunk_index": chunk_index,
             "language": info.language,

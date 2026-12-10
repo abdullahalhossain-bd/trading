@@ -112,6 +112,8 @@ operator-tested backup/restore procedure.
 
 ## Current status
 
-- Phase 1 implementation is on branch feat/video-ingestion-phase1-validation.
-- Phases 2–5 remain incomplete until separately implemented, tested and reviewed.
+- Phase 1 implementation is on branch feat/video-ingestion-phase1-validation (CI: 370 tests passed).
+- Phase 2 implementation is on branch feat/video-ingestion-phase2-durable-jobs (CI: 379 tests passed).
+- Phase 3 implementation is on branch feat/video-ingestion-phase3-stage-recovery; stage recovery, artifact integrity and migration tests are being validated.
+- Phases 4–5 remain incomplete until separately implemented, tested and reviewed.
 - No claim of 100% backend/video-ingestion completion is made by this plan.

@@ -11,7 +11,8 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
@@ -27,11 +28,56 @@ from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
 )
+from trading_intelligence.video.stage_checkpoints import (
+    begin_stage,
+    collect_artifact_records,
+    complete_stage,
+    fail_stage,
+    fingerprint_for,
+    write_json_atomic,
+)
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
+
+
+def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
+    """Insert or update an event by its deterministic idempotency key."""
+    key = event.idempotency_key
+    if not key:
+        session.add(event)
+        return event
+
+    def update_existing(existing: VideoEvent) -> VideoEvent:
+        for field in (
+            "event_type",
+            "timestamp_ms",
+            "end_timestamp_ms",
+            "description",
+            "payload",
+            "confidence",
+        ):
+            setattr(existing, field, getattr(event, field))
+        return existing
+
+    existing = session.scalar(select(VideoEvent).where(VideoEvent.idempotency_key == key))
+    if existing is not None:
+        return update_existing(existing)
+
+    try:
+        with session.begin_nested():
+            session.add(event)
+            session.flush()
+        return event
+    except IntegrityError:
+        existing = session.scalar(select(VideoEvent).where(VideoEvent.idempotency_key == key))
+        if existing is None:
+            raise
+        return update_existing(existing)
+
+
 STAGES = [
     "probe",
     "extract_frames",
@@ -49,6 +95,7 @@ def _progress(
     stage: str,
     completed: list[str],
     error: str | None = None,
+    error_type: str | None = None,
 ) -> None:
     video = session.get(Video, video_id)
     if video is None:
@@ -88,6 +135,7 @@ def _progress(
             "progress_percent": round(100 * len(completed) / len(STAGES)),
             "updated_at": now_iso,
             "error": error,
+            "error_type": error_type,
             "stage_metrics": metrics,
         }
     )
@@ -232,8 +280,52 @@ def _process_multimodal_chunk(
     end_frame: int,
     frame_dir: Any,
     fps: float,
+    job_id: int | None = None,
 ) -> dict[str, Any]:
     factory = get_session_factory()
+    storage_root = VideoStorage().root
+    stage_name = f"multimodal_chunk_{chunk_index:04d}"
+    stage_fingerprint = None
+    if job_id is not None:
+        with factory() as session:
+            video = session.get(Video, video_id)
+            symbol, timeframe, scale_signature = _zone_memory_context(video_id)
+            stage_fingerprint = fingerprint_for(
+                stage_name,
+                {
+                    "video_sha256": video.sha256 if video else None,
+                    "start_frame": start_frame,
+                    "end_frame": end_frame,
+                    "fps": fps,
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    "price_scale_signature": scale_signature,
+                    "zone_model": get_settings().openrouter_zone_model,
+                    "chunk_seconds": get_settings().speech_chunk_seconds,
+                },
+            )
+            should_execute, previous_result = begin_stage(
+                session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage_root,
+            )
+        if not should_execute:
+            return previous_result
+        with factory() as session:
+            prefixes = (
+                f"video:{video_id}:visual:{chunk_index}:%",
+                f"video:{video_id}:ocr:{chunk_index}:%",
+                f"video:{video_id}:zone:{chunk_index}:%",
+            )
+            session.execute(
+                delete(VideoEvent).where(
+                    VideoEvent.video_id == video_id,
+                    or_(*(VideoEvent.idempotency_key.like(prefix) for prefix in prefixes)),
+                )
+            )
+            session.commit()
     _persist_chunk_state(
         video_id,
         chunk_index,
@@ -254,8 +346,9 @@ def _process_multimodal_chunk(
         )
         visual_events = visual["events"]
         with factory() as session:
-            for item in visual_events:
-                session.add(
+            for event_index, item in enumerate(visual_events):
+                _upsert_video_event(
+                    session,
                     VideoEvent(
                         video_id=video_id,
                         event_type=item["event_type"],
@@ -263,7 +356,8 @@ def _process_multimodal_chunk(
                         description=item["description"],
                         payload=item["payload"],
                         confidence=None,
-                    )
+                        idempotency_key=f"video:{video_id}:visual:{chunk_index}:{event_index}",
+                    ),
                 )
             session.commit()
     except Exception as exc:
@@ -297,7 +391,8 @@ def _process_multimodal_chunk(
                 "pts_mapping_delta_ms": None,
             }
             with factory() as session:
-                session.add(
+                _upsert_video_event(
+                    session,
                     VideoEvent(
                         video_id=video_id,
                         event_type="chart_ocr_observation",
@@ -313,7 +408,8 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=None,
-                    )
+                        idempotency_key=f"video:{video_id}:ocr:{chunk_index}:{frame_index}",
+                    ),
                 )
                 video = session.get(Video, video_id)
                 calibration = result.get("price_axis_calibration") or {}
@@ -401,7 +497,7 @@ def _process_multimodal_chunk(
                 lines_sent_to_ai += frame_line_count
             else:
                 lines_not_sent_to_ai += frame_line_count
-            for zone in zone_result.get("zones", []):
+            for zone_index, zone in enumerate(zone_result.get("zones", [])):
                 zone_count += 1
                 zone_events.append(
                     VideoEvent(
@@ -430,6 +526,7 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),
+                        idempotency_key=f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}",
                     )
                 )
         except Exception as exc:
@@ -442,7 +539,8 @@ def _process_multimodal_chunk(
             )
     if zone_events:
         with factory() as session:
-            session.add_all(zone_events)
+            for event in zone_events:
+                _upsert_video_event(session, event)
             session.commit()
     zone_summary = {
         "frames_inspected_locally": len(zone_frames),
@@ -468,23 +566,17 @@ def _process_multimodal_chunk(
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
     output_dir.mkdir(parents=True, exist_ok=True)
     zone_path = output_dir / f"chunk_{chunk_index:04d}.json"
-    temporary_zone_path = zone_path.with_suffix(".json.tmp")
-    temporary_zone_path.write_text(
-        json.dumps(
-            {
-                "video_id": video_id,
-                "chunk_index": chunk_index,
-                "start_frame": start_frame,
-                "end_frame": end_frame,
-                "frames": zone_frames,
-                "summary": zone_summary,
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
+    write_json_atomic(
+        zone_path,
+        {
+            "video_id": video_id,
+            "chunk_index": chunk_index,
+            "start_frame": start_frame,
+            "end_frame": end_frame,
+            "frames": zone_frames,
+            "summary": zone_summary,
+        },
     )
-    temporary_zone_path.replace(zone_path)
 
     result = {
         "status": ("completed" if visual_status == "completed" and not errors else "partial"),
@@ -500,6 +592,18 @@ def _process_multimodal_chunk(
         "errors": errors[:20],
     }
     _persist_chunk_state(video_id, chunk_index, total_chunks, result)
+    if job_id is not None and stage_fingerprint is not None:
+        with factory() as session:
+            complete_stage(
+                session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage_root,
+                [zone_path],
+                result_json=result,
+                status="completed" if result["status"] == "completed" else "partial",
+            )
     return result
 
 
@@ -522,43 +626,61 @@ def _run_multimodal_chunks(
     frame_dir: Any,
     frame_count: int,
     fps: float,
+    job_id: int | None = None,
 ) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
     if not chunks:
         return []
-    generated_types = (
-        "visual_change_candidate",
-        "scene_change_candidate",
-        "chart_viewport_shift_candidate",
-        "chart_ocr_observation",
-        "chart_zone_observation",
-    )
     factory = get_session_factory()
     with factory() as session:
+        # Remove legacy pre-checkpoint events once; all new events have deterministic keys.
         session.execute(
             delete(VideoEvent).where(
                 VideoEvent.video_id == video_id,
-                VideoEvent.event_type.in_(generated_types),
+                VideoEvent.idempotency_key.is_(None),
+                VideoEvent.event_type.in_(
+                    {
+                        "visual_change_candidate",
+                        "scene_change_candidate",
+                        "chart_viewport_shift_candidate",
+                        "chart_ocr_observation",
+                        "chart_zone_observation",
+                    }
+                ),
             )
         )
         video = session.get(Video, video_id)
         if video is not None:
             metadata = dict(video.metadata_json or {})
             automatic = dict(metadata.get("automatic_processing") or {})
-            automatic["chunk_progress"] = {
-                str(index): {
-                    "status": "pending",
-                    "start_frame": start,
-                    "end_frame": end,
-                }
-                for index, start, end in chunks
-            }
+            existing_progress = dict(automatic.get("chunk_progress") or {})
+            chunk_progress = {}
+            for index, start, end in chunks:
+                previous = existing_progress.get(str(index)) or {}
+                if (
+                    previous.get("start_frame") == start
+                    and previous.get("end_frame") == end
+                    and previous.get("status") in {"completed", "partial"}
+                ):
+                    chunk_progress[str(index)] = previous
+                else:
+                    chunk_progress[str(index)] = {
+                        "status": "pending",
+                        "start_frame": start,
+                        "end_frame": end,
+                    }
+            completed_count = sum(
+                item["status"] in {"completed", "partial"} for item in chunk_progress.values()
+            )
+            automatic["chunk_progress"] = chunk_progress
             automatic["chunk_summary"] = {
                 "total_chunks": len(chunks),
-                "completed_chunks": 0,
-                "failed_chunks": 0,
-                "progress_percent": 0,
+                "completed_chunks": completed_count,
+                "failed_chunks": sum(
+                    item["status"] == "failed" for item in chunk_progress.values()
+                ),
+                "progress_percent": round(100 * completed_count / len(chunks)),
             }
             metadata["automatic_processing"] = automatic
             video.metadata_json = metadata
@@ -576,6 +698,7 @@ def _run_multimodal_chunks(
                 end,
                 frame_dir,
                 fps,
+                job_id,
             ): index
             for index, start, end in chunks
         }
@@ -596,8 +719,8 @@ def _run_multimodal_chunks(
     return sorted(results, key=lambda item: item.get("start_frame", 0))
 
 
-def process_video_pipeline(video_id: int) -> None:
-    """Run media-analysis stages; broker reconciliation remains an explicit gate."""
+def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
+    """Run or resume the pipeline using durable, content-verified stage checkpoints."""
     from trading_intelligence.api.routes import (
         analyze_stored_transcript,
         extract_video_frames,
@@ -605,20 +728,87 @@ def process_video_pipeline(video_id: int) -> None:
     )
 
     factory = get_session_factory()
+    storage = VideoStorage()
     completed: list[str] = []
     pipeline_started = perf_counter()
+    current_stage: str | None = None
+    pipeline_version = "manual-run"
+
+    if job_id is not None:
+        from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+
+        with factory() as session:
+            job = session.get(VideoProcessingJob, job_id)
+            if job is None or job.video_id != video_id:
+                raise ValueError("Video processing job does not match the requested video.")
+            pipeline_version = job.pipeline_version
+
+    def begin_stage_if_needed(
+        stage_name: str, inputs: dict[str, Any]
+    ) -> tuple[bool, str, dict[str, Any]]:
+        nonlocal current_stage
+        current_stage = stage_name
+        stage_fingerprint = fingerprint_for(
+            stage_name,
+            {"pipeline_version": pipeline_version, **inputs},
+        )
+        if job_id is None:
+            return True, stage_fingerprint, {}
+        with factory() as stage_session:
+            should_execute, previous_result = begin_stage(
+                stage_session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage.root,
+            )
+        return should_execute, stage_fingerprint, previous_result
+
+    def finish_stage(
+        stage_name: str,
+        stage_fingerprint: str,
+        artifact_paths: list[Any],
+        result_json: dict[str, Any] | None = None,
+        stage_status: str = "completed",
+    ) -> None:
+        if job_id is None:
+            return
+        with factory() as stage_session:
+            complete_stage(
+                stage_session,
+                job_id,
+                stage_name,
+                stage_fingerprint,
+                storage.root,
+                artifact_paths,
+                result_json=result_json,
+                status=stage_status,
+            )
+
     try:
         with factory() as session:
             video = session.get(Video, video_id)
             if video is None or not video.storage_uri:
                 raise ValueError("Video not found or local media file is missing.")
             state = (video.metadata_json or {}).get("automatic_processing") or {}
-            if state.get("status") == "processing":
+            if state.get("status") == "completed_needs_review":
                 return
+            source_path = storage.resolve_uri(video.storage_uri)
             _progress(session, video_id, "processing", "probe", completed)
 
-        with factory() as session:
-            probe_stored_video(video_id, session)
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+            "probe",
+            {"video_sha256": video.sha256},
+        )
+        if should_execute:
+            with factory() as session:
+                probe_result = probe_stored_video(video_id, session)
+            finish_stage(
+                "probe",
+                stage_fingerprint,
+                [source_path],
+                result_json={"probe": probe_result},
+            )
         completed.append("probe")
 
         with factory() as session:
@@ -627,26 +817,117 @@ def process_video_pipeline(video_id: int) -> None:
                 raise ValueError(f"Video {video_id} was not found.")
             sampling_plan = plan_frame_sampling(video.duration_ms)
             _progress(session, video_id, "processing", "extract_frames", completed)
-            extract_video_frames(
-                video_id,
-                fps=sampling_plan["fps"],
-                max_frames=sampling_plan["max_frames"],
-                session=session,
+
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+            "extract_frames",
+            {
+                "video_sha256": video.sha256,
+                "duration_ms": video.duration_ms,
+                "sampling_plan": sampling_plan,
+            },
+        )
+        if should_execute:
+            with factory() as session:
+                extract_video_frames(
+                    video_id,
+                    fps=sampling_plan["fps"],
+                    max_frames=sampling_plan["max_frames"],
+                    session=session,
+                )
+            with factory() as session:
+                video = session.get(Video, video_id)
+                extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
+                frame_dir = (
+                    storage.root / str((extraction or {}).get("output_dir") or "")
+                ).resolve()
+            if not frame_dir.is_dir():
+                raise ValueError("Frame extraction did not create its output directory.")
+            finish_stage(
+                "extract_frames",
+                stage_fingerprint,
+                [frame_dir],
+                result_json={
+                    "frame_count": (extraction or {}).get("frame_count", 0),
+                    "output_dir": (extraction or {}).get("output_dir"),
+                    "fps": (extraction or {}).get("fps"),
+                },
             )
         completed.append("extract_frames")
 
+        settings = get_settings()
         with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            transcription_language = video.language
             _progress(session, video_id, "processing", "transcribe", completed)
-            transcribe_video(
-                video_id,
-                session,
-                model_size=get_settings().speech_model_size,
+
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+            "transcribe",
+            {
+                "video_sha256": video.sha256,
+                "model_size": settings.speech_model_size,
+                "language": transcription_language,
+                "device": settings.speech_device,
+                "compute_type": settings.speech_compute_type,
+                "beam_size": settings.speech_beam_size,
+                "cpu_threads": settings.speech_cpu_threads,
+                "parallel_workers": settings.speech_parallel_workers,
+                "chunk_seconds": settings.speech_chunk_seconds,
+            },
+        )
+        if should_execute:
+            with factory() as session:
+                transcribe_video(
+                    video_id,
+                    session,
+                    model_size=settings.speech_model_size,
+                    language=transcription_language,
+                )
+            audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
+            finish_stage(
+                "transcribe",
+                stage_fingerprint,
+                [audio_dir],
+                result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
             )
         completed.append("transcribe")
 
         with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            transcription = (video.metadata_json or {}).get("transcription") or {}
+            transcript_relative = transcription.get("transcript_path")
+            if not transcript_relative:
+                raise ValueError("Transcription did not produce a transcript path.")
+            transcript_path = (storage.root / transcript_relative).resolve()
+            transcript_records = collect_artifact_records(storage.root, [transcript_path])
             _progress(session, video_id, "processing", "analyze_transcript", completed)
-            analyze_stored_transcript(video_id, session)
+
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+            "analyze_transcript",
+            {
+                "transcript_sha256": transcript_records[0]["sha256"],
+                "analyzer_version": "transcript-analysis-v1",
+            },
+        )
+        if should_execute:
+            with factory() as session:
+                analysis_result = analyze_stored_transcript(video_id, session)
+            with factory() as session:
+                video = session.get(Video, video_id)
+                analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+                analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
+            finish_stage(
+                "analyze_transcript",
+                stage_fingerprint,
+                [analysis_path],
+                result_json={
+                    "analysis_path": analysis_meta["analysis_path"],
+                    "segment_count": analysis_result.get("segment_count", 0),
+                },
+            )
         completed.append("analyze_transcript")
 
         with factory() as session:
@@ -654,17 +935,67 @@ def process_video_pipeline(video_id: int) -> None:
             extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
             frame_count = int((extraction or {}).get("frame_count") or 0)
             fps = float((extraction or {}).get("fps") or 1.0)
-            frame_dir = (
-                VideoStorage().root / str((extraction or {}).get("output_dir") or "")
-            ).resolve()
+            frame_dir = (storage.root / str((extraction or {}).get("output_dir") or "")).resolve()
             if not frame_count or not frame_dir.is_dir():
                 raise ValueError("Frame extraction produced no usable frames.")
+            frame_records = collect_artifact_records(storage.root, [frame_dir])
+            frame_fingerprint = fingerprint_for(
+                "frame-artifacts",
+                {"artifacts": frame_records},
+            )
+            zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
             _progress(session, video_id, "processing", "multimodal_chunks", completed)
 
-        chunk_results = _run_multimodal_chunks(video_id, frame_dir, frame_count, fps)
+        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+            "multimodal_chunks",
+            {
+                "video_sha256": video.sha256 if video else None,
+                "frame_artifact_fingerprint": frame_fingerprint,
+                "frame_count": frame_count,
+                "fps": fps,
+                "chunk_seconds": settings.speech_chunk_seconds,
+                "visual_detector": "opencv-events-v1",
+                "ocr_detector": "tesseract-chart-ocr-v1",
+                "zone_model": settings.openrouter_zone_model,
+                "zone_ai_enabled": bool(settings.openrouter_api_key),
+                "symbol": zone_symbol,
+                "timeframe": zone_timeframe,
+                "price_scale_signature": zone_scale_signature,
+            },
+        )
+        if should_execute:
+            chunk_results = _run_multimodal_chunks(
+                video_id,
+                frame_dir,
+                frame_count,
+                fps,
+                job_id=job_id,
+            )
+            chunk_artifacts = [
+                (storage.root / item["zone_analysis_path"]).resolve()
+                for item in chunk_results
+                if item.get("zone_analysis_path")
+            ]
+            if not chunk_artifacts:
+                chunk_artifacts = [frame_dir]
+            chunk_status = (
+                "partial"
+                if any(item.get("status") != "completed" for item in chunk_results)
+                else "completed"
+            )
+            finish_stage(
+                "multimodal_chunks",
+                stage_fingerprint,
+                chunk_artifacts,
+                result_json={"chunk_results": chunk_results},
+                stage_status=chunk_status,
+            )
+        else:
+            chunk_results = previous_result.get("chunk_results", [])
         ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
         failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
         completed.append("multimodal_chunks")
+
         with factory() as session:
             _progress(session, video_id, "processing", "build_observation_ledger", completed)
             video = session.get(Video, video_id)
@@ -678,6 +1009,34 @@ def process_video_pipeline(video_id: int) -> None:
                     .order_by(VideoEvent.timestamp_ms, VideoEvent.id)
                 ).all()
             )
+            transcript_meta = (video.metadata_json or {}).get("transcription") or {}
+            relative = transcript_meta.get("transcript_path")
+            transcript_path = (storage.root / relative).resolve() if relative else None
+            transcript_sha = None
+            if transcript_path is not None and storage.root in transcript_path.parents:
+                transcript_records = collect_artifact_records(storage.root, [transcript_path])
+                transcript_sha = transcript_records[0]["sha256"]
+            event_fingerprint = fingerprint_for(
+                "observation-events",
+                {
+                    "events": [
+                        {
+                            "idempotency_key": event.idempotency_key,
+                            "event_type": event.event_type,
+                            "timestamp_ms": event.timestamp_ms,
+                            "payload": event.payload or {},
+                        }
+                        for event in events
+                    ],
+                    "transcript_sha256": transcript_sha,
+                },
+            )
+
+        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+            "build_observation_ledger",
+            {"event_fingerprint": event_fingerprint},
+        )
+        if should_execute:
             visual = []
             ocr = []
             for event in events:
@@ -696,17 +1055,12 @@ def process_video_pipeline(video_id: int) -> None:
                 )
                 target.append(item)
 
-            storage = VideoStorage()
-            transcript_meta = (video.metadata_json or {}).get("transcription") or {}
             speech = []
-            relative = transcript_meta.get("transcript_path")
-            if relative:
-                transcript_path = (storage.root / relative).resolve()
-                if storage.root in transcript_path.parents and transcript_path.is_file():
-                    data = json.loads(transcript_path.read_text(encoding="utf-8"))
-                    speech = [
-                        segment for segment in data.get("segments", []) if isinstance(segment, dict)
-                    ]
+            if transcript_path is not None and transcript_path.is_file():
+                data = json.loads(transcript_path.read_text(encoding="utf-8"))
+                speech = [
+                    segment for segment in data.get("segments", []) if isinstance(segment, dict)
+                ]
 
             ledger = build_observation_ledger(
                 visual_events=visual,
@@ -714,24 +1068,33 @@ def process_video_pipeline(video_id: int) -> None:
                 speech_segments=speech,
             )
             output_dir = storage.root / "processed" / f"video_{video_id}"
-            output_dir.mkdir(parents=True, exist_ok=True)
             path = output_dir / "observation_ledger.json"
-            temporary_path = path.with_suffix(".json.tmp")
-            temporary_path.write_text(
-                json.dumps(ledger, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-            temporary_path.replace(path)
-
-            metadata = dict(video.metadata_json or {})
-            metadata["observation_ledger"] = {
-                "status": "completed",
+            write_json_atomic(path, ledger)
+            ledger_result = {
                 "path": path.relative_to(storage.root).as_posix(),
                 "observation_count": ledger["observation_count"],
                 "counts_by_modality": ledger["counts_by_modality"],
                 "market_time_mapping": "not_established",
             }
-            finished_at = datetime.now(UTC)
+            finish_stage(
+                "build_observation_ledger",
+                stage_fingerprint,
+                [path],
+                result_json=ledger_result,
+            )
+        else:
+            ledger_result = previous_result
+
+        finished_at = datetime.now(UTC)
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            metadata = dict(video.metadata_json or {})
+            metadata["observation_ledger"] = {
+                "status": "completed",
+                **ledger_result,
+            }
             processing_state = dict(metadata.get("automatic_processing") or {})
             stage_metrics = dict(processing_state.get("stage_metrics") or {})
             active_started = processing_state.get("stage_started_at")
@@ -787,8 +1150,22 @@ def process_video_pipeline(video_id: int) -> None:
             session.commit()
     except Exception as exc:
         logger.exception("Automatic video processing failed for video_id=%s", video_id)
+        if job_id is not None and current_stage is not None:
+            try:
+                with factory() as session:
+                    fail_stage(session, job_id, current_stage, str(exc))
+            except Exception:
+                logger.exception("Could not persist failed stage checkpoint.")
         try:
             with factory() as session:
-                _progress(session, video_id, "failed", "failed", completed, str(exc)[:1000])
+                _progress(
+                    session,
+                    video_id,
+                    "failed",
+                    "failed",
+                    completed,
+                    str(exc)[:1000],
+                    error_type=type(exc).__name__,
+                )
         except Exception:
             logger.exception("Could not persist video processing failure state.")

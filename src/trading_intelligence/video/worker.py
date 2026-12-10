@@ -102,7 +102,10 @@ def run_once(
     execute = process_function or process_video_pipeline
 
     try:
-        execute(video_id)
+        if process_function is None:
+            process_video_pipeline(video_id, job_id=job_id)
+        else:
+            execute(video_id)
         with session_factory() as session:
             video = session.get(Video, video_id)
             state = (
@@ -111,10 +114,16 @@ def run_once(
                 else {}
             )
             if state.get("status") not in {"completed_needs_review", "completed"}:
-                raise RuntimeError(
-                    state.get("error")
-                    or f"Video pipeline ended without a completed state: {state.get('status')}"
+                message = state.get("error") or (
+                    f"Video pipeline ended without a completed state: {state.get('status')}"
                 )
+                if state.get("error_type") in {
+                    "FileNotFoundError",
+                    "PermissionError",
+                    "ValueError",
+                }:
+                    raise ValueError(message)
+                raise RuntimeError(message)
             completed = complete_video_job(
                 session,
                 job_id,

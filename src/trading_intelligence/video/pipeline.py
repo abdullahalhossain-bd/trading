@@ -282,6 +282,8 @@ def _process_multimodal_chunk(
     zone_ai_not_sent = 0
     zone_count = 0
     line_candidate_count = 0
+    lines_sent_to_ai = 0
+    lines_not_sent_to_ai = 0
     zone_events: list[VideoEvent] = []
     for frame_index in chunk_frame_indices:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
@@ -311,6 +313,13 @@ def _process_multimodal_chunk(
             zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
             zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
             zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
+            frame_line_count = int(
+                (zone_result.get("geometry") or {}).get("candidate_count", 0)
+            )
+            if zone_result["ai_status"] != "not_sent":
+                lines_sent_to_ai += frame_line_count
+            else:
+                lines_not_sent_to_ai += frame_line_count
             for zone in zone_result.get("zones", []):
                 zone_count += 1
                 zone_events.append(
@@ -347,6 +356,8 @@ def _process_multimodal_chunk(
             for item in zone_frames
         ),
         "line_candidate_count": line_candidate_count,
+        "lines_sent_to_ai": lines_sent_to_ai,
+        "lines_not_sent_to_ai": lines_not_sent_to_ai,
         "zones_detected": zone_count,
         "ai_frames_sent": zone_ai_sent,
         "ai_frames_completed": zone_ai_completed,

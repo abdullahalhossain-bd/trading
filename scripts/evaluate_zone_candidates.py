@@ -58,6 +58,7 @@ def evaluate_frames(
             frame_result = {
                 "frame": frame_path.relative_to(frames_dir).as_posix(),
                 "status": detection.get("status", "unknown"),
+                "detector": detection.get("detector"),
                 "candidate_count": int(detection.get("candidate_count", 0)),
                 "probable_gridline_count": int(detection.get("probable_gridline_count", 0)),
                 "probable_overlay_count": int(detection.get("probable_overlay_count", 0)),
@@ -120,8 +121,15 @@ def build_parser() -> argparse.ArgumentParser:
             "OCR, transcription, database, and video ingestion are not run."
         )
     )
-    parser.add_argument("--frames-dir", type=Path, required=True, help="Directory containing extracted frames.")
-    parser.add_argument("--output", type=Path, required=True, help="Path for the JSON review report.")
+    parser.add_argument(
+        "--frames-dir",
+        type=Path,
+        required=True,
+        help="Directory containing extracted frames.",
+    )
+    parser.add_argument(
+        "--output", type=Path, required=True, help="Path for the JSON review report."
+    )
     parser.add_argument(
         "--recursive",
         action="store_true",

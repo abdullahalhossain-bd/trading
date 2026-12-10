@@ -82,3 +82,52 @@ def test_strategy_hypothesis_requires_ordered_opposing_side_sequence():
     assert len(hypothesis["conditions"]) == 3
     assert hypothesis["status"] == "unvalidated_strategy_hypothesis"
     assert result["promotion_status"] == "human_review_required"
+
+
+
+def test_video_strategy_report_stays_research_only_without_verified_market_evidence():
+    from trading_intelligence.video.strategy_research import build_strategy_research_report
+
+    ledger = {
+        "schema_version": "video_observation_ledger_v1",
+        "records": [
+            {
+                "modality": "speech",
+                "timestamp_ms": 1000,
+                "end_ms": 2500,
+                "evidence": {"text": "Gold buy entry with stop loss and support", "language": "en"},
+            },
+            {
+                "modality": "ocr",
+                "timestamp_ms": 3000,
+                "end_ms": 3000,
+                "evidence": {
+                    "price_axis_calibration": {"status": "calibrated_needs_visual_review"}
+                },
+            },
+            {
+                "modality": "visual",
+                "timestamp_ms": 4000,
+                "end_ms": 4000,
+                "evidence": {"zone": {"kind": "support"}},
+            },
+        ],
+    }
+    report = build_strategy_research_report(ledger, video_id=3)
+    assert report["status"] == "research_only"
+    assert report["transcript_analysis"]["candidate_count"] == 1
+    assert report["chart_evidence"]["zone_observation_count"] == 1
+    assert report["readiness"]["ready_for_backtest"] is False
+    assert report["readiness"]["gates"]["market_time_mapping"].startswith("blocked")
+    assert report["safety"]["orders_created"] is False
+    assert report["safety"]["live_execution_enabled"] is False
+
+
+def test_video_strategy_report_rejects_invalid_input():
+    import pytest
+    from trading_intelligence.video.strategy_research import build_strategy_research_report
+
+    with pytest.raises(ValueError):
+        build_strategy_research_report({}, video_id=3)
+    with pytest.raises(ValueError):
+        build_strategy_research_report({"records": []}, video_id=0)

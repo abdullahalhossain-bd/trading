@@ -68,9 +68,7 @@ def test_timestamped_transcript_formatter_creates_readable_paragraphs():
             {"start_ms": 3661000, "end_ms": 3663000, "text": "gold"},
         ]
     )
-    assert rendered == (
-        "[00:00:01 - 00:00:02] hello\n\n[01:01:01 - 01:01:03] gold\n"
-    )
+    assert rendered == "[00:00:01 - 00:00:02] hello\n\n[01:01:01 - 01:01:03] gold\n"
 
 
 def test_segment_diagnostics_flag_review_candidates_without_deleting_text():

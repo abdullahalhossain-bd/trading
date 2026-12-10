@@ -133,6 +133,7 @@ def _transcribe_chunk(
     vad_filter: bool = True,
     prompt_mode: str = "trading",
     min_available_ram_mb: int = 1536,
+    chunk_start_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
 
@@ -161,7 +162,10 @@ def _transcribe_chunk(
         ):
             raw_segments, info = auto_segments, auto_info
             language_fallback = True
-    offset_ms = chunk_index * chunk_seconds * 1000
+    offset_ms = round(
+        (chunk_start_seconds if chunk_start_seconds is not None else chunk_index * chunk_seconds)
+        * 1000
+    )
     segments = [
         {
             "start_ms": max(0, offset_ms + round(segment.start * 1000)),
@@ -378,9 +382,15 @@ def transcribe_audio(
                     Path(checkpoint_dir) / "audio_chunks",
                     chunk_seconds=chunk_seconds,
                 )
-                chunks = [Path(item["path"]) for item in chunk_manifest["chunks"]]
+                chunk_records = chunk_manifest["chunks"]
+                chunks = [Path(item["path"]) for item in chunk_records]
+                chunk_offsets = [
+                    float(item.get("start_seconds", index * chunk_seconds))
+                    for index, item in enumerate(chunk_records)
+                ]
             else:
                 chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+                chunk_offsets = [index * chunk_seconds for index in range(len(chunks))]
             chunking_seconds = time.perf_counter() - chunking_started
             active_checkpoint_dir = None
             if checkpoint_dir is not None:
@@ -393,6 +403,8 @@ def transcribe_audio(
                         "device": device,
                         "compute_type": compute_type,
                         "chunk_seconds": chunk_seconds,
+                        "chunk_overlap_seconds": 0.5,
+                        "silence_aware_chunking": True,
                         "beam_size": beam_size,
                         "cpu_threads": cpu_threads,
                         "parallel_workers": parallel_workers,
@@ -408,7 +420,7 @@ def transcribe_audio(
                 active_checkpoint_dir = Path(checkpoint_dir) / config_id
 
             chunk_results: dict[int, dict[str, Any]] = {}
-            pending: dict[int, tuple[Path, Path | None]] = {}
+            pending: dict[int, tuple[Path, Path | None, float]] = {}
             for chunk_index, chunk_path in enumerate(chunks):
                 checkpoint_path = (
                     active_checkpoint_dir / f"chunk_{chunk_index:05d}.json"
@@ -425,7 +437,7 @@ def transcribe_audio(
                 if checkpoint is not None:
                     chunk_results[chunk_index] = checkpoint
                 else:
-                    pending[chunk_index] = (chunk_path, checkpoint_path)
+                    pending[chunk_index] = (chunk_path, checkpoint_path, chunk_offsets[chunk_index])
 
             if progress_callback is not None:
                 progress_callback(
@@ -459,7 +471,9 @@ def transcribe_audio(
                     def submit_available() -> None:
                         while len(futures) < parallel_workers:
                             try:
-                                chunk_index, (chunk_path, checkpoint_path) = next(pending_items)
+                                chunk_index, (chunk_path, checkpoint_path, chunk_start_seconds) = next(
+                                pending_items
+                            )
                             except StopIteration:
                                 return
                             future = executor.submit(
@@ -473,6 +487,7 @@ def transcribe_audio(
                                 vad_filter=vad_filter,
                                 prompt_mode=prompt_mode,
                                 min_available_ram_mb=min_available_ram_mb,
+                                chunk_start_seconds=chunk_start_seconds,
                             )
                             futures[future] = (chunk_index, checkpoint_path)
 

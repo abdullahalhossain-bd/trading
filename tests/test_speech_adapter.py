@@ -188,6 +188,7 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     for chunk_path in chunks:
         chunk_path.write_bytes(b"chunk fixture")
+    (checkpoint_dir / "audio_chunks").mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(
         audio,
         "extract_audio_chunks",

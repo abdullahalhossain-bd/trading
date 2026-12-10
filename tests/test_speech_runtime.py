@@ -142,3 +142,65 @@ def test_ensure_available_ram_reports_current_memory_and_fails_closed(monkeypatc
     )
     with pytest.raises(speech_runtime.InsufficientMemoryError, match="paused"):
         speech_runtime.ensure_available_ram(1536)
+
+
+
+def test_model_cache_is_released_when_available_memory_falls_below_floor(monkeypatch):
+    class FakeWhisperModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    fake_module = ModuleType("faster_whisper")
+    fake_module.WhisperModel = FakeWhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+    )
+    speech_runtime.clear_whisper_model_cache()
+    kwargs = {
+        "device": "cpu",
+        "compute_type": "int8",
+        "cpu_threads": 4,
+        "parallel_workers": 1,
+    }
+    model = speech_runtime.get_whisper_model("base", **kwargs)
+    assert speech_runtime._MODEL is not None
+
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=700 * 1024 * 1024),
+    )
+    assert speech_runtime.release_whisper_model_cache_if_memory_low(1536) is True
+    assert speech_runtime._MODEL is None
+    del model
+
+
+def test_model_cache_is_retained_when_available_memory_is_healthy(monkeypatch):
+    class FakeWhisperModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    fake_module = ModuleType("faster_whisper")
+    fake_module.WhisperModel = FakeWhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+    )
+    speech_runtime.clear_whisper_model_cache()
+    model = speech_runtime.get_whisper_model(
+        "base",
+        device="cpu",
+        compute_type="int8",
+        cpu_threads=4,
+        parallel_workers=1,
+    )
+
+    assert speech_runtime.release_whisper_model_cache_if_memory_low(1536) is False
+    assert speech_runtime._MODEL is not None
+    assert speech_runtime._MODEL[1] is model
+    speech_runtime.clear_whisper_model_cache()

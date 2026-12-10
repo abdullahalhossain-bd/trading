@@ -1,3 +1,4 @@
+import multiprocessing
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -64,7 +65,6 @@ def test_whisper_model_rejects_low_available_memory(monkeypatch):
     assert calls == []
 
 
-
 def _child_attempt_asr_slot(result_queue):
     try:
         speech_runtime.acquire_asr_slot(timeout_seconds=0.3)
@@ -76,8 +76,6 @@ def _child_attempt_asr_slot(result_queue):
 
 
 def test_asr_slot_is_shared_across_processes():
-    import multiprocessing
-
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue()
     speech_runtime.acquire_asr_slot(timeout_seconds=1)

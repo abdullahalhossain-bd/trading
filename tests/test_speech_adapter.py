@@ -243,3 +243,36 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
     recovered = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
     assert calls == [chunks[1].name]
     assert len(recovered["segments"]) == 2
+
+
+
+def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, tmp_path: Path):
+    from trading_intelligence.video import speech_runtime
+
+    chunks = [tmp_path / f"chunk_{index:05d}.wav" for index in range(3)]
+    calls = []
+
+    class FailingModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, audio_path, **kwargs):
+            calls.append(Path(audio_path).name)
+            raise RuntimeError("stop after first chunk")
+
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+    )
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
+
+    with pytest.raises(speech.SpeechRecognitionError, match="stop after first chunk"):
+        speech.transcribe_audio(
+            tmp_path / "audio.wav",
+            chunk_seconds=300,
+            parallel_workers=1,
+        )
+
+    assert calls == [chunks[0].name]

@@ -1,6 +1,5 @@
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Body,
     Depends,
     File,
@@ -72,6 +71,7 @@ from trading_intelligence.video.frame_timeline import (
     load_frame_timestamps,
     write_frame_timeline,
 )
+from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.opencv import (
     FrameReadError,
@@ -526,7 +526,6 @@ def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
 
 @router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
 def upload_video(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     session: Session = Depends(get_db),
 ) -> Video:
@@ -567,6 +566,10 @@ def upload_video(
         )
         session.add(video)
         _flush(session)
+        job, _ = enqueue_video_processing(session, video.id)
+        video_metadata = dict(video.metadata_json or {})
+        video_metadata["processing_job_id"] = job.id
+        video.metadata_json = video_metadata
         append_audit(
             session,
             actor="local-user",
@@ -577,11 +580,11 @@ def upload_video(
                 "source_id": source.id,
                 "size_bytes": stored.size_bytes,
                 "sha256": stored.sha256,
+                "processing_job_id": job.id,
             },
         )
         _commit(session)
         session.refresh(video)
-        background_tasks.add_task(process_video_pipeline, video.id)
         return video
     except UnsupportedVideoTypeError as exc:
         session.rollback()

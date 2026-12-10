@@ -178,9 +178,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     frame_times_ms = None
     if args.transcript_json:
         transcript_data = json.loads(args.transcript_json.read_text(encoding="utf-8"))
-        transcript_segments = transcript_data.get("segments") if isinstance(transcript_data, dict) else transcript_data
+        transcript_segments = (
+            transcript_data.get("segments")
+            if isinstance(transcript_data, dict)
+            else transcript_data
+        )
         if not isinstance(transcript_segments, list):
-            raise SystemExit("Transcript JSON must be a list or an object with a segments list.")
+            raise SystemExit(
+                "Transcript JSON must be a list or an object with a segments list."
+            )
         frame_times_ms = json.loads(args.frame_times_json.read_text(encoding="utf-8"))
         if not isinstance(frame_times_ms, dict) or any(
             not isinstance(value, int) or value < 0 for value in frame_times_ms.values()

@@ -11,6 +11,7 @@ def test_automatic_video_pipeline_declares_ordered_media_stages_and_gates() -> N
         "analyze_transcript",
         "multimodal_chunks",
         "build_observation_ledger",
+        "strategy_research",
     ]
     assert len(STAGES) == len(set(STAGES))
 

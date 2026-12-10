@@ -1,4 +1,6 @@
+import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,40 @@ _SYMBOLS = {
 _SYMBOL_PATTERN = re.compile(r"\b(" + "|".join(_SYMBOLS) + r")\b", re.IGNORECASE)
 _TIMEFRAME_PATTERN = re.compile(r"\b(M1|M5|M15|M30|H1|H4|D1|W1)\b", re.IGNORECASE)
 _PRICE_PATTERN = re.compile(r"(?<![A-Z])\d{1,6}[.,]\d{1,5}(?!\d)")
+
+
+def _configure_tesseract(pytesseract: Any) -> str:
+    """Resolve and configure the Tesseract executable for this Python process."""
+    candidates = [
+        os.getenv("TESSERACT_CMD"),
+        shutil.which("tesseract"),
+        str(
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            / "Tesseract-OCR"
+            / "tesseract.exe"
+        ),
+        str(
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+            / "Tesseract-OCR"
+            / "tesseract.exe"
+        ),
+    ]
+    executable = next(
+        (
+            str(Path(candidate))
+            for candidate in candidates
+            if candidate and Path(candidate).is_file()
+        ),
+        None,
+    )
+    if executable is None:
+        raise ChartOCRUnavailableError(
+            "Tesseract executable not found. Set TESSERACT_CMD to the full "
+            "tesseract.exe path or add Tesseract to PATH."
+        )
+
+    pytesseract.pytesseract.tesseract_cmd = executable
+    return executable
 
 
 def _extract_chart_fields(text: str) -> dict[str, Any]:
@@ -89,6 +125,8 @@ def analyze_chart_frame(frame_path: Path) -> dict[str, Any]:
             "Install OCR dependencies with: pip install -e '.[ocr]'"
         ) from exc
 
+    _configure_tesseract(pytesseract)
+
     image = cv2.imread(str(frame_path), cv2.IMREAD_COLOR)
     if image is None:
         raise ChartFrameReadError(f"OpenCV could not decode frame: {frame_path.name}")
@@ -111,7 +149,7 @@ def analyze_chart_frame(frame_path: Path) -> dict[str, Any]:
         )
     except Exception as exc:
         raise ChartOCRUnavailableError(
-            "Tesseract OCR failed. Install the Tesseract executable and add it to PATH."
+            "Tesseract OCR failed. Verify TESSERACT_CMD and the installed language data."
         ) from exc
 
     words = []

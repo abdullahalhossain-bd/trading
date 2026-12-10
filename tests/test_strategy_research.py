@@ -1,7 +1,10 @@
+import pytest
+
 from trading_intelligence.strategy_research import (
     analyze_multi_timeframe_structure,
     extract_strategy_hypotheses,
 )
+from trading_intelligence.video.strategy_research import build_strategy_research_report
 
 
 def _bars(prefix, count=5):
@@ -37,8 +40,6 @@ def test_multi_timeframe_excludes_unclosed_higher_timeframe_bar():
 
 
 def test_multi_timeframe_rejects_naive_as_of_timestamp():
-    import pytest
-
     with pytest.raises(ValueError, match="timezone"):
         analyze_multi_timeframe_structure(
             {"M1": _bars(0)},
@@ -82,3 +83,47 @@ def test_strategy_hypothesis_requires_ordered_opposing_side_sequence():
     assert len(hypothesis["conditions"]) == 3
     assert hypothesis["status"] == "unvalidated_strategy_hypothesis"
     assert result["promotion_status"] == "human_review_required"
+
+
+
+def test_video_strategy_report_stays_research_only_without_verified_market_evidence():
+    ledger = {
+        "schema_version": "video_observation_ledger_v1",
+        "records": [
+            {
+                "modality": "speech",
+                "timestamp_ms": 1000,
+                "end_ms": 2500,
+                "evidence": {"text": "Gold buy entry with stop loss and support", "language": "en"},
+            },
+            {
+                "modality": "ocr",
+                "timestamp_ms": 3000,
+                "end_ms": 3000,
+                "evidence": {
+                    "price_axis_calibration": {"status": "calibrated_needs_visual_review"}
+                },
+            },
+            {
+                "modality": "visual",
+                "timestamp_ms": 4000,
+                "end_ms": 4000,
+                "evidence": {"zone": {"kind": "support"}},
+            },
+        ],
+    }
+    report = build_strategy_research_report(ledger, video_id=3)
+    assert report["status"] == "research_only"
+    assert report["transcript_analysis"]["candidate_count"] == 1
+    assert report["chart_evidence"]["zone_observation_count"] == 1
+    assert report["readiness"]["ready_for_backtest"] is False
+    assert report["readiness"]["gates"]["market_time_mapping"].startswith("blocked")
+    assert report["safety"]["orders_created"] is False
+    assert report["safety"]["live_execution_enabled"] is False
+
+
+def test_video_strategy_report_rejects_invalid_input():
+    with pytest.raises(ValueError):
+        build_strategy_research_report({}, video_id=3)
+    with pytest.raises(ValueError):
+        build_strategy_research_report({"records": []}, video_id=0)

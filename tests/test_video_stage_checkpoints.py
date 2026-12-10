@@ -14,7 +14,6 @@ from trading_intelligence.video.stage_checkpoints import (
     collect_artifact_records,
     complete_stage,
     fingerprint_for,
-    verify_artifact_records,
     write_json_atomic,
 )
 

@@ -9,11 +9,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-_SWEEP_RE = re.compile(r"\\b(?:sweep|swept|sweeping|sweep failure|wick sweep|trade sweep)\\b", re.I)
-_WICK_RE = re.compile(r"\\bwick(?:s)?\\b", re.I)
-_LIQUIDITY_RE = re.compile(r"\\bliquidity\\b", re.I)
-_FIB_RE = re.compile(r"\\b(?:fib|fibonacci)\\b", re.I)
-_FIB_LEVEL_RE = re.compile(r"(?<!\\d)(?:0\\.0|0\\.6|1\\.0|60\\s*%)(?!\\d)", re.I)
+_SWEEP_RE = re.compile(r"\b(?:sweep|swept|sweeping|sweep failure|wick sweep|trade sweep)\b", re.I)
+_WICK_RE = re.compile(r"\bwick(?:s)?\b", re.I)
+_LIQUIDITY_RE = re.compile(r"\bliquidity\b", re.I)
+_FIB_RE = re.compile(r"\b(?:fib|fibonacci)\b", re.I)
+_FIB_LEVEL_RE = re.compile(r"(?<!\d)(?:0\.0|0\.6|1\.0|60\s*%)(?!\d)", re.I)
 
 
 def transcript_context_for_frame(

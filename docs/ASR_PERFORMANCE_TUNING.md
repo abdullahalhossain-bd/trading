@@ -20,8 +20,8 @@ workers until VRAM headroom has been measured. More workers are not guaranteed
 to be faster: CPU oversubscription, disk contention, model size, language,
 audio silence, and thermal throttling affect throughput.
 
-The worker count is included in the checkpoint fingerprint. A checkpoint
-created with a different worker configuration is not silently reused.
+Changing only the worker count does not invalidate completed checkpoints;
+model, language, audio fingerprint, chunk size, and decoding settings still do.
 
 ## Benchmark
 

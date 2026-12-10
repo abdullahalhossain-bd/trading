@@ -51,6 +51,14 @@ def find_orphaned_storage(
             if expiry > current:
                 active_video_ids.add(job.video_id)
 
+    def belongs_to_active_video(relative_path: Path) -> bool:
+        return any(
+            part.startswith("video_")
+            and part.removeprefix("video_").isdigit()
+            and int(part.removeprefix("video_")) in active_video_ids
+            for part in relative_path.parts
+        )
+
     candidates: list[dict] = []
     for path in root.rglob("*"):
         try:
@@ -64,6 +72,8 @@ def find_orphaned_storage(
 
         relative = path.relative_to(root)
         if path.is_dir() and path.name.startswith(".ffmpeg_chunk_"):
+            if belongs_to_active_video(relative):
+                continue
             candidates.append(
                 {
                     "path": relative.as_posix(),
@@ -78,12 +88,7 @@ def find_orphaned_storage(
             continue
 
         if path.suffix == ".tmp" or path.name.startswith(".upload_"):
-            if any(
-                part.startswith("video_")
-                and part.removeprefix("video_").isdigit()
-                and int(part.removeprefix("video_")) in active_video_ids
-                for part in relative.parts
-            ):
+            if belongs_to_active_video(relative):
                 continue
             candidates.append(
                 {

@@ -103,6 +103,17 @@ def release_asr_slot() -> None:
         _ADMISSION.release()
 
 
+def ensure_available_ram(min_available_ram_mb: int) -> int:
+    """Return available RAM or fail before starting another inference chunk."""
+    available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
+    if available_mb < min_available_ram_mb:
+        raise SpeechRecognitionError(
+            f"ASR paused before the next chunk: {available_mb} MiB RAM available; "
+            f"{min_available_ram_mb} MiB required."
+        )
+    return available_mb
+
+
 def get_whisper_model(
     model_size: str,
     *,
@@ -115,13 +126,12 @@ def get_whisper_model(
     global _MODEL
     key = (model_size, device, compute_type, cpu_threads, parallel_workers)
     with _MODEL_LOCK:
-        available_mb = psutil.virtual_memory().available / (1024 * 1024)
-        if available_mb < min_available_ram_mb:
+        try:
+            ensure_available_ram(min_available_ram_mb)
+        except SpeechRecognitionError as exc:
             raise SpeechRecognitionError(
-                f"ASR admission denied: {available_mb:.0f} MiB RAM available; "
-                f"{min_available_ram_mb} MiB required. Close memory-heavy applications "
-                "and retry. The check is a safety gate, not a guarantee against OOM."
-            )
+                f"ASR admission denied: {exc}"
+            ) from exc
         if _MODEL is not None and _MODEL[0] == key:
             return _MODEL[1]
         _MODEL = None

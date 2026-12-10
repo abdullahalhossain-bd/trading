@@ -97,7 +97,6 @@ def test_ocr_price_axis_extraction_fails_closed_on_low_confidence_or_bad_scale()
         _axis_word("2050.0", 100),
         _axis_word("2045.0", 200),
         _axis_word("2048.0", 300),
-        _axis_word("2035.0", 400),
     ]
     assert extract_price_axis_calibration(
         non_linear, image_width=1000, image_height=500

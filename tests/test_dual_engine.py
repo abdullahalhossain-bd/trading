@@ -95,7 +95,6 @@ def test_dual_engine_reports_memory_guard_without_failing_whisper() -> None:
     assert result["reason"] == "low RAM"
 
 
-
 def test_alignment_review_pairs_hindi_windows_without_auto_merging() -> None:
     reviews = build_hindi_alignment_review(
         [
@@ -127,7 +126,6 @@ def test_alignment_review_marks_unmatched_hindi_window() -> None:
     assert reviews[0]["whisper_segment_indices"] == []
     assert reviews[0]["window_coverage_ratio"] == 0
     assert reviews[0]["automatic_merge"] is False
-
 
 
 def test_alignment_tokenization_preserves_devanagari_vowel_marks() -> None:

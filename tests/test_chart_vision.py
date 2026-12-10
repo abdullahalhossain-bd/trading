@@ -36,7 +36,6 @@ def test_analyze_chart_frame_requires_optional_dependencies(monkeypatch, tmp_pat
         chart_vision.analyze_chart_frame(tmp_path / "frame_000001.jpg")
 
 
-
 def test_configure_tesseract_uses_explicit_environment_path(monkeypatch, tmp_path) -> None:
     executable = tmp_path / "tesseract.exe"
     executable.write_bytes(b"test")

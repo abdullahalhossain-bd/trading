@@ -85,7 +85,6 @@ def test_strategy_hypothesis_requires_ordered_opposing_side_sequence():
     assert result["promotion_status"] == "human_review_required"
 
 
-
 def test_video_strategy_report_stays_research_only_without_verified_market_evidence():
     ledger = {
         "schema_version": "video_observation_ledger_v1",

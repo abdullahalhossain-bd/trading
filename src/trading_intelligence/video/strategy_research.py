@@ -85,18 +85,20 @@ def build_strategy_research_report(
     )
 
     gates = {
-        "market_time_mapping": "passed" if market_time_verified else "blocked_missing_verified_market_time",
+        "market_time_mapping": (
+            "passed" if market_time_verified else "blocked_missing_verified_market_time"
+        ),
         "broker_reconciliation": "passed" if broker_verified else "blocked_missing_broker_evidence",
         "chart_price_calibration": (
             "passed"
             if visually_verified_calibration_frames
             else (
-                "review_required"
-                if calibrated_frames
-                else "blocked_missing_calibrated_price_axis"
+                "review_required" if calibrated_frames else "blocked_missing_calibrated_price_axis"
             )
         ),
-        "strategy_rule_validation": "passed" if rules_validated else "blocked_unvalidated_strategy_rules",
+        "strategy_rule_validation": (
+            "passed" if rules_validated else "blocked_unvalidated_strategy_rules"
+        ),
         "backtest": "blocked_until_strategy_rules_and_market_data_are_validated",
         "paper_trading": "disabled",
         "live_execution": "disabled",
@@ -122,9 +124,7 @@ def build_strategy_research_report(
         "evidence_counts": dict(sorted(modality_counts.items())),
         "transcript_analysis": {
             "segment_count": transcript_analysis["segment_count"],
-            "review_required_segment_count": transcript_analysis[
-                "review_required_segment_count"
-            ],
+            "review_required_segment_count": transcript_analysis["review_required_segment_count"],
             "terminology_counts": transcript_analysis["terminology_counts"],
             "trade_event_candidates": transcript_analysis["trade_event_candidates"],
             "candidate_count": transcript_analysis["trade_event_candidate_count"],

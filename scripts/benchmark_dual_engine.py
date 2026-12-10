@@ -16,10 +16,27 @@ from trading_intelligence.video.speech import transcribe_audio
 
 def extract_sample(source: Path, target: Path, start: float, duration: float) -> None:
     command = [
-        "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
-        "-ss", str(start), "-i", str(source), "-t", str(duration),
-        "-map", "0:a:0", "-ac", "1", "-ar", "16000",
-        "-c:a", "pcm_s16le", "-y", str(target),
+        "ffmpeg",
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-ss",
+        str(start),
+        "-i",
+        str(source),
+        "-t",
+        str(duration),
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        "-y",
+        str(target),
     ]
     subprocess.run(command, check=True, capture_output=True, text=True)
 
@@ -60,9 +77,7 @@ class ResourceSampler:
                     pass
                 self._stop.wait(self.interval_seconds)
 
-        self._thread = threading.Thread(
-            target=sample, name="asr-resource-sampler", daemon=True
-        )
+        self._thread = threading.Thread(target=sample, name="asr-resource-sampler", daemon=True)
         self._thread.start()
         return self
 
@@ -117,17 +132,13 @@ def main() -> int:
         default="tiny",
     )
     parser.add_argument("--indic", choices=("on", "off"), default="on")
-    parser.add_argument(
-        "--indic-window-seconds", type=int, choices=range(5, 61), default=30
-    )
+    parser.add_argument("--indic-window-seconds", type=int, choices=range(5, 61), default=30)
     parser.add_argument("--language", default=None, help="Optional forced Whisper language code")
     parser.add_argument("--language-hints", default="bn,hi,ur,en")
     parser.add_argument("--chunk-seconds", type=int, default=300)
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
     parser.add_argument("--cpu-threads", type=int, default=2)
-    parser.add_argument(
-        "--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1
-    )
+    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1)
     parser.add_argument("--min-available-ram-mb", type=int, default=512)
     parser.add_argument("--language-window-seconds", type=int, default=0)
     parser.add_argument("--reference-transcript", type=Path)
@@ -197,9 +208,7 @@ def main() -> int:
 
         whisper_segments = whisper.get("segments") or []
         indic_segments = indic.get("segments") or []
-        whisper_text = " ".join(
-            str(item.get("text") or "").strip() for item in whisper_segments
-        )
+        whisper_text = " ".join(str(item.get("text") or "").strip() for item in whisper_segments)
         indic_text = str(indic.get("transcript_text") or "")
         _write_transcript(args.whisper_output, whisper_segments, args.start_seconds)
         _write_transcript(args.indic_output, indic_segments, args.start_seconds)
@@ -217,12 +226,8 @@ def main() -> int:
                 "language_detected": whisper.get("language"),
                 "languages_detected": whisper.get("languages_detected", []),
                 "transcript_char_count": len(whisper_text),
-                "reference_evaluation": _reference_metrics(
-                    args.reference_transcript, whisper_text
-                ),
-                "transcript_output": (
-                    str(args.whisper_output) if args.whisper_output else None
-                ),
+                "reference_evaluation": _reference_metrics(args.reference_transcript, whisper_text),
+                "transcript_output": (str(args.whisper_output) if args.whisper_output else None),
                 "performance": whisper.get("performance", {}),
             },
             "indicconformer": {
@@ -237,9 +242,7 @@ def main() -> int:
                 "reference_evaluation": _reference_metrics(
                     args.indic_reference_transcript, indic_text
                 ),
-                "transcript_output": (
-                    str(args.indic_output) if args.indic_output else None
-                ),
+                "transcript_output": (str(args.indic_output) if args.indic_output else None),
                 "timestamp_precision": indic.get("timestamp_precision"),
             },
             "total_elapsed_seconds": round(total_elapsed, 3),
@@ -258,13 +261,12 @@ def main() -> int:
             "available_ram_before_mb": round(available_before_mb, 1),
             "minimum_available_ram_mb": (
                 round(resources.minimum_available_ram_mb, 1)
-                if resources.minimum_available_ram_mb is not None else None
+                if resources.minimum_available_ram_mb is not None
+                else None
             ),
             "rss_before_mb": round(rss_before_mb, 1),
             "peak_rss_mb": (
-                round(resources.peak_rss_mb, 1)
-                if resources.peak_rss_mb is not None
-                else None
+                round(resources.peak_rss_mb, 1) if resources.peak_rss_mb is not None else None
             ),
             "resource_sample_count": resources.samples,
             "resource_sample_interval_ms": 100,

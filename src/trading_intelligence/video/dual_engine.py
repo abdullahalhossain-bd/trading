@@ -122,9 +122,7 @@ def build_hindi_alignment_review(
         precision = shared_count / len(hindi_tokens) if hindi_tokens else 0.0
         recall = shared_count / len(whisper_tokens) if whisper_tokens else 0.0
         lexical_f1 = (
-            round(2 * precision * recall / (precision + recall), 4)
-            if precision + recall
-            else None
+            round(2 * precision * recall / (precision + recall), 4) if precision + recall else None
         )
         covered_ms = _union_duration_ms([(item[2], item[3]) for item in matches])
         window_ms = int(end) - int(start)

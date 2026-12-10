@@ -49,3 +49,13 @@ A memory lookup is enabled only when video metadata explicitly supplies both `sy
 Progress counters include `ai_frames_reused_from_memory`, plus `zone_memory_enabled`, symbol, and timeframe. Reused frames are not counted as AI requests or as lines sent to AI.
 
 The registry is local to this application storage directory. The current implementation serializes concurrent threads in one process and writes atomically; multi-process distributed locking and price-scale-aware matching are future hardening work. The exact geometry fingerprint is deliberately conservative, so it may miss visually equivalent charts rather than risk reusing the wrong zone.
+
+
+## Live dashboard
+
+The API serves a small live dashboard at
+`GET /api/v1/videos/{video_id}/zone-dashboard`. It polls the existing progress
+endpoint every two seconds and displays local frame inspections, line candidates,
+lines sent/not sent to vision, AI request outcomes, detected zones, and Zone Memory
+reuse. The dashboard is intentionally served by FastAPI because this repository
+currently has no separate web frontend package.

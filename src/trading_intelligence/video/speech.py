@@ -207,7 +207,17 @@ def transcribe_audio(
     acquire_asr_slot()
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
-            chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+            if checkpoint_dir is not None:
+                from trading_intelligence.video.audio import extract_audio_chunks
+
+                chunk_manifest = extract_audio_chunks(
+                    audio_path,
+                    Path(checkpoint_dir) / "audio_chunks",
+                    chunk_seconds=chunk_seconds,
+                )
+                chunks = [Path(item["path"]) for item in chunk_manifest["chunks"]]
+            else:
+                chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
             active_checkpoint_dir = None
             if checkpoint_dir is not None:
                 fingerprint = _audio_fingerprint(audio_path)

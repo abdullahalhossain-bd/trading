@@ -61,6 +61,8 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     audio_path.write_bytes(b"stable audio fixture")
     checkpoint_dir = tmp_path / "checkpoints"
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    for chunk_path in chunks:
+        chunk_path.write_bytes(b"chunk fixture")
     monkeypatch.setattr(
         audio,
         "extract_audio_chunks",

@@ -11,7 +11,7 @@
 7. Ask an optional vision model only for ambiguous/conflicting visual evidence. Local Ollama is the default; OpenRouter is an explicitly selected alternative.
 8. Store all observations, references, explanations and unresolved conflicts in the research report. Do not silently turn model explanations into ground truth.
 
-Transcript analysis and frame inspection are independent streams and should continue as their artifacts become available; the evidence ledger is their synchronized join point. Long-running model calls must not block local transcript/frame processing.
+After frame extraction, local ASR and multimodal frame/chart analysis run concurrently. Transcript terminology analysis starts as soon as ASR finishes while frame analysis continues. The evidence ledger is their synchronized join point. Long-running model calls must not block local transcript/frame processing.
 
 ## Project-owned knowledge
 
@@ -30,6 +30,8 @@ The existing `trading_intelligence.market_structure` engine already implements:
 - Internal: 1 left / 1 right confirmed pivots; smaller-scale BOS candidates are labelled I-BOS candidates.
 - External: 3 left / 3 right confirmed pivots.
 - MSS is only a candidate when an opposing-side sweep, same-direction displacement and subsequent CHoCH occur in that order.
+- Premium/discount is calculated only from explicitly supplied dealing-range anchors.
+- Fibonacci retracement values are calculated only from two explicit swing anchors and supplied ratios.
 
 These are project heuristics, not universal ICT definitions. Strategy-specific rules should override generic definitions. The project does not yet infer Fibonacci anchors from a ratio label; explicit swing anchors are required.
 
@@ -39,12 +41,12 @@ A chart level's exact price must come from the visible chart price axis, not fro
 1. OCR the right-side axis labels with their pixel Y positions.
 2. Reject duplicate/conflicting rows and outliers; require at least three distinct, vertically separated anchors.
 3. Fit the price-per-pixel mapping and retain residuals, inlier ratio and rejected anchors.
-4. Convert the detected horizontal line's pixel Y to price using the calibrated axis mapping.
+4. Convert the detected horizontal line's normalized pixel Y to a price candidate using the calibrated axis mapping. The mapping is applied to horizontal geometry and AI-described zone coordinates without overwriting the original model/OCR values.
 5. Require human visual review before treating the mapping as verified.
 
 The current calibration is linear. Logarithmic scales, chart rescaling, cropped axes, mixed panels and non-price overlays must be detected or left unresolved; do not force a linear mapping.
 
-Historical candles are independent time-aligned context. They can corroborate the price/time region and show OHLC movement, but they cannot replace axis calibration or supply an exact price for an arbitrary drawn line. Use the previous fully closed candle for no-look-ahead comparisons. The candle containing the frame timestamp is context only because its final high/low/close may occur later.
+Historical candles are independent time-aligned context. They can corroborate the price/time region and show OHLC movement, but they cannot replace axis calibration or supply an exact price for an arbitrary drawn line. Exact drawn-level candidates come from the chart's calibrated right price axis. Use the previous fully closed candle for no-look-ahead comparisons. The candle containing the frame timestamp is context only because its final high/low/close may occur later.
 
 ## AI policy
 

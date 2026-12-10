@@ -13,9 +13,7 @@ from trading_intelligence.video.stage_checkpoints import get_stage_snapshot
 router = APIRouter(prefix="/api/v1/videos", tags=["video-processing"])
 
 
-def _job_payload(
-    job: VideoProcessingJob | None, session: Session | None = None
-) -> dict | None:
+def _job_payload(job: VideoProcessingJob | None, session: Session | None = None) -> dict | None:
     if job is None:
         return None
     return {

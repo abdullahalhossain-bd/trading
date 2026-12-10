@@ -408,6 +408,15 @@ def transcribe_audio(
             ) from exc
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
+        # Drop references held by the completed futures and submit closure before
+        # checking the cache. Otherwise the local model reference can keep the
+        # native CTranslate2 allocation alive after the cache is cleared.
+        try:
+            futures.clear()
+        except UnboundLocalError:
+            pass
+        submit_available = None
+        model = None
         try:
             release_whisper_model_cache_if_memory_low(min_available_ram_mb)
         finally:

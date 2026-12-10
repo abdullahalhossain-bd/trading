@@ -65,6 +65,21 @@ Retry after a failure:
 Only import videos you have permission to download and store. Public URLs do not
 guarantee that yt-dlp can access the streams.
 
+
+## Live-stream boundary
+
+The current YouTube importer is an **offline replay importer**, not a real-time
+live-stream capture service. It downloads an eligible recording first and only
+then queues the media pipeline. Active live streams and upcoming broadcasts are
+rejected explicitly so an unbounded live download cannot be mistaken for a
+completed video-analysis job. Import the replay after the broadcast ends.
+
+Real-time live analysis still requires a separate stream recorder/segmenter,
+bounded rolling audio/video buffers, synchronized event-time processing,
+late-event handling, stale-feed detection, and a durable worker queue. Until
+that path has passed end-to-end latency and fault-injection tests, live trading
+signals and order execution must remain disabled.
+
 ## Reliability boundary
 
 The current worker uses FastAPI in-process background tasks. It is not a durable

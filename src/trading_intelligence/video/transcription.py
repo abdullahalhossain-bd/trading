@@ -102,6 +102,10 @@ def transcribe_video(
         "chunk_count": len(result.get("chunk_languages", [])),
         "checkpointing": "enabled",
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
+        "chunk_progress": {
+            str(index): {"status": "completed"}
+            for index in range(len(result.get("chunk_languages", [])))
+        },
     }
     video.language = result["language"]
     video.metadata_json = updated_metadata

@@ -77,10 +77,7 @@ def main() -> None:
         f"{bundle['symbol']} -> {args.output}"
     )
     for timeframe, report in bundle["data_quality"].items():
-        print(
-            f"  {timeframe}: {report['candle_count']} candles, "
-            f"{report['gap_count']} gap(s)"
-        )
+        print(f"  {timeframe}: {report['candle_count']} candles, {report['gap_count']} gap(s)")
 
 
 if __name__ == "__main__":

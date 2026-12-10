@@ -115,6 +115,7 @@ def _progress(
             }
         state["finished_at"] = now_iso
         state["stage_started_at"] = None
+        video.status = "processing_failed"
     state["stage_metrics"] = metrics
 
     metadata["automatic_processing"] = state
@@ -123,7 +124,7 @@ def _progress(
 
 
 def process_video_pipeline(video_id: int) -> None:
-    """Run implemented stages; market matching remains a review milestone."""
+    """Run media-analysis stages; broker reconciliation remains an explicit gate."""
     from trading_intelligence.api.routes import (
         analyze_stored_transcript,
         analyze_video_chart_frame,
@@ -242,6 +243,9 @@ def process_video_pipeline(video_id: int) -> None:
                 state["ocr_frame_latency"]["selection_policy"] = "regular_plus_visual_events"
                 state["ocr_frame_latency"]["failed_frames"] = len(ocr_errors)
                 state["ocr_frame_latency"]["processed_frames"] = len(ocr_durations_ms)
+                state["ocr_frame_latency"]["quality_status"] = (
+                    "partial" if ocr_errors else "completed"
+                )
                 video.metadata_json = metadata
                 session.commit()
 
@@ -343,6 +347,7 @@ def process_video_pipeline(video_id: int) -> None:
                 "stage_started_at": None,
                 "total_processing_ms": round((perf_counter() - pipeline_started) * 1000, 3),
                 "ocr_errors": ocr_errors,
+                "quality_status": "partial" if ocr_errors else "completed",
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),
                 "next_required": [
@@ -350,6 +355,14 @@ def process_video_pipeline(video_id: int) -> None:
                     "match_chart_candles_against_MT5_history",
                     "verify_trade_evidence_before_strategy_learning",
                 ],
+                "downstream_gates": {
+                    "market_time_mapping": "blocked_missing_verified_chart_time",
+                    "mt5_reconciliation": "blocked_missing_broker_history",
+                    "strategy_research": "blocked_until_market_reconciliation",
+                    "backtest": "blocked_until_validated_strategy_rules",
+                    "paper_trading": "disabled",
+                    "live_execution": "disabled",
+                },
             }
             video.metadata_json = metadata
             video.status = "needs_review"

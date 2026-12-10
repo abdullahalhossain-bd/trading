@@ -40,9 +40,7 @@ def _validate_utc_candles(
                 f"{timeframe}: candle {index} timestamp is not ISO-8601."
             ) from exc
         if stamp.tzinfo is None or stamp.utcoffset() != UTC.utcoffset(stamp):
-            raise MarketDataBundleError(
-                f"{timeframe}: candle {index} timestamp must be UTC."
-            )
+            raise MarketDataBundleError(f"{timeframe}: candle {index} timestamp must be UTC.")
     if imported.get("candle_count") != len(candles):
         raise MarketDataBundleError(f"{timeframe}: candle_count does not match candles.")
     return candles

@@ -9,12 +9,19 @@ from trading_intelligence.video import audio, speech
 
 
 @pytest.fixture(autouse=True)
-def reset_whisper_model_cache():
-    from trading_intelligence.video.speech_runtime import clear_whisper_model_cache
+def reset_whisper_model_cache(monkeypatch):
+    from types import SimpleNamespace
 
-    clear_whisper_model_cache()
+    from trading_intelligence.video import speech_runtime
+
+    speech_runtime.clear_whisper_model_cache()
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=8 * 1024 * 1024 * 1024),
+    )
     yield
-    clear_whisper_model_cache()
+    speech_runtime.clear_whisper_model_cache()
 
 
 def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Path) -> None:

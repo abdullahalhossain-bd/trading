@@ -6,6 +6,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.core.settings import get_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -108,8 +110,9 @@ def extract_frames(
     *,
     fps: float = 0.2,
     max_frames: int = 500,
-    timeout_seconds: int = 180,
+    timeout_seconds: int | None = None,
     chunk_frames: int = 300,
+    threads: int | None = None,
 ) -> list[Path]:
     """Extract frames in bounded, resumable chunks without deleting completed frames.
 
@@ -125,6 +128,12 @@ def extract_frames(
         raise ValueError("timeout_seconds must be positive.")
     if not 1 <= chunk_frames <= 1000:
         raise ValueError("chunk_frames must be between 1 and 1000.")
+
+    settings = get_settings()
+    timeout = settings.video_ffmpeg_timeout_seconds if timeout_seconds is None else timeout_seconds
+    thread_count = settings.video_ffmpeg_threads if threads is None else threads
+    if thread_count < 1 or thread_count > 16:
+        raise ValueError("threads must be between 1 and 16.")
 
     binary = _require_binary("ffmpeg")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -153,6 +162,8 @@ def extract_frames(
                 str(requested),
                 "-q:v",
                 "2",
+                "-threads",
+                str(thread_count),
                 "-y",
                 str(pattern),
             ]
@@ -162,7 +173,7 @@ def extract_frames(
                     check=False,
                     capture_output=True,
                     text=True,
-                    timeout=timeout_seconds,
+                    timeout=timeout,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise MediaProcessingError(

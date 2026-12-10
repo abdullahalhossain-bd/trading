@@ -125,3 +125,21 @@ def test_cached_model_still_obeys_current_memory_floor(monkeypatch):
         speech_runtime.get_whisper_model("base", **kwargs)
     assert len(calls) == 1
     speech_runtime.clear_whisper_model_cache()
+
+
+
+def test_ensure_available_ram_reports_current_memory_and_fails_closed(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=2 * 1024 * 1024 * 1024),
+    )
+    assert speech_runtime.ensure_available_ram(1536) == 2048
+
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=512 * 1024 * 1024),
+    )
+    with pytest.raises(speech_runtime.InsufficientMemoryError, match="paused"):
+        speech_runtime.ensure_available_ram(1536)

@@ -1348,6 +1348,14 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         stage_status=chunk_status,
                     )
                 except Exception as exc:
+                    if job_id is not None:
+                        with factory() as stage_session:
+                            fail_stage(
+                                stage_session,
+                                job_id,
+                                "multimodal_chunks",
+                                str(exc),
+                            )
                     if stream_error is None:
                         stream_error = exc
                         failed_stream_stage = "multimodal_chunks"

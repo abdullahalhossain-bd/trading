@@ -26,6 +26,7 @@ from trading_intelligence.video.frame_timeline import (
 )
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,

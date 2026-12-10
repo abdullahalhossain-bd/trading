@@ -42,6 +42,7 @@ from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
 
+
 def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
     """Insert or update an event by its deterministic idempotency key."""
     key = event.idempotency_key
@@ -75,6 +76,7 @@ def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
         if existing is None:
             raise
         return update_existing(existing)
+
 
 STAGES = [
     "probe",

@@ -3,8 +3,9 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +18,17 @@ class SpeechRecognitionError(RuntimeError):
     """Raised when speech recognition fails."""
 
 
+class SpeechRecognitionBusyError(SpeechRecognitionError):
+    """Raised when another process already owns the local ASR slot."""
+
+
+class InsufficientMemoryError(SpeechRecognitionError):
+    """Raised when available RAM is below the configured ASR safety floor."""
+
+
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
-DEFAULT_PARALLEL_WORKERS = 2
+DEFAULT_PARALLEL_WORKERS = 1
 TRADING_TERMINOLOGY_PROMPT = (
     "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
     "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
@@ -120,22 +129,42 @@ def _transcribe_chunk(
     *,
     language: str | None,
     beam_size: int,
+    vad_filter: bool = True,
+    min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
-    segments_iter, info = model.transcribe(
-        str(chunk_path),
-        language=language,
-        beam_size=beam_size,
-        vad_filter=True,
-        word_timestamps=False,
-        initial_prompt=TRADING_TERMINOLOGY_PROMPT,
-        condition_on_previous_text=False,
-    )
+
+    def run(candidate_language: str | None):
+        from trading_intelligence.video.speech_runtime import ensure_available_ram
+
+        ensure_available_ram(min_available_ram_mb)
+        iterator, detected = model.transcribe(
+            str(chunk_path),
+            language=candidate_language,
+            beam_size=beam_size,
+            vad_filter=vad_filter,
+            word_timestamps=False,
+            initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+            condition_on_previous_text=False,
+        )
+        return list(iterator), detected
+
+    raw_segments, info = run(language)
+    language_fallback = False
+    if language is not None and float(info.language_probability) < 0.55:
+        auto_segments, auto_info = run(None)
+        if (
+            auto_segments
+            and float(auto_info.language_probability) >= float(info.language_probability) + 0.15
+        ):
+            raw_segments, info = auto_segments, auto_info
+            language_fallback = True
     offset_ms = chunk_index * chunk_seconds * 1000
     segments = [
         {
             "start_ms": max(0, offset_ms + round(segment.start * 1000)),
             "end_ms": max(0, offset_ms + round(segment.end * 1000)),
+            "timestamp_basis": "video_playback_time",
             "text": segment.text.strip(),
             "chunk_index": chunk_index,
             "language": info.language,
@@ -143,11 +172,12 @@ def _transcribe_chunk(
             "avg_logprob": segment.avg_logprob,
             "no_speech_prob": segment.no_speech_prob,
         }
-        for segment in segments_iter
+        for segment in raw_segments
     ]
     return {
         "language": info.language,
         "language_probability": info.language_probability,
+        "language_fallback": language_fallback,
         "segments": segments,
     }
 
@@ -165,6 +195,8 @@ def transcribe_audio(
     cpu_threads: int = 6,
     parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    vad_filter: bool = True,
+    min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
 
@@ -182,16 +214,36 @@ def transcribe_audio(
         raise ValueError("cpu_threads must be between 1 and 8.")
     if not 1 <= parallel_workers <= 12:
         raise ValueError("parallel_workers must be between 1 and 12.")
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as exc:
-        raise SpeechRecognitionUnavailableError(
-            'Speech dependencies are missing. Install with: pip install -e ".[speech]"'
-        ) from exc
+    if min_available_ram_mb < 256:
+        raise ValueError("min_available_ram_mb must be at least 256.")
+    from trading_intelligence.video.speech_runtime import (
+        acquire_asr_slot,
+        clear_whisper_model_cache,
+        get_whisper_model,
+        release_asr_slot,
+        release_whisper_model_cache_if_memory_low,
+    )
 
+    started_at = time.perf_counter()
+    model_load_seconds = 0.0
+    inference_seconds = 0.0
+    chunking_seconds = 0.0
+    acquire_asr_slot()
     try:
+        chunking_started = time.perf_counter()
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
-            chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+            if checkpoint_dir is not None:
+                from trading_intelligence.video.audio import extract_audio_chunks
+
+                chunk_manifest = extract_audio_chunks(
+                    audio_path,
+                    Path(checkpoint_dir) / "audio_chunks",
+                    chunk_seconds=chunk_seconds,
+                )
+                chunks = [Path(item["path"]) for item in chunk_manifest["chunks"]]
+            else:
+                chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+            chunking_seconds = time.perf_counter() - chunking_started
             active_checkpoint_dir = None
             if checkpoint_dir is not None:
                 fingerprint = _audio_fingerprint(audio_path)
@@ -205,6 +257,8 @@ def transcribe_audio(
                         "chunk_seconds": chunk_seconds,
                         "beam_size": beam_size,
                         "cpu_threads": cpu_threads,
+                        "parallel_workers": parallel_workers,
+                        "vad_filter": vad_filter,
                         "prompt_version": "trading_terminology_prompt_v1",
                     },
                     sort_keys=True,
@@ -223,6 +277,10 @@ def transcribe_audio(
                 checkpoint = (
                     _read_chunk_checkpoint(checkpoint_path) if checkpoint_path is not None else None
                 )
+                if checkpoint is not None and checkpoint.get("chunk_sha256") != _audio_fingerprint(
+                    chunk_path
+                ):
+                    checkpoint = None
                 if checkpoint is not None:
                     chunk_results[chunk_index] = checkpoint
                 else:
@@ -242,50 +300,70 @@ def transcribe_audio(
                 )
 
             if pending:
-                model = WhisperModel(
+                model_load_started = time.perf_counter()
+                model = get_whisper_model(
                     model_size,
                     device=device,
                     compute_type=compute_type,
                     cpu_threads=cpu_threads,
-                    num_workers=parallel_workers,
+                    parallel_workers=parallel_workers,
+                    min_available_ram_mb=min_available_ram_mb,
                 )
+                model_load_seconds = time.perf_counter() - model_load_started
+                inference_started = time.perf_counter()
                 with ThreadPoolExecutor(max_workers=parallel_workers) as executor:
-                    futures = {
-                        executor.submit(
-                            _transcribe_chunk,
-                            model,
-                            chunk_path,
-                            chunk_index,
-                            chunk_seconds,
-                            language=language,
-                            beam_size=beam_size,
-                        ): (chunk_index, checkpoint_path)
-                        for chunk_index, (chunk_path, checkpoint_path) in pending.items()
-                    }
-                    for future in as_completed(futures):
-                        chunk_index, checkpoint_path = futures[future]
-                        result = future.result()
-                        chunk_results[chunk_index] = result
-                        if checkpoint_path is not None:
-                            _write_chunk_checkpoint(checkpoint_path, result)
-                        if progress_callback is not None:
-                            progress_callback(
-                                {
-                                    "status": (
-                                        "completed"
-                                        if len(chunk_results) == len(chunks)
-                                        else "running"
-                                    ),
-                                    "total_chunks": len(chunks),
-                                    "completed_chunks": len(chunk_results),
-                                    "completed_chunk_indices": sorted(chunk_results),
-                                    "parallel_workers": parallel_workers,
-                                    "chunk_seconds": chunk_seconds,
-                                    "progress_percent": round(
-                                        100 * len(chunk_results) / len(chunks)
-                                    ),
-                                }
+                    pending_items = iter(pending.items())
+                    futures = {}
+
+                    def submit_available() -> None:
+                        while len(futures) < parallel_workers:
+                            try:
+                                chunk_index, (chunk_path, checkpoint_path) = next(pending_items)
+                            except StopIteration:
+                                return
+                            future = executor.submit(
+                                _transcribe_chunk,
+                                model,
+                                chunk_path,
+                                chunk_index,
+                                chunk_seconds,
+                                language=language,
+                                beam_size=beam_size,
+                                vad_filter=vad_filter,
+                                min_available_ram_mb=min_available_ram_mb,
                             )
+                            futures[future] = (chunk_index, checkpoint_path)
+
+                    submit_available()
+                    while futures:
+                        completed, _ = wait(futures, return_when=FIRST_COMPLETED)
+                        for future in completed:
+                            chunk_index, checkpoint_path = futures.pop(future)
+                            result = future.result()
+                            if checkpoint_path is not None:
+                                result["chunk_sha256"] = _audio_fingerprint(pending[chunk_index][0])
+                                _write_chunk_checkpoint(checkpoint_path, result)
+                            chunk_results[chunk_index] = result
+                            if progress_callback is not None:
+                                progress_callback(
+                                    {
+                                        "status": (
+                                            "completed"
+                                            if len(chunk_results) == len(chunks)
+                                            else "running"
+                                        ),
+                                        "total_chunks": len(chunks),
+                                        "completed_chunks": len(chunk_results),
+                                        "completed_chunk_indices": sorted(chunk_results),
+                                        "parallel_workers": parallel_workers,
+                                        "chunk_seconds": chunk_seconds,
+                                        "progress_percent": round(
+                                            100 * len(chunk_results) / len(chunks)
+                                        ),
+                                    }
+                                )
+                        submit_available()
+                inference_seconds = time.perf_counter() - inference_started
 
             all_segments: list[dict[str, Any]] = []
             language_observations: list[dict[str, Any]] = []
@@ -300,14 +378,49 @@ def transcribe_audio(
                         "chunk_index": chunk_index,
                         "language": info_language,
                         "language_probability": info_probability,
+                        "language_fallback": bool(result.get("language_fallback")),
                     }
                 )
                 if chunk_index == 0 or detected_language is None:
                     detected_language = info_language
-                    language_probability = info_probability
                 all_segments.extend(result["segments"])
+            language_probability = sum(
+                item["language_probability"] for item in language_observations
+            ) / len(language_observations)
+    except SpeechRecognitionUnavailableError:
+        raise
+    except (SpeechRecognitionBusyError, InsufficientMemoryError):
+        clear_whisper_model_cache()
+        raise
+    except MemoryError as exc:
+        clear_whisper_model_cache()
+        raise InsufficientMemoryError(
+            "The ASR runtime ran out of memory. Close memory-heavy applications and retry."
+        ) from exc
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        clear_whisper_model_cache()
+        message = str(exc)
+        memory_error_tokens = ("mkl_malloc", "out of memory", "bad_alloc")
+        if any(token in message.casefold() for token in memory_error_tokens):
+            raise InsufficientMemoryError(
+                "The ASR runtime could not allocate enough memory. Close memory-heavy "
+                "applications, keep one ASR worker, and retry."
+            ) from exc
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
+    finally:
+        # Drop references held by the completed futures and submit closure before
+        # checking the cache. Otherwise the local model reference can keep the
+        # native CTranslate2 allocation alive after the cache is cleared.
+        try:
+            futures.clear()
+        except UnboundLocalError:
+            pass
+        submit_available = None
+        model = None
+        try:
+            release_whisper_model_cache_if_memory_low(min_available_ram_mb)
+        finally:
+            release_asr_slot()
 
     return {
         "language": detected_language or "unknown",
@@ -315,5 +428,17 @@ def transcribe_audio(
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
         "parallel_workers": parallel_workers,
+        "vad_filter": vad_filter,
+        "performance": {
+            "chunking_seconds": round(chunking_seconds, 3),
+            "model_load_seconds": round(model_load_seconds, 3),
+            "inference_seconds": round(inference_seconds, 3),
+            "total_seconds": round(time.perf_counter() - started_at, 3),
+        },
+        "language_fallback_count": sum(
+            1 for item in language_observations if item["language_fallback"]
+        ),
+        "languages_detected": sorted({item["language"] for item in language_observations}),
+        "timeline": {"origin": "source_video_start", "unit": "milliseconds"},
         "segments": all_segments,
     }

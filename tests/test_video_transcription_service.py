@@ -1,4 +1,8 @@
+import wave
 from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
 
 from trading_intelligence.video import transcription
 
@@ -39,7 +43,11 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
 
     def fake_extract_audio(source_path, output_path):
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_bytes(b"wav")
+        with wave.open(str(output_path), "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(16000)
+            wav_file.writeframes(b"\\x01\\x00" * 16000)
         return output_path
 
     def fake_transcribe_audio(audio_path, **kwargs):
@@ -64,7 +72,9 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
             speech_chunk_seconds=300,
             speech_beam_size=1,
             speech_cpu_threads=6,
-            speech_parallel_workers=2,
+            speech_parallel_workers=1,
+            speech_vad_filter=True,
+            speech_min_available_ram_mb=1536,
         ),
     )
 
@@ -79,13 +89,78 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "chunk_seconds": 300,
         "beam_size": 1,
         "cpu_threads": 6,
-        "parallel_workers": 2,
+        "parallel_workers": 1,
+        "vad_filter": True,
+        "min_available_ram_mb": 1536,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"
     assert result["segment_count"] == 1
+    assert result["status"] == "completed"
     assert session.committed is True
     assert video.metadata_json["transcription"]["model"] == "base"
     assert video.metadata_json["transcription"]["chunk_count"] == 1
     assert video.metadata_json["transcription"]["checkpointing"] == "enabled"
     assert (storage_root / "processed/video_7/audio/transcript.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_status"),
+    [
+        (transcription.InsufficientMemoryError, 503),
+        (transcription.SpeechRecognitionBusyError, 409),
+    ],
+)
+def test_transcribe_video_maps_asr_admission_errors(
+    tmp_path, monkeypatch, error_type, expected_status
+):
+    video = SimpleNamespace(
+        id=8,
+        storage_uri="local-video://sample.mp4",
+        metadata_json={},
+        language=None,
+    )
+    session = _Session(video)
+    storage_root = tmp_path / "videos"
+    storage_root.mkdir()
+
+    class _Storage:
+        root = storage_root
+
+        def resolve_uri(self, _uri):
+            return tmp_path / "source.mp4"
+
+    def fake_extract_audio(_source_path, output_path):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with wave.open(str(output_path), "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(16000)
+            wav_file.writeframes(b"\x01\x00" * 16000)
+        return output_path
+
+    def fail_transcription(*_args, **_kwargs):
+        raise error_type("ASR admission blocked")
+
+    monkeypatch.setattr(transcription, "VideoStorage", _Storage)
+    monkeypatch.setattr(transcription, "extract_audio", fake_extract_audio)
+    monkeypatch.setattr(transcription, "transcribe_audio", fail_transcription)
+    monkeypatch.setattr(
+        transcription,
+        "get_settings",
+        lambda: SimpleNamespace(
+            speech_device="cpu",
+            speech_compute_type="int8",
+            speech_chunk_seconds=300,
+            speech_beam_size=1,
+            speech_cpu_threads=6,
+            speech_parallel_workers=1,
+            speech_vad_filter=True,
+            speech_min_available_ram_mb=1536,
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        transcription.transcribe_video(video.id, session, model_size="base")
+
+    assert error.value.status_code == expected_status

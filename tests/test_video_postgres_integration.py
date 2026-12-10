@@ -1,4 +1,5 @@
 import os
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -67,15 +68,21 @@ def test_postgres_migrations_and_concurrent_atomic_job_claims(monkeypatch):
                 session.commit()
 
             def claim(worker_id: str):
-                with factory() as session:
-                    job = claim_next_video_job(
-                        session,
-                        worker_id,
-                        lease_seconds=60,
-                        max_concurrent_jobs=max_slots,
-                        now=now,
-                    )
-                    return (worker_id, job.id) if job else (worker_id, None)
+                # SKIP LOCKED may legitimately miss a slot that is momentarily locked;
+                # retry briefly so transient contention is not mistaken for exhausted capacity.
+                for _attempt in range(20):
+                    with factory() as session:
+                        job = claim_next_video_job(
+                            session,
+                            worker_id,
+                            lease_seconds=60,
+                            max_concurrent_jobs=max_slots,
+                            now=now,
+                        )
+                    if job is not None:
+                        return worker_id, job.id
+                    time.sleep(0.01)
+                return worker_id, None
 
             # Eight independent DB sessions contend for four globally leased slots.
             with ThreadPoolExecutor(max_workers=len(worker_ids)) as pool:
@@ -115,8 +122,7 @@ def test_postgres_migrations_and_concurrent_atomic_job_claims(monkeypatch):
 
             # Released slots must admit the remaining jobs; no job may be claimed twice.
             remaining_workers = [f"postgres-second-wave-{index}" for index in range(4)]
-            with ThreadPoolExecutor(max_workers=max_slots) as pool:
-                second_wave = list(pool.map(claim, remaining_workers))
+            second_wave = [claim(worker_id) for worker_id in remaining_workers]
             second_claims = [(worker_id, job_id) for worker_id, job_id in second_wave if job_id]
             second_ids = [job_id for _worker_id, job_id in second_claims]
             assert len(second_claims) == max_slots

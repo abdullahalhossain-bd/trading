@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import math
+import wave
+
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +15,8 @@ from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
 from trading_intelligence.video.speech import (
+    InsufficientMemoryError,
+    SpeechRecognitionBusyError,
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
     transcribe_audio,
@@ -28,6 +34,84 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     metadata["transcription"] = transcription
     video.metadata_json = metadata
     session.commit()
+
+
+def _validate_transcript(result: dict, audio_duration: float) -> dict:
+    """Attach deterministic timestamp and transcript-quality diagnostics."""
+    segments = result.get("segments") or []
+    warnings: list[str] = []
+    invalid_timestamps = 0
+    overlaps = 0
+    duplicates = 0
+    empty_segments = 0
+    previous_end = -1
+    previous_text = ""
+    for segment in segments:
+        start, end = segment.get("start_ms"), segment.get("end_ms")
+        text = " ".join(str(segment.get("text") or "").casefold().split())
+        valid = (
+            isinstance(start, (int, float))
+            and isinstance(end, (int, float))
+            and math.isfinite(float(start))
+            and math.isfinite(float(end))
+            and start >= 0
+            and end > start
+            and end <= audio_duration * 1000 + 500
+        )
+        if not valid:
+            invalid_timestamps += 1
+        elif start < previous_end:
+            overlaps += 1
+        if not text:
+            empty_segments += 1
+        if text and text == previous_text:
+            duplicates += 1
+        if isinstance(end, (int, float)):
+            previous_end = max(previous_end, end)
+        if text:
+            previous_text = text
+    if not segments:
+        warnings.append("empty_transcript")
+    if invalid_timestamps:
+        warnings.append("invalid_timestamps")
+    if overlaps:
+        warnings.append("overlapping_segments")
+    if duplicates:
+        warnings.append("consecutive_duplicate_segments")
+    if empty_segments:
+        warnings.append("empty_segments")
+    logprobs = [
+        float(segment["avg_logprob"])
+        for segment in segments
+        if isinstance(segment.get("avg_logprob"), (int, float))
+    ]
+    no_speech = [
+        float(segment["no_speech_prob"])
+        for segment in segments
+        if isinstance(segment.get("no_speech_prob"), (int, float))
+    ]
+    mean_logprob = sum(logprobs) / len(logprobs) if logprobs else None
+    mean_no_speech = sum(no_speech) / len(no_speech) if no_speech else None
+    if mean_logprob is not None and mean_logprob < -1.0:
+        warnings.append("low_average_log_probability")
+    if mean_no_speech is not None and mean_no_speech > 0.5:
+        warnings.append("high_no_speech_probability")
+    quality = {
+        "audio_duration_seconds": round(audio_duration, 3),
+        "segment_count": len(segments),
+        "invalid_timestamp_count": invalid_timestamps,
+        "overlap_count": overlaps,
+        "consecutive_duplicate_count": duplicates,
+        "empty_segment_count": empty_segments,
+        "mean_avg_logprob": round(mean_logprob, 4) if mean_logprob is not None else None,
+        "mean_no_speech_probability": (
+            round(mean_no_speech, 4) if mean_no_speech is not None else None
+        ),
+        "warnings": warnings,
+    }
+    result["quality"] = quality
+    result["status"] = "completed_needs_review" if warnings else "completed"
+    return result
 
 
 def transcribe_video(
@@ -49,6 +133,13 @@ def transcribe_video(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
         audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
+        with wave.open(str(audio_path), "rb") as audio_file:
+            audio_duration = audio_file.getnframes() / audio_file.getframerate()
+        audio_metadata_path = audio_path.with_suffix(".metadata.json")
+        try:
+            audio_metadata = json.loads(audio_metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            audio_metadata = None
         settings = get_settings()
         result = transcribe_audio(
             audio_path,
@@ -61,12 +152,17 @@ def transcribe_video(
             beam_size=settings.speech_beam_size,
             cpu_threads=settings.speech_cpu_threads,
             parallel_workers=settings.speech_parallel_workers,
+            vad_filter=settings.speech_vad_filter,
+            min_available_ram_mb=settings.speech_min_available_ram_mb,
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
+        result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except SpeechRecognitionUnavailableError as exc:
+    except (SpeechRecognitionUnavailableError, InsufficientMemoryError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SpeechRecognitionBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
@@ -81,18 +177,30 @@ def transcribe_video(
         "path": audio_path.relative_to(storage.root).as_posix(),
         "sample_rate_hz": 16000,
         "channels": 1,
+        "duration_seconds": round(audio_duration, 3),
+        "source_metadata": audio_metadata,
     }
     updated_metadata["transcription"] = {
-        "status": "completed",
+        "status": result["status"],
+        "quality": result["quality"],
         "model": model_size,
         "beam_size": settings.speech_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
         "parallel_workers": settings.speech_parallel_workers,
+        "vad_filter": settings.speech_vad_filter,
+        "min_available_ram_mb": settings.speech_min_available_ram_mb,
         "chunk_seconds": settings.speech_chunk_seconds,
         "language": result["language"],
         "language_probability": result["language_probability"],
+        "languages_detected": result.get("languages_detected", [result["language"]]),
+        "language_fallback_count": result.get("language_fallback_count", 0),
+        "timeline": result.get(
+            "timeline", {"origin": "source_video_start", "unit": "milliseconds"}
+        ),
+        "chunk_languages": result.get("chunk_languages", []),
         "segment_count": len(result["segments"]),
         "chunk_count": len(result.get("chunk_languages", [])),
+        "performance": result.get("performance", {}),
         "checkpointing": "enabled",
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "chunk_progress": {
@@ -117,6 +225,7 @@ def transcribe_video(
             "language": result["language"],
             "segment_count": len(result["segments"]),
             "chunk_count": len(result.get("chunk_languages", [])),
+            "performance": result.get("performance", {}),
         },
     )
     try:
@@ -132,11 +241,13 @@ def transcribe_video(
         raise
     return {
         "video_id": video.id,
-        "status": "completed",
+        "status": result["status"],
+        "quality": result["quality"],
         "model": model_size,
         "language": result["language"],
         "language_probability": result["language_probability"],
         "segment_count": len(result["segments"]),
+        "performance": result.get("performance", {}),
         "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
         "segments": result["segments"],
     }

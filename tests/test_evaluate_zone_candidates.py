@@ -76,3 +76,41 @@ def test_discover_frames_rejects_missing_directory(tmp_path):
         assert "does not exist" in str(exc)
     else:
         raise AssertionError("Expected missing frame directory to fail")
+
+
+def test_evaluate_frames_attaches_timestamp_aligned_transcript_context(tmp_path, monkeypatch):
+    (tmp_path / "frame_000071.jpg").write_bytes(b"image")
+
+    monkeypatch.setattr(
+        evaluator,
+        "detect_horizontal_zone_candidates",
+        lambda _path: {
+            "status": "no_candidates",
+            "candidate_count": 0,
+            "probable_gridline_count": 0,
+            "probable_overlay_count": 0,
+            "dashed_like_group_count": 0,
+            "candidates": [],
+            "probable_gridlines": [],
+            "probable_overlays": [],
+            "detector": "test-detector",
+        },
+    )
+    transcript = [
+        {
+            "start_ms": 9_000,
+            "end_ms": 11_000,
+            "text": "This is a sweep. The wick is very large. I am marking 60 percent.",
+        }
+    ]
+
+    report = evaluator.evaluate_frames(
+        tmp_path,
+        transcript_segments=transcript,
+        frame_times_ms={"frame_000071.jpg": 10_000},
+    )
+
+    context = report["frames"][0]["transcript_context"]
+    assert report["transcript_context_enabled"] is True
+    assert "possible_wick_sweep_discussion" in context["cues"]
+    assert "fib_or_percentage_wick_measurement_discussion" in context["cues"]

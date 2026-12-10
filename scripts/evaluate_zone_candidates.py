@@ -1,11 +1,7 @@
-"""Evaluate chart-zone candidates on existing frames without running OCR or video ingestion.
+"""Evaluate existing chart frames and optionally align supplied ASR transcript context.
 
-Example:
-    python scripts/evaluate_zone_candidates.py --frames-dir data/videos/processed/video_3/frames \
-        --output artifacts/video_3_zone_review.json
-
-The command reads image files only. It does not access the database, OCR, transcripts,
-video decoding, or any trading/execution interface.
+The command never runs OCR, ASR, video decoding, database writes, or trade execution.
+Transcript context is read-only evidence supplied by the caller.
 """
 
 from __future__ import annotations
@@ -15,6 +11,9 @@ import json
 from pathlib import Path
 from typing import Any, Sequence
 
+from trading_intelligence.video.transcript_chart_context import (
+    transcript_context_for_frame,
+)
 from trading_intelligence.video.zone_candidates import detect_horizontal_zone_candidates
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
@@ -40,8 +39,11 @@ def evaluate_frames(
     frames_dir: Path,
     *,
     recursive: bool = False,
+    transcript_segments: list[dict[str, Any]] | None = None,
+    frame_times_ms: dict[str, int] | None = None,
+    transcript_window_ms: int = 15_000,
 ) -> dict[str, Any]:
-    """Run only the zone-candidate detector and return a JSON-safe report."""
+    """Run CV detection and optionally attach time-aligned transcript cues."""
     frame_paths = discover_frames(frames_dir, recursive=recursive)
     results: list[dict[str, Any]] = []
     totals = {
@@ -55,8 +57,9 @@ def evaluate_frames(
     for frame_path in frame_paths:
         try:
             detection = detect_horizontal_zone_candidates(frame_path)
+            relative_frame = frame_path.relative_to(frames_dir).as_posix()
             frame_result = {
-                "frame": frame_path.relative_to(frames_dir).as_posix(),
+                "frame": relative_frame,
                 "status": detection.get("status", "unknown"),
                 "detector": detection.get("detector"),
                 "candidate_count": int(detection.get("candidate_count", 0)),
@@ -72,6 +75,18 @@ def evaluate_frames(
                 ),
                 "limitations": detection.get("limitations", []),
             }
+            if transcript_segments is not None and frame_times_ms is not None:
+                frame_time = frame_times_ms.get(relative_frame, frame_times_ms.get(frame_path.name))
+                if frame_time is not None:
+                    frame_result["transcript_context"] = transcript_context_for_frame(
+                        transcript_segments, frame_time, window_ms=transcript_window_ms
+                    )
+                else:
+                    frame_result["transcript_context"] = {
+                        "status": "frame_timestamp_not_provided",
+                        "cues": [],
+                        "evidence": [],
+                    }
             for key in (
                 "candidate_count",
                 "probable_gridline_count",
@@ -105,6 +120,7 @@ def evaluate_frames(
         "totals": totals,
         "detectors": detector_names,
         "interpretation_status": "unverified_cv_candidates",
+        "transcript_context_enabled": transcript_segments is not None and frame_times_ms is not None,
         "safety_notice": (
             "All outputs are unverified visual candidates. This report does not classify "
             "support/resistance/supply/demand, establish price values, authorize zone reuse, "
@@ -135,12 +151,57 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Also scan nested directories under --frames-dir.",
     )
+    parser.add_argument(
+        "--transcript-json",
+        type=Path,
+        help="Optional timestamped transcript JSON containing a segments array.",
+    )
+    parser.add_argument(
+        "--frame-times-json",
+        type=Path,
+        help="Optional JSON mapping frame filename to source-video timestamp_ms.",
+    )
+    parser.add_argument(
+        "--transcript-window-ms",
+        type=int,
+        default=15_000,
+        help="Transcript context window around each frame timestamp (default: 15000).",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    report = evaluate_frames(args.frames_dir, recursive=args.recursive)
+    if bool(args.transcript_json) != bool(args.frame_times_json):
+        raise SystemExit("--transcript-json and --frame-times-json must be supplied together.")
+    transcript_segments = None
+    frame_times_ms = None
+    if args.transcript_json:
+        transcript_data = json.loads(args.transcript_json.read_text(encoding="utf-8"))
+        transcript_segments = (
+            transcript_data.get("segments")
+            if isinstance(transcript_data, dict)
+            else transcript_data
+        )
+        if not isinstance(transcript_segments, list):
+            raise SystemExit(
+                "Transcript JSON must be a list or an object with a segments list."
+            )
+        frame_times_ms = json.loads(args.frame_times_json.read_text(encoding="utf-8"))
+        if not isinstance(frame_times_ms, dict) or any(
+            not isinstance(value, int) or value < 0 for value in frame_times_ms.values()
+        ):
+            raise SystemExit(
+                "Frame-times JSON must map frame names to non-negative integer "
+                "timestamp_ms values."
+            )
+    report = evaluate_frames(
+        args.frames_dir,
+        recursive=args.recursive,
+        transcript_segments=transcript_segments,
+        frame_times_ms=frame_times_ms,
+        transcript_window_ms=args.transcript_window_ms,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

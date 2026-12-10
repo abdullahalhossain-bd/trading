@@ -160,6 +160,33 @@ def _persist_chunk_state(
         session.commit()
 
 
+
+def _zone_memory_context(video_id: int) -> tuple[str, str]:
+    """Read explicit instrument identity; do not infer it from chart appearance."""
+    factory = get_session_factory()
+    with factory() as session:
+        video = session.get(Video, video_id)
+        metadata = dict(video.metadata_json or {}) if video is not None else {}
+    candidates = [
+        metadata,
+        metadata.get("chart_calibration") or {},
+        metadata.get("chart_pipeline") or {},
+        metadata.get("market_context") or {},
+    ]
+    symbol = ""
+    timeframe = ""
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        symbol = symbol or str(item.get("symbol") or item.get("instrument") or "")
+        timeframe = timeframe or str(
+            item.get("timeframe") or item.get("timeframe_label") or ""
+        )
+        if not timeframe and item.get("timeframe_seconds"):
+            timeframe = f"{item['timeframe_seconds']}s"
+    return symbol.strip(), timeframe.strip()
+
+
 def _process_multimodal_chunk(
     video_id: int,
     chunk_index: int,
@@ -266,6 +293,8 @@ def _process_multimodal_chunk(
     # Inspect every extracted frame locally; reserve a deterministic sample
     # for the remote vision model to control latency and API usage.
     settings = get_settings()
+    zone_symbol, zone_timeframe = _zone_memory_context(video_id)
+    zone_memory_path = VideoStorage().root / "zone_memory" / "registry.json"
     chunk_frame_indices = list(range(start_frame, end_frame + 1))
     ai_budget = 5
     ai_frame_indices = set()

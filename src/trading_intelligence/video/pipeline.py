@@ -160,7 +160,6 @@ def _persist_chunk_state(
         session.commit()
 
 
-
 def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
     """Read explicit instrument and calibrated price-axis identity; never infer either."""
     factory = get_session_factory()

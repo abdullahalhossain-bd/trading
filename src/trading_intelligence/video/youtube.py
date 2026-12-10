@@ -107,7 +107,9 @@ def download_youtube_video(
             "import the replay after the stream ends."
         )
     if info.get("is_upcoming") is True or info.get("live_status") == "is_upcoming":
-        raise YouTubeDownloadError("The YouTube stream has not started yet; try again after it ends.")
+        raise YouTubeDownloadError(
+            "The YouTube stream has not started yet; try again after it ends."
+        )
 
     candidates = [
         path

@@ -150,6 +150,15 @@ def test_transcribe_audio_runs_independent_chunks_concurrently(monkeypatch, tmp_
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2)
+    progress_events = []
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav",
+        chunk_seconds=300,
+        parallel_workers=2,
+        progress_callback=progress_events.append,
+    )
 
     assert [segment["chunk_index"] for segment in result["segments"]] == [0, 1]
+    assert progress_events[0]["total_chunks"] == 2
+    assert progress_events[-1]["completed_chunks"] == 2
+    assert progress_events[-1]["progress_percent"] == 100

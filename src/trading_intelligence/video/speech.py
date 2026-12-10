@@ -18,6 +18,14 @@ class SpeechRecognitionError(RuntimeError):
     """Raised when speech recognition fails."""
 
 
+class SpeechRecognitionBusyError(SpeechRecognitionError):
+    """Raised when another process already owns the local ASR slot."""
+
+
+class InsufficientMemoryError(SpeechRecognitionError):
+    """Raised when available RAM is below the configured ASR safety floor."""
+
+
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
 DEFAULT_PARALLEL_WORKERS = 1
@@ -382,6 +390,9 @@ def transcribe_audio(
                 / len(language_observations)
             )
     except SpeechRecognitionUnavailableError:
+        raise
+    except (SpeechRecognitionBusyError, InsufficientMemoryError):
+        clear_whisper_model_cache()
         raise
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         clear_whisper_model_cache()

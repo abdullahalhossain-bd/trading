@@ -5,6 +5,7 @@ from fastapi import (
     File,
     HTTPException,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -527,29 +528,60 @@ def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
 
 @router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
 def upload_video(
+    response: Response,
     file: UploadFile = File(...),
     session: Session = Depends(get_db),
 ) -> Video:
     storage = VideoStorage()
     stored = None
+
+    def reuse_existing_video(existing_video: Video) -> Video:
+        job, _ = enqueue_video_processing(session, existing_video.id, retry_failed=True)
+        metadata = dict(existing_video.metadata_json or {})
+        metadata["processing_job_id"] = job.id
+        metadata["duplicate_upload_deduplicated"] = True
+        existing_video.metadata_json = metadata
+        append_audit(
+            session,
+            actor="local-user",
+            action="video.duplicate_upload_deduplicated",
+            entity_type="video",
+            entity_id=existing_video.id,
+            details={"sha256": existing_video.sha256, "processing_job_id": job.id},
+        )
+        _commit(session)
+        if stored is not None:
+            stored.path.unlink(missing_ok=True)
+        session.refresh(existing_video)
+        response.status_code = 200
+        return existing_video
+
     try:
         stored = storage.save_stream(file.file, file.filename)
         media_probe = validate_video_file(stored.path)
+        existing_video = session.scalar(
+            select(Video)
+            .where(Video.sha256 == stored.sha256)
+            .order_by(Video.id)
+            .limit(1)
+        )
+        if existing_video is not None:
+            return reuse_existing_video(existing_video)
+
         clean_name = (file.filename or "uploaded-video").replace("\\", "/").rsplit("/", 1)[-1]
         source = VideoSource(
             source_type="upload",
-            source_uri=stored.uri,
+            source_uri=f"upload-sha256://{stored.sha256}",
             title=clean_name[:512],
             metadata_json={
                 "original_filename": clean_name,
+                "storage_uri": stored.uri,
+                "content_sha256": stored.sha256,
                 "media_probe": media_probe,
             },
         )
-        session.add(source)
-        _flush(session)
-
         video = Video(
-            source_id=source.id,
+            source_id=0,
             title=clean_name[:512],
             status="stored",
             duration_ms=media_probe["duration_ms"],
@@ -565,25 +597,44 @@ def upload_video(
                 "media_probe": media_probe,
             },
         )
-        session.add(video)
-        _flush(session)
-        job, _ = enqueue_video_processing(session, video.id)
-        video_metadata = dict(video.metadata_json or {})
-        video_metadata["processing_job_id"] = job.id
-        video.metadata_json = video_metadata
-        append_audit(
-            session,
-            actor="local-user",
-            action="video.uploaded",
-            entity_type="video",
-            entity_id=video.id,
-            details={
-                "source_id": source.id,
-                "size_bytes": stored.size_bytes,
-                "sha256": stored.sha256,
-                "processing_job_id": job.id,
-            },
-        )
+        try:
+            with session.begin_nested():
+                session.add(source)
+                session.flush()
+                video.source_id = source.id
+                session.add(video)
+                session.flush()
+                job, _ = enqueue_video_processing(session, video.id)
+                video_metadata = dict(video.metadata_json or {})
+                video_metadata["processing_job_id"] = job.id
+                video.metadata_json = video_metadata
+                append_audit(
+                    session,
+                    actor="local-user",
+                    action="video.uploaded",
+                    entity_type="video",
+                    entity_id=video.id,
+                    details={
+                        "source_id": source.id,
+                        "size_bytes": stored.size_bytes,
+                        "sha256": stored.sha256,
+                        "processing_job_id": job.id,
+                    },
+                )
+        except IntegrityError:
+            existing_video = session.scalar(
+                select(Video)
+                .where(Video.sha256 == stored.sha256)
+                .order_by(Video.id)
+                .limit(1)
+            )
+            if existing_video is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="An upload with this content identity is being registered.",
+                )
+            return reuse_existing_video(existing_video)
+
         _commit(session)
         session.refresh(video)
         return video

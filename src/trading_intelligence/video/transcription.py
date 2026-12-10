@@ -41,6 +41,7 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
     invalid_timestamps = 0
     overlaps = 0
     duplicates = 0
+    empty_segments = 0
     previous_end = -1
     previous_text = ""
     for segment in segments:
@@ -59,6 +60,8 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
             invalid_timestamps += 1
         elif start < previous_end:
             overlaps += 1
+        if not text:
+            empty_segments += 1
         if text and text == previous_text:
             duplicates += 1
         if isinstance(end, (int, float)):
@@ -73,6 +76,8 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         warnings.append("overlapping_segments")
     if duplicates:
         warnings.append("consecutive_duplicate_segments")
+    if empty_segments:
+        warnings.append("empty_segments")
     logprobs = [
         float(segment["avg_logprob"])
         for segment in segments
@@ -95,6 +100,7 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         "invalid_timestamp_count": invalid_timestamps,
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
+        "empty_segment_count": empty_segments,
         "mean_avg_logprob": round(mean_logprob, 4) if mean_logprob is not None else None,
         "mean_no_speech_probability": (
             round(mean_no_speech, 4) if mean_no_speech is not None else None

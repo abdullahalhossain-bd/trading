@@ -74,6 +74,23 @@ def _split_probable_gridline_runs(
     return retained, probable_gridlines
 
 
+
+def _longest_dark_run_ratio(
+    image: Any, *, center_y: int, x0: int, x1: int, threshold: int = 150
+) -> float:
+    """Measure solid dark-pixel continuity around a proposed horizontal line."""
+    longest = 0
+    for row_y in range(max(0, center_y - 2), min(image.shape[0], center_y + 3)):
+        run = 0
+        for pixel in image[row_y, x0:x1]:
+            if int(pixel) <= threshold:
+                run += 1
+                longest = max(longest, run)
+            else:
+                run = 0
+    return longest / max(1, x1 - x0)
+
+
 def detect_horizontal_zone_candidates(
     frame_path: Path,
     *,
@@ -103,6 +120,8 @@ def detect_horizontal_zone_candidates(
             "candidates": [],
             "probable_gridline_count": 0,
             "probable_gridlines": [],
+            "probable_overlay_count": 0,
+            "probable_overlays": [],
             "interpretation_status": "unverified_cv_candidates",
         }
 
@@ -151,6 +170,7 @@ def detect_horizontal_zone_candidates(
             groups.append([line])
 
     candidates = []
+    probable_overlays = []
     dashed_like_group_count = 0
     for group in groups:
         if len(group) < 2:
@@ -182,21 +202,36 @@ def detect_horizontal_zone_candidates(
             dashed_like_group_count += 1
             continue
         confidence = min(0.65, 0.25 + 0.2 * min(len(group), 3) + 0.2 * coverage_ratio)
-        candidates.append(
-            {
-                "candidate_id": len(candidates) + 1,
-                "kind": "horizontal_price_level_candidate",
-                "center_y_px": round(y, 2),
-                "center_y_normalized": round(y / height, 6),
-                "band_top_normalized": round(max(0, y - tolerance) / height, 6),
-                "band_bottom_normalized": round(min(height, y + tolerance) / height, 6),
-                "supporting_segment_count": len(group),
-                "horizontal_coverage_ratio": round(coverage_ratio, 4),
-                "ink_coverage_ratio": round(ink_coverage_ratio, 4),
-                "confidence": round(confidence, 4),
-                "status": "requires_visual_review",
-            }
+        continuity_ratio = _longest_dark_run_ratio(
+            image, center_y=round(y), x0=x0, x1=x1
         )
+        candidate = {
+            "candidate_id": len(candidates) + len(probable_overlays) + 1,
+            "kind": "horizontal_price_level_candidate",
+            "center_y_px": round(y, 2),
+            "center_y_normalized": round(y / height, 6),
+            "band_top_normalized": round(max(0, y - tolerance) / height, 6),
+            "band_bottom_normalized": round(min(height, y + tolerance) / height, 6),
+            "supporting_segment_count": len(group),
+            "horizontal_coverage_ratio": round(coverage_ratio, 4),
+            "ink_coverage_ratio": round(ink_coverage_ratio, 4),
+            "pixel_continuity_ratio": round(continuity_ratio, 4),
+            "confidence": round(confidence, 4),
+            "status": "requires_visual_review",
+        }
+        # Hough can join dotted current-price/crosshair/grid lines into long
+        # spans. Keep these visible for review, but do not promote them as
+        # zone candidates unless the source pixels contain a substantial solid run.
+        if continuity_ratio < 0.30:
+            probable_overlays.append(
+                {
+                    **candidate,
+                    "status": "probable_overlay_or_gridline_requires_review",
+                    "suppression_reason": "insufficient_solid_pixel_continuity",
+                }
+            )
+        else:
+            candidates.append(candidate)
 
     candidates, probable_gridlines = _split_probable_gridline_runs(
         candidates, image_height=height
@@ -207,6 +242,8 @@ def detect_horizontal_zone_candidates(
         "candidates": candidates,
         "probable_gridline_count": len(probable_gridlines),
         "probable_gridlines": probable_gridlines,
+        "probable_overlay_count": len(probable_overlays),
+        "probable_overlays": probable_overlays,
         "dashed_like_group_count": dashed_like_group_count,
         "viewport": {
             "x_min_normalized": round(x0 / width, 4),
@@ -214,10 +251,11 @@ def detect_horizontal_zone_candidates(
             "y_min_normalized": round(y0 / height, 4),
             "y_max_normalized": round(y1 / height, 4),
         },
-        "detector": "opencv_canny_hough_horizontal_v2",
+        "detector": "opencv_canny_hough_horizontal_v3",
         "interpretation_status": "unverified_cv_candidates",
         "limitations": [
-            "Sparse dashed runs are filtered; solid chart annotations may still need review.",
+            "Low-continuity dotted structures are separated as probable overlays/gridlines; the heuristic may also demote faint true levels.",
+            "Solid chart annotations remain candidates and still need visual review.",
             "Regular spacing is only a gridline heuristic; true price levels may also be regular.",
             "Irregular gridlines and UI separators may still be detected as candidates.",
             "This detector does not classify support, resistance, supply, or demand.",

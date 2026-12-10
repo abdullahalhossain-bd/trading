@@ -6,10 +6,10 @@ from typing import Any
 
 
 def format_timestamped_transcript(segments: list[dict[str, Any]]) -> str:
-    """Render timestamped paragraphs; formatting only, no semantic auto-correction."""
+    """Render timestamped paragraphs, preferring safe display text over raw ASR text."""
     lines: list[str] = []
     for segment in segments:
-        text = " ".join(str(segment.get("text") or "").split())
+        text = " ".join(str(segment.get("display_text") or segment.get("text") or "").split())
         if not text:
             continue
         start = segment.get("start_ms")

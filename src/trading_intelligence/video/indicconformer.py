@@ -14,7 +14,7 @@ MODEL_REPOSITORY = "daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8"
 MODEL_FILENAME = "model.int8.onnx"
 TOKENS_FILENAME = "tokens.txt"
 SAMPLE_RATE = 16_000
-DEFAULT_WINDOW_SECONDS = 15
+DEFAULT_WINDOW_SECONDS = 30
 
 
 class IndicConformerUnavailableError(RuntimeError):
@@ -60,8 +60,8 @@ def transcribe_hindi(
     CTC model in a single request. Timestamps identify the window, not word-level
     alignment; CTC confidence is not exposed by this runtime.
     """
-    if window_seconds < 5 or window_seconds > 30:
-        raise ValueError("window_seconds must be between 5 and 30.")
+    if window_seconds < 5 or window_seconds > 60:
+        raise ValueError("window_seconds must be between 5 and 60.")
     if not 1 <= num_threads <= 4:
         raise ValueError("num_threads must be between 1 and 4.")
     path = Path(audio_path)

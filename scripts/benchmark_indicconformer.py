@@ -17,7 +17,7 @@ def main() -> int:
     parser.add_argument("audio", type=Path, help="16 kHz mono 16-bit PCM WAV")
     parser.add_argument("--start-seconds", type=float, default=0.0)
     parser.add_argument("--duration-seconds", type=float)
-    parser.add_argument("--window-seconds", type=int, default=15)
+    parser.add_argument("--window-seconds", type=int, default=30)
     parser.add_argument("--num-threads", type=int, default=2)
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--transcript-output", type=Path)

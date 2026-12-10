@@ -5,7 +5,7 @@ import pytest
 from trading_intelligence.video.indicconformer import transcribe_hindi
 
 
-@pytest.mark.parametrize("window_seconds", [4, 31])
+@pytest.mark.parametrize("window_seconds", [4, 61])
 def test_indicconformer_rejects_unsafe_window_sizes(tmp_path: Path, window_seconds: int) -> None:
     with pytest.raises(ValueError, match="window_seconds"):
         transcribe_hindi(tmp_path / "audio.wav", window_seconds=window_seconds)

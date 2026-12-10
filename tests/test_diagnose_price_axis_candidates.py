@@ -74,3 +74,22 @@ def test_build_report_is_diagnostic_only_and_groups_rejection_samples() -> None:
         report["samples_by_rejection_reason"]["fewer_than_three_distinct_axis_labels"]
     ) == 1
     assert "Zone Memory reuse" in report["warning"]
+
+
+
+def test_diagnostics_expose_conflicting_ocr_values_on_one_axis_row() -> None:
+    result = diagnose_record(
+        _record(
+            [
+                _word("2050.00", 100, confidence=0.61),
+                _word("2090.00", 101, confidence=0.59),
+                _word("2045.00", 300),
+                _word("2040.00", 500),
+            ],
+            height=600,
+        )
+    )
+
+    assert result["calibration_reason"] == "fewer_than_three_distinct_axis_labels"
+    assert len(result["conflicting_ocr_rows"]) == 1
+    assert result["conflicting_ocr_rows"][0]["prices"] == [2050.0, 2090.0]

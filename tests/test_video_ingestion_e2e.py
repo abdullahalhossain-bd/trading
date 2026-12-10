@@ -349,9 +349,7 @@ def test_large_video_storage_reads_stream_in_bounded_chunks(tmp_path):
     assert storage.verify_integrity(stored.uri, hashlib.sha256(b"x" * total_bytes).hexdigest())
 
 
-def test_real_mkv_mov_silent_and_variable_frame_rate_media_are_validated(
-    monkeypatch, tmp_path
-):
+def test_real_mkv_mov_silent_and_variable_frame_rate_media_are_validated(monkeypatch, tmp_path):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg or not shutil.which("ffprobe"):
         pytest.skip("FFmpeg and FFprobe are required for media-format integration tests.")

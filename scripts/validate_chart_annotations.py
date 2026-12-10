@@ -9,8 +9,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 ANNOTATION_KINDS = {
@@ -120,7 +120,9 @@ def validate_annotation_document(document: Any) -> list[str]:
                 if value is not None and (
                     not _is_number(value) or not math.isfinite(value) or not 0 <= value <= 1
                 ):
-                    errors.append(f"{item_prefix}.{field}: expected a finite number in [0, 1] or null")
+                    errors.append(
+                        f"{item_prefix}.{field}: expected a finite number in [0, 1] or null"
+                    )
 
             ratio = annotation.get("ratio")
             if ratio is not None and (not _is_number(ratio) or not math.isfinite(ratio)):
@@ -139,10 +141,14 @@ def validate_annotation_document(document: Any) -> list[str]:
 
                     start = excerpt.get("start_ms")
                     end = excerpt.get("end_ms")
-                    valid_start = isinstance(start, int) and not isinstance(start, bool) and start >= 0
+                    valid_start = (
+                        isinstance(start, int) and not isinstance(start, bool) and start >= 0
+                    )
                     valid_end = isinstance(end, int) and not isinstance(end, bool) and end >= 0
                     if not valid_start:
-                        errors.append(f"{evidence_prefix}.start_ms: expected a non-negative integer")
+                        errors.append(
+                            f"{evidence_prefix}.start_ms: expected a non-negative integer"
+                        )
                     if not valid_end:
                         errors.append(f"{evidence_prefix}.end_ms: expected a non-negative integer")
                     if valid_start and valid_end and end < start:

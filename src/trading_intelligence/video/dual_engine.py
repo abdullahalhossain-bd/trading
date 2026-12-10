@@ -75,9 +75,14 @@ def run_hindi_candidate_pass(
                 "candidate_regions": regions,
             }
         raise
+    engine = result.get("engine", INDIC_ENGINE)
+    segments = [
+        {**segment, "engine": segment.get("engine", engine)}
+        for segment in result.get("segments", [])
+    ]
     return {
-        "status": "completed" if result.get("segments") else "completed_no_speech",
-        "engine": result.get("engine", INDIC_ENGINE),
+        "status": "completed" if segments else "completed_no_speech",
+        "engine": engine,
         "window_seconds": result.get("window_seconds", window_seconds),
         "num_threads": result.get("num_threads"),
         "selected_windows": result.get("selected_windows"),
@@ -85,6 +90,6 @@ def run_hindi_candidate_pass(
         "confidence_available": result.get("confidence_available", False),
         "timestamp_precision": result.get("timestamp_precision", "window-level"),
         "candidate_regions": regions,
-        "segments": result.get("segments", []),
+        "segments": segments,
         "transcript_text": result.get("transcript_text", ""),
     }

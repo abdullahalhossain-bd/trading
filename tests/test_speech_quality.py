@@ -60,6 +60,8 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
             tmp_path / "audio.wav",
             parallel_workers=1,
             prompt_mode="none",
+            language_hints=("en",),
+            language_window_seconds=0,
         )
     finally:
         speech_runtime.clear_whisper_model_cache()

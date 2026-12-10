@@ -288,6 +288,10 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "candidates": zone_candidates,
             "probable_gridline_count": len(probable_gridlines),
             "probable_gridlines": probable_gridlines,
+            "dashed_like_group_count": sum(
+                int((item.get("zone_detection") or {}).get("dashed_like_group_count") or 0)
+                for item in ocr_items
+            ),
             "detection_failures": zone_detection_failures[:100],
             "interpretation_status": "unverified_cv_candidates",
             "note": (
@@ -300,6 +304,9 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
         write_json_atomic(zone_summary_path, zone_summary)
         report["chart_evidence"]["horizontal_level_candidate_count"] = len(zone_candidates)
         report["chart_evidence"]["probable_gridline_pattern_count"] = len(probable_gridlines)
+        report["chart_evidence"]["dashed_like_group_count"] = zone_summary[
+            "dashed_like_group_count"
+        ]
         report["chart_evidence"]["zone_detection_status"] = "research_only_unverified"
         report_path = output_dir / "strategy_research.json"
         write_json_atomic(report_path, report)
@@ -315,6 +322,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "zone_detection_path": zone_summary_path.relative_to(storage.root).as_posix(),
             "zone_candidate_count": len(zone_candidates),
             "probable_gridline_count": len(probable_gridlines),
+            "dashed_like_group_count": zone_summary["dashed_like_group_count"],
             "zone_detection_failure_count": len(zone_detection_failures),
             "completed_at": datetime.now(UTC).isoformat(),
         }
@@ -332,6 +340,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "frames_analyzed": len(ocr_items),
             "candidate_count": len(zone_candidates),
             "probable_gridline_count": len(probable_gridlines),
+            "dashed_like_group_count": zone_summary["dashed_like_group_count"],
         }
         current_metadata["strategy_research"] = {
             "status": "research_only",

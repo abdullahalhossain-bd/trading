@@ -3,7 +3,6 @@
 from dataclasses import asdict, dataclass
 from typing import Literal
 
-
 Modality = Literal["audio", "video", "market"]
 
 

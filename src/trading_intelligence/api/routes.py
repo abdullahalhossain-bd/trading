@@ -211,6 +211,8 @@ def get_video_processing_progress(video_id: int, session: Session = Depends(get_
             "stages": automatic.get("stages", []),
             "completed_stages": automatic.get("completed_stages", []),
             "progress_percent": automatic.get("progress_percent", 0),
+            "chunk_progress": automatic.get("chunk_progress", {}),
+            "chunk_summary": automatic.get("chunk_summary", {}),
         },
         "transcription": {
             "status": transcription.get("status", "pending"),

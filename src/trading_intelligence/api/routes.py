@@ -215,11 +215,18 @@ def get_video_processing_progress(video_id: int, session: Session = Depends(get_
         "ai_frames_completed": 0,
         "ai_frames_failed": 0,
         "ai_frames_not_sent": 0,
+        "ai_frames_reused_from_memory": 0,
     }
+    memory_context = {}
     for chunk in chunk_progress.values():
         zone = chunk.get("zone_analysis") or {}
         for key in zone_totals:
             zone_totals[key] += int(zone.get(key, 0))
+        if zone.get("zone_memory_enabled"):
+            memory_context = zone
+    zone_totals["zone_memory_enabled"] = bool(memory_context)
+    zone_totals["zone_memory_symbol"] = memory_context.get("zone_memory_symbol")
+    zone_totals["zone_memory_timeframe"] = memory_context.get("zone_memory_timeframe")
     zone_totals["model"] = get_settings().openrouter_zone_model
     zone_totals["api_key_configured"] = bool(get_settings().openrouter_api_key)
     return {

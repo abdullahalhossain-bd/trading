@@ -1,7 +1,5 @@
-from datetime import UTC, datetime
-
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base

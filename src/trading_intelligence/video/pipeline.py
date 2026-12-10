@@ -743,7 +743,9 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),
-                        idempotency_key=f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}",
+                        idempotency_key=(
+                            f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}"
+                        ),
                     )
                 )
         except Exception as exc:

@@ -19,6 +19,12 @@ def main() -> int:
     parser.add_argument("--duration-seconds", type=float)
     parser.add_argument("--window-seconds", type=int, default=15)
     parser.add_argument("--num-threads", type=int, default=2)
+    parser.add_argument(
+        "--min-available-ram-mb",
+        type=int,
+        default=512,
+        help="Minimum host-available RAM required before setup and each inference window.",
+    )
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--transcript-output", type=Path)
     parser.add_argument("--json-output", type=Path)
@@ -26,6 +32,8 @@ def main() -> int:
 
     if args.start_seconds < 0 or (args.duration_seconds is not None and args.duration_seconds <= 0):
         parser.error("start-seconds must be >= 0 and duration-seconds must be > 0.")
+    if args.min_available_ram_mb < 256:
+        parser.error("min-available-ram-mb must be at least 256.")
     with wave.open(str(args.audio), "rb") as source:
         if (
             source.getnchannels() != 1
@@ -65,6 +73,7 @@ def main() -> int:
                 cache_dir=args.cache_dir,
                 window_seconds=args.window_seconds,
                 num_threads=args.num_threads,
+                min_available_ram_mb=args.min_available_ram_mb,
             )
     offset_ms = round(args.start_seconds * 1000)
     for segment in result["segments"]:
@@ -75,6 +84,8 @@ def main() -> int:
     result["audio_start_seconds"] = round(args.start_seconds, 3)
     result["audio_duration_seconds"] = round(duration, 3)
     result["elapsed_seconds"] = round(elapsed, 3)
+    result["real_time_factor"] = round(elapsed / duration, 4) if duration else None
+    result["speed_multiplier"] = round(duration / elapsed, 2) if elapsed else None
     result["real_time_factor"] = round(elapsed / duration, 4) if duration else None
     result["speed_multiplier"] = round(duration / elapsed, 2) if elapsed else None
 

@@ -70,6 +70,8 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
             speech_beam_size=1,
             speech_cpu_threads=6,
             speech_parallel_workers=2,
+            speech_vad_filter=True,
+            speech_min_available_ram_mb=768,
         ),
     )
 
@@ -85,10 +87,13 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "beam_size": 1,
         "cpu_threads": 6,
         "parallel_workers": 2,
+        "vad_filter": True,
+        "min_available_ram_mb": 768,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"
     assert result["segment_count"] == 1
+    assert result["status"] == "completed"
     assert session.committed is True
     assert video.metadata_json["transcription"]["model"] == "base"
     assert video.metadata_json["transcription"]["chunk_count"] == 1

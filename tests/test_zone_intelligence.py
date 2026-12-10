@@ -270,18 +270,36 @@ def test_zone_memory_fails_closed_for_missing_extra_or_ambiguous_lines(tmp_path)
         "segments": geometry["segments"]
         + [{"x1": 0.2, "y1": 0.5, "x2": 0.8, "y2": 0.5, "angle_degrees": 0.0}]
     }
-    assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry=missing_line,
-        price_scale_signature="calibration-v1",
-    ) is None
-    assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry=extra_line,
-        price_scale_signature="calibration-v1",
-    ) is None
-    assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry={"segments": []},
-        price_scale_signature="calibration-v1",
-    ) is None
+    assert (
+        lookup_known_zones(
+            path,
+            symbol="BTCUSD",
+            timeframe="15m",
+            geometry=missing_line,
+            price_scale_signature="calibration-v1",
+        )
+        is None
+    )
+    assert (
+        lookup_known_zones(
+            path,
+            symbol="BTCUSD",
+            timeframe="15m",
+            geometry=extra_line,
+            price_scale_signature="calibration-v1",
+        )
+        is None
+    )
+    assert (
+        lookup_known_zones(
+            path,
+            symbol="BTCUSD",
+            timeframe="15m",
+            geometry={"segments": []},
+            price_scale_signature="calibration-v1",
+        )
+        is None
+    )
 
 
 def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
@@ -297,10 +315,14 @@ def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
         ]
     }
     assert remember_zones(
-        path, symbol="XAUUSD", timeframe="1h", geometry=geometry,
+        path,
+        symbol="XAUUSD",
+        timeframe="1h",
+        geometry=geometry,
         price_scale_signature="calibration-v1",
         interpretation={"zones": [{"kind": "support", "confidence": 0.9}]},
-        video_id=1, frame_index=1,
+        video_id=1,
+        frame_index=1,
     )
     registry = json.loads(path.read_text(encoding="utf-8"))
     original_key, entry = next(iter(registry["entries"].items()))
@@ -319,7 +341,6 @@ def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
         )
         is None
     )
-
 
 
 def test_zone_memory_never_reuses_without_price_axis_calibration(tmp_path) -> None:

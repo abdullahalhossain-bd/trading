@@ -202,6 +202,23 @@ def get_video_processing_progress(video_id: int, session: Session = Depends(get_
     metadata = video.metadata_json or {}
     automatic = metadata.get("automatic_processing") or {}
     transcription = metadata.get("transcription") or {}
+    chunk_progress = automatic.get("chunk_progress", {})
+    zone_totals = {
+        "frames_inspected_locally": 0,
+        "frames_with_line_candidates": 0,
+        "line_candidate_count": 0,
+        "zones_detected": 0,
+        "ai_frames_sent": 0,
+        "ai_frames_completed": 0,
+        "ai_frames_failed": 0,
+        "ai_frames_not_sent": 0,
+    }
+    for chunk in chunk_progress.values():
+        zone = chunk.get("zone_analysis") or {}
+        for key in zone_totals:
+            zone_totals[key] += int(zone.get(key, 0))
+    zone_totals["model"] = get_settings().openrouter_zone_model
+    zone_totals["api_key_configured"] = bool(get_settings().openrouter_api_key)
     return {
         "video_id": video.id,
         "video_status": video.status,
@@ -213,6 +230,7 @@ def get_video_processing_progress(video_id: int, session: Session = Depends(get_
             "progress_percent": automatic.get("progress_percent", 0),
             "chunk_progress": automatic.get("chunk_progress", {}),
             "chunk_summary": automatic.get("chunk_summary", {}),
+            "zone_analysis": zone_totals,
         },
         "transcription": {
             "status": transcription.get("status", "pending"),

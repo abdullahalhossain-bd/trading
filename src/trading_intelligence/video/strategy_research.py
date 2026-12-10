@@ -151,6 +151,7 @@ def build_strategy_research_report(
             "Speech terminology and numeric mentions are unverified recognition candidates.",
             "OCR price-axis calibration requires independent visual review.",
             "No strategy edge or profitability is established by this report.",
-            "Backtesting requires verified market-time mapping, broker evidence, and validated rules.",
+            "Backtesting requires verified market-time mapping, broker evidence, "
+            "and validated rules.",
         ],
     }

@@ -104,3 +104,34 @@ def test_zone_memory_does_not_cache_low_confidence_or_missing_context(tmp_path) 
         interpretation={"zones": [{"kind": "support", "confidence": 0.95}]},
         video_id=1, frame_index=1,
     )
+
+
+def test_zone_analysis_reuses_memory_without_calling_remote_model(monkeypatch, tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import remember_zones
+
+    frame = tmp_path / "frame_000020.jpg"
+    frame.write_bytes(b"image")
+    geometry = {
+        "candidate_count": 2,
+        "segments": [
+            {"angle_degrees": 0.0, "x1": 0.1, "y1": 0.4, "x2": 0.9, "y2": 0.4, "length_px": 800},
+            {"angle_degrees": 0.0, "x1": 0.1, "y1": 0.7, "x2": 0.9, "y2": 0.7, "length_px": 800},
+        ],
+    }
+    memory_path = tmp_path / "registry.json"
+    remember_zones(
+        memory_path, symbol="EURUSD", timeframe="5m", geometry=geometry,
+        interpretation={"zones": [{"kind": "support", "confidence": 0.9}]},
+        video_id=1, frame_index=10,
+    )
+    monkeypatch.setattr(zone_intelligence, "detect_line_candidates", lambda _path: geometry)
+    monkeypatch.setattr(
+        zone_intelligence, "_openrouter_interpret",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("remote call should be skipped")),
+    )
+    result = zone_intelligence.analyze_frame_zones(
+        frame, model="test-model", api_key="test-key", symbol="EURUSD",
+        timeframe="5m", memory_path=memory_path, video_id=2, frame_index=20,
+    )
+    assert result["ai_status"] == "reused_from_memory"
+    assert result["zones"][0]["kind"] == "support"

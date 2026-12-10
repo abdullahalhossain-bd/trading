@@ -150,6 +150,7 @@ def claim_next_video_job(
         .where(VideoWorkerSlot.slot_number <= max_slots, slot_eligible)
         .order_by(VideoWorkerSlot.slot_number)
         .limit(1)
+        .with_for_update(skip_locked=True)
         .scalar_subquery()
     )
     slot_number = session.execute(

@@ -30,6 +30,7 @@ def review_frame_evidence(
     allow_upload_time_proxy: bool = False,
     candle_provider: HistoricalCandleProvider | None = None,
     muse_api_key: str | None = None,
+    muse_model: str | None = None,
     frame_pts_mapping_status: str | None = None,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
@@ -73,6 +74,7 @@ def review_frame_evidence(
             rejection_reason=rejection_reason,
             candle_context=candle_match,
             api_key=muse_api_key,
+            model=muse_model,
         )
         if uncertain
         else {"status": "not_needed", "reason": "no_uncertainty_triggered"}

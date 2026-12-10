@@ -171,7 +171,9 @@ def transcribe_video(
         effective_ram_floor = int(memory_profile["min_available_ram_mb"])
         effective_beam_size = 1 if memory_profile["low_memory_mode"] else settings.speech_beam_size
         effective_language_window = (
-            0 if memory_profile["low_memory_mode"] else int(
+            0
+            if memory_profile["low_memory_mode"]
+            else int(
                 getattr(settings, "speech_language_window_seconds", DEFAULT_LANGUAGE_WINDOW_SECONDS)
             )
         )
@@ -189,9 +191,7 @@ def transcribe_video(
             vad_filter=settings.speech_vad_filter,
             min_available_ram_mb=effective_ram_floor,
             language_hints=language_hints,
-            detection_sample_chunks=(
-                1 if memory_profile["low_memory_mode"] else 6
-            ),
+            detection_sample_chunks=(1 if memory_profile["low_memory_mode"] else 6),
             chunk_override_threshold=float(
                 getattr(
                     settings,

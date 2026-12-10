@@ -144,7 +144,6 @@ def test_ensure_available_ram_reports_current_memory_and_fails_closed(monkeypatc
         speech_runtime.ensure_available_ram(1536)
 
 
-
 def test_model_cache_is_released_when_available_memory_falls_below_floor(monkeypatch):
     class FakeWhisperModel:
         def __init__(self, *args, **kwargs):

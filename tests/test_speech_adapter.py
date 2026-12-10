@@ -59,7 +59,9 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setattr(
-        speech, "_window_probabilities", lambda _model, _window: {"hi": 1.0}
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"hi": 0.96, "en": 0.04},
     )
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
@@ -67,6 +69,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
         tmp_path / "audio.wav",
         model_size="base",
         chunk_seconds=300,
+        beam_size=1,
         parallel_workers=2,
         language_hints=("hi",),
         language_window_seconds=0,
@@ -404,7 +407,6 @@ def test_transcribe_audio_releases_native_model_when_memory_drops(monkeypatch, t
     assert speech_runtime._MODEL is None
 
 
-
 def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tmp_path: Path):
     audio_path = tmp_path / "audio.wav"
     audio_path.write_bytes(b"stable audio fixture")
@@ -416,9 +418,7 @@ def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tm
     monkeypatch.setattr(
         audio,
         "extract_audio_chunks",
-        lambda *args, **kwargs: {
-            "chunks": [{"path": str(chunk_path), "start_seconds": 299.75}]
-        },
+        lambda *args, **kwargs: {"chunks": [{"path": str(chunk_path), "start_seconds": 299.75}]},
     )
 
     class FakeSegment:
@@ -433,9 +433,7 @@ def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tm
             pass
 
         def transcribe(self, path, **kwargs):
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.99
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 

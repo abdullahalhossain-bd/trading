@@ -39,9 +39,7 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["initial_prompt"] is None
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.91
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.91)
 
     import numpy as np
 
@@ -60,12 +58,8 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
         "virtual_memory",
         lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
     )
-    monkeypatch.setattr(
-        speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"]
-    )
-    monkeypatch.setitem(
-        sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel)
-    )
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"])
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
     speech_runtime.clear_whisper_model_cache()
     try:
         result = speech.transcribe_audio(
@@ -119,6 +113,7 @@ def test_coverage_diagnostics_reports_unavailable_without_duration():
     result = speech._speech_coverage_diagnostics([], None, [])
     assert result["available"] is False
 
+
 def test_boundary_merge_removes_only_near_identical_overlapping_segments():
     segments = [
         {"start_ms": 9900, "end_ms": 11200, "text": "buy gold", "avg_logprob": -0.8},
@@ -146,7 +141,6 @@ def test_boundary_merge_keeps_different_text_even_when_timestamps_overlap():
 
     assert duplicates == 0
     assert len(merged) == 2
-
 
 
 def test_low_memory_profile_adapts_chunk_workers_and_reserve(monkeypatch):

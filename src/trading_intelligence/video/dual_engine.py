@@ -51,7 +51,7 @@ def _union_duration_ms(intervals: list[tuple[int, int]]) -> int:
 
 def _lexical_tokens(text: str) -> list[str]:
     """Extract Unicode word tokens for a conservative lexical-overlap signal."""
-    return re.findall(r"[^\\W_]+", text.casefold(), flags=re.UNICODE)
+    return re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
 
 
 def build_hindi_alignment_review(

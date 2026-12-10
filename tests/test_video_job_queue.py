@@ -1,3 +1,4 @@
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
@@ -10,6 +11,7 @@ from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.video_worker_slot import VideoWorkerSlot
 from trading_intelligence.video.job_queue import (
     claim_next_video_job,
     complete_video_job,
@@ -32,24 +34,27 @@ def _database(tmp_path=None):
             connect_args={"check_same_thread": False, "timeout": 10},
         )
     Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all(VideoWorkerSlot(slot_number=index) for index in range(1, 5))
+        session.commit()
     return engine
 
 
-def _create_video(session: Session) -> Video:
+def _create_video(session: Session, name: str = "sample") -> Video:
     source = VideoSource(
         source_type="upload",
-        source_uri="local-video://sample.mp4",
-        title="Sample",
+        source_uri=f"local-video://{name}.mp4",
+        title=name,
         metadata_json={},
     )
     session.add(source)
     session.flush()
     video = Video(
         source_id=source.id,
-        title="Sample",
+        title=name,
         status="stored",
-        storage_uri="local-video://sample.mp4",
-        sha256="a" * 64,
+        storage_uri=f"local-video://{name}.mp4",
+        sha256=hashlib.sha256(name.encode()).hexdigest(),
         metadata_json={},
     )
     session.add(video)
@@ -239,5 +244,84 @@ def test_concurrent_workers_cannot_claim_the_same_job(tmp_path):
             claimed = [future.result() for future in futures]
 
         assert sum(item is not None for item in claimed) == 1
+    finally:
+        engine.dispose()
+
+
+def test_global_worker_capacity_limits_concurrent_jobs(tmp_path):
+    engine = _database(tmp_path)
+    now = datetime.now(UTC)
+    try:
+        with Session(engine) as session:
+            first_video = _create_video(session, "capacity-a")
+            second_video = _create_video(session, "capacity-b")
+            first_job, _ = enqueue_video_processing(session, first_video.id)
+            second_job, _ = enqueue_video_processing(session, second_video.id)
+            first_job.available_at = now - timedelta(seconds=1)
+            second_job.available_at = now - timedelta(seconds=1)
+            session.commit()
+            first_job_id, second_job_id = first_job.id, second_job.id
+
+        with Session(engine) as session:
+            first_claim = claim_next_video_job(
+                session,
+                "worker-a",
+                lease_seconds=60,
+                max_concurrent_jobs=1,
+                now=now,
+            )
+            assert first_claim is not None
+            assert first_claim.id == first_job_id
+
+        with Session(engine) as session:
+            assert (
+                claim_next_video_job(
+                    session,
+                    "worker-b",
+                    lease_seconds=60,
+                    max_concurrent_jobs=1,
+                    now=now,
+                )
+                is None
+            )
+
+        with Session(engine) as session:
+            assert complete_video_job(session, first_job_id, "worker-a", now=now)
+
+        with Session(engine) as session:
+            second_claim = claim_next_video_job(
+                session,
+                "worker-b",
+                lease_seconds=60,
+                max_concurrent_jobs=1,
+                now=now + timedelta(seconds=1),
+            )
+            assert second_claim is not None
+            assert second_claim.id == second_job_id
+    finally:
+        engine.dispose()
+
+
+def test_configured_two_worker_slots_allow_two_distinct_jobs(tmp_path):
+    engine = _database(tmp_path)
+    now = datetime.now(UTC)
+    try:
+        with Session(engine) as session:
+            first_video = _create_video(session, "parallel-a")
+            second_video = _create_video(session, "parallel-b")
+            first_job, _ = enqueue_video_processing(session, first_video.id)
+            second_job, _ = enqueue_video_processing(session, second_video.id)
+            first_job.available_at = now - timedelta(seconds=1)
+            second_job.available_at = now - timedelta(seconds=1)
+            session.commit()
+            expected_ids = {first_job.id, second_job.id}
+
+        with Session(engine) as session:
+            first = claim_next_video_job(session, "worker-a", max_concurrent_jobs=2, now=now)
+        with Session(engine) as session:
+            second = claim_next_video_job(session, "worker-b", max_concurrent_jobs=2, now=now)
+
+        assert first is not None and second is not None
+        assert {first.id, second.id} == expected_ids
     finally:
         engine.dispose()

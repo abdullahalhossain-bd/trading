@@ -160,3 +160,22 @@ def test_video_upload_api_returns_service_unavailable_without_ffprobe(upload_api
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
         assert session.scalars(select(VideoSource)).all() == []
+
+
+def test_video_upload_api_returns_insufficient_storage(upload_api, monkeypatch):
+    client, engine, storage_root = upload_api
+    guarded_storage = VideoStorage(
+        root=storage_root,
+        max_size_bytes=1024,
+        min_free_space_bytes=10**15,
+    )
+    monkeypatch.setattr(api_routes, "VideoStorage", lambda: guarded_storage)
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("chart.mp4", b"valid-media", "video/mp4")},
+    )
+
+    assert response.status_code == 507
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []

@@ -6,6 +6,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.core.settings import get_settings
+from trading_intelligence.video.storage import InsufficientStorageError
+
 logger = logging.getLogger(__name__)
 
 
@@ -108,8 +111,9 @@ def extract_frames(
     *,
     fps: float = 0.2,
     max_frames: int = 500,
-    timeout_seconds: int = 180,
+    timeout_seconds: int | None = None,
     chunk_frames: int = 300,
+    threads: int | None = None,
 ) -> list[Path]:
     """Extract frames in bounded, resumable chunks without deleting completed frames.
 
@@ -121,16 +125,30 @@ def extract_frames(
         raise ValueError("fps must be between 0.01 and 2.0.")
     if not 1 <= max_frames <= 5000:
         raise ValueError("max_frames must be between 1 and 5000.")
-    if timeout_seconds < 1:
+    if timeout_seconds is not None and timeout_seconds < 1:
         raise ValueError("timeout_seconds must be positive.")
     if not 1 <= chunk_frames <= 1000:
         raise ValueError("chunk_frames must be between 1 and 1000.")
+
+    settings = get_settings()
+    timeout = settings.video_ffmpeg_timeout_seconds if timeout_seconds is None else timeout_seconds
+    thread_count = settings.video_ffmpeg_threads if threads is None else threads
+    if timeout < 1:
+        raise ValueError("timeout_seconds must be positive.")
+    if thread_count < 1 or thread_count > 16:
+        raise ValueError("threads must be between 1 and 16.")
 
     binary = _require_binary("ffmpeg")
     output_dir.mkdir(parents=True, exist_ok=True)
     completed = min(_contiguous_frame_count(output_dir), max_frames)
 
     while completed < max_frames:
+        free_bytes = shutil.disk_usage(output_dir).free
+        minimum_free_bytes = settings.video_min_free_disk_mb * 1024 * 1024
+        if free_bytes < minimum_free_bytes:
+            raise InsufficientStorageError(
+                "FFmpeg frame extraction reached the configured disk safety reserve."
+            )
         requested = min(chunk_frames, max_frames - completed)
         start_seconds = completed / fps
         with tempfile.TemporaryDirectory(prefix=".ffmpeg_chunk_", dir=output_dir) as temp:
@@ -153,6 +171,8 @@ def extract_frames(
                 str(requested),
                 "-q:v",
                 "2",
+                "-threads",
+                str(thread_count),
                 "-y",
                 str(pattern),
             ]
@@ -162,7 +182,7 @@ def extract_frames(
                     check=False,
                     capture_output=True,
                     text=True,
-                    timeout=timeout_seconds,
+                    timeout=timeout,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise MediaProcessingError(
@@ -194,10 +214,14 @@ def extract_frames(
     return sorted(output_dir.glob("frame_*.jpg"))[:max_frames]
 
 
-def probe_frame_pts(video_path: Path, timeout_seconds: int = 1800) -> list[float]:
+def probe_frame_pts(video_path: Path, timeout_seconds: int | None = None) -> list[float]:
     """Decode source video timestamps in presentation order using ffprobe best-effort PTS."""
     from trading_intelligence.video.frame_timeline import parse_ffprobe_frame_pts
 
+    settings = get_settings()
+    timeout = settings.video_ffmpeg_timeout_seconds if timeout_seconds is None else timeout_seconds
+    if timeout < 1:
+        raise ValueError("timeout_seconds must be positive.")
     binary = _require_binary("ffprobe")
     command = [
         binary,

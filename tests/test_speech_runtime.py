@@ -68,8 +68,8 @@ def test_whisper_model_rejects_low_available_memory(monkeypatch):
 def _child_attempt_asr_slot(result_queue):
     try:
         speech_runtime.acquire_asr_slot(timeout_seconds=0.3)
-    except speech_runtime.SpeechRecognitionError:
-        result_queue.put("blocked")
+    except speech_runtime.SpeechRecognitionBusyError:
+        result_queue.put("busy")
     else:
         speech_runtime.release_asr_slot()
         result_queue.put("acquired")
@@ -82,7 +82,7 @@ def test_asr_slot_is_shared_across_processes():
     process = context.Process(target=_child_attempt_asr_slot, args=(result_queue,))
     try:
         process.start()
-        assert result_queue.get(timeout=5) == "blocked"
+        assert result_queue.get(timeout=5) == "busy"
         process.join(timeout=5)
         assert process.exitcode == 0
     finally:

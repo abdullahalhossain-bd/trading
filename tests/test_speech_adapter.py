@@ -144,16 +144,12 @@ def test_transcribe_audio_runs_independent_chunks_concurrently(monkeypatch, tmp_
 
         def transcribe(self, audio_path, **kwargs):
             barrier.wait(timeout=2)
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="en", language_probability=0.99
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(
-        tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2
-    )
+    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2)
 
     assert [segment["chunk_index"] for segment in result["segments"]] == [0, 1]

@@ -241,6 +241,41 @@ def _speech_coverage_diagnostics(segments: list[dict[str, Any]], duration: float
         "silence_threshold": "-40dB for at least 2 seconds",
         "unexplained_gap_count": len(unexplained), "unexplained_gaps": unexplained,
         "review_required": bool(unexplained), "policy": "flag_only_never_auto_fill_or_delete"}
+def _merge_overlapping_segments(segments: list[dict[str, Any]], *, boundary_tolerance_ms: int = 750) -> tuple[list[dict[str, Any]], int]:
+    """Remove only near-identical transcript duplicates created at chunk boundaries.
+
+    A candidate must have normalized identical text and temporally overlap (or
+    begin within the configured boundary tolerance). Distinct wording is retained.
+    """
+    ordered = sorted(segments, key=lambda item: (item.get("start_ms", 0), item.get("end_ms", 0)))
+    merged: list[dict[str, Any]] = []
+    duplicate_count = 0
+    for candidate in ordered:
+        text = " ".join(str(candidate.get("text", "")).casefold().split())
+        match_index = None
+        for index in range(max(0, len(merged) - 8), len(merged)):
+            previous = merged[index]
+            previous_text = " ".join(str(previous.get("text", "")).casefold().split())
+            if not text or text != previous_text:
+                continue
+            previous_end = int(previous.get("end_ms", 0))
+            candidate_start = int(candidate.get("start_ms", 0))
+            if candidate_start <= previous_end + boundary_tolerance_ms:
+                match_index = index
+                break
+        if match_index is None:
+            merged.append(dict(candidate))
+            continue
+        duplicate_count += 1
+        previous = merged[match_index]
+        # Keep the higher-confidence representation; never concatenate duplicate text.
+        old_score = float(previous.get("avg_logprob", -999.0))
+        new_score = float(candidate.get("avg_logprob", -999.0))
+        if new_score > old_score:
+            merged[match_index] = dict(candidate)
+    return merged, duplicate_count
+
+
 def _speech_quality_diagnostics(segments: list[dict[str, Any]]) -> dict[str, Any]:
     """Flag suspicious ASR output for review without deleting potentially valid speech."""
     flagged_indices: set[int] = set()

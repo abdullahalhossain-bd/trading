@@ -106,8 +106,9 @@ def detect_horizontal_zone_candidates(
             "interpretation_status": "unverified_cv_candidates",
         }
 
-    x0, x1 = int(width * 0.05), int(width * 0.88)
-    y0, y1 = int(height * 0.08), int(height * 0.92)
+    x0, x1 = int(width * 0.03), int(width * 0.94)
+    # Exclude the TradingView top toolbar and the persistent video lower-third.
+    y0, y1 = int(height * 0.10), int(height * 0.88)
     roi = image[y0:y1, x0:x1]
     edges = cv2.Canny(roi, 60, 160, apertureSize=3)
     lines = cv2.HoughLinesP(
@@ -115,8 +116,8 @@ def detect_horizontal_zone_candidates(
         rho=1,
         theta=math.pi / 180,
         threshold=max(25, int((x1 - x0) * 0.08)),
-        minLineLength=max(20, int((x1 - x0) * min_line_fraction)),
-        maxLineGap=max(4, int((x1 - x0) * 0.015)),
+        minLineLength=max(15, int((x1 - x0) * min(min_line_fraction, 0.07))),
+        maxLineGap=max(3, int((x1 - x0) * 0.01)),
     )
 
     horizontal: list[dict[str, float]] = []
@@ -150,12 +151,27 @@ def detect_horizontal_zone_candidates(
             groups.append([line])
 
     candidates = []
+    dashed_like_group_count = 0
     for group in groups:
         if len(group) < 2:
             continue
         y = sum(item["y"] for item in group) / len(group)
-        coverage = max(item["x2"] for item in group) - min(item["x1"] for item in group)
-        coverage_ratio = coverage / max(1, x1 - x0)
+        intervals = sorted((item["x1"], item["x2"]) for item in group)
+        merged: list[list[float]] = []
+        for start, end in intervals:
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        covered_length = sum(end - start for start, end in merged)
+        span = max(item["x2"] for item in group) - min(item["x1"] for item in group)
+        ink_coverage_ratio = covered_length / max(1.0, span)
+        coverage_ratio = span / max(1, x1 - x0)
+        # Dotted price/crosshair lines fragment into separated Hough runs.
+        # Do not promote sparse runs to level candidates.
+        if coverage_ratio < 0.07 or ink_coverage_ratio < 0.55:
+            dashed_like_group_count += 1
+            continue
         confidence = min(0.65, 0.25 + 0.2 * min(len(group), 3) + 0.2 * coverage_ratio)
         candidates.append(
             {
@@ -167,6 +183,7 @@ def detect_horizontal_zone_candidates(
                 "band_bottom_normalized": round(min(height, y + tolerance) / height, 6),
                 "supporting_segment_count": len(group),
                 "horizontal_coverage_ratio": round(coverage_ratio, 4),
+                "ink_coverage_ratio": round(ink_coverage_ratio, 4),
                 "confidence": round(confidence, 4),
                 "status": "requires_visual_review",
             }
@@ -181,6 +198,7 @@ def detect_horizontal_zone_candidates(
         "candidates": candidates,
         "probable_gridline_count": len(probable_gridlines),
         "probable_gridlines": probable_gridlines,
+        "dashed_like_group_count": dashed_like_group_count,
         "viewport": {
             "x_min_normalized": round(x0 / width, 4),
             "x_max_normalized": round(x1 / width, 4),
@@ -190,6 +208,7 @@ def detect_horizontal_zone_candidates(
         "detector": "opencv_canny_hough_horizontal_v2",
         "interpretation_status": "unverified_cv_candidates",
         "limitations": [
+            "Sparse dashed runs are filtered; solid chart annotations may still need review.",
             "Regular spacing is only a gridline heuristic; true price levels may also be regular.",
             "Irregular gridlines and UI separators may still be detected as candidates.",
             "This detector does not classify support, resistance, supply, or demand.",

@@ -1,4 +1,3 @@
-from fastapi.responses import HTMLResponse
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -10,6 +9,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -200,7 +200,8 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
 def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
     """Serve a lightweight live dashboard for chart-zone analysis progress."""
     html = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chart Zone Intelligence</title><style>
 :root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#10151d;color:#e8edf5}
 body{margin:0;padding:24px;max-width:1100px;margin:auto}h1{font-size:26px;margin:0 0 6px}

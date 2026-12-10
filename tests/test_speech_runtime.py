@@ -53,7 +53,7 @@ def test_whisper_model_rejects_low_available_memory(monkeypatch):
     )
     speech_runtime.clear_whisper_model_cache()
 
-    with pytest.raises(speech_runtime.SpeechRecognitionError, match="admission denied"):
+    with pytest.raises(speech_runtime.InsufficientMemoryError, match="admission denied"):
         speech_runtime.get_whisper_model(
             "base",
             device="cpu",
@@ -121,7 +121,7 @@ def test_cached_model_still_obeys_current_memory_floor(monkeypatch):
         "virtual_memory",
         lambda: SimpleNamespace(available=512 * 1024 * 1024),
     )
-    with pytest.raises(speech_runtime.SpeechRecognitionError, match="admission denied"):
+    with pytest.raises(speech_runtime.InsufficientMemoryError, match="admission denied"):
         speech_runtime.get_whisper_model("base", **kwargs)
     assert len(calls) == 1
     speech_runtime.clear_whisper_model_cache()

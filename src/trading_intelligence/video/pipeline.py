@@ -592,6 +592,8 @@ def _process_multimodal_chunk(
                         muse_model=get_settings().openrouter_muse_model,
                         frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
                         allow_muse_review=frame_index in muse_review_indices,
+                        analyze_structure=frame_index in muse_review_indices,
+                        dealing_range=market_metadata.get("dealing_range"),
                     )
                     result["market_evidence_review"] = review
                 except Exception as review_error:

@@ -10,7 +10,8 @@ import argparse
 import json
 import math
 from pathlib import Path
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 ANNOTATION_KINDS = {
     "liquidity_sweep",
@@ -74,13 +75,9 @@ def validate_annotation_document(document: Any) -> list[str]:
 
         timestamp = frame.get("timestamp_ms")
         if timestamp is not None and (
-            not isinstance(timestamp, int)
-            or isinstance(timestamp, bool)
-            or timestamp < 0
+            not isinstance(timestamp, int) or isinstance(timestamp, bool) or timestamp < 0
         ):
-            errors.append(
-                f"{prefix}.timestamp_ms: expected a non-negative integer or null"
-            )
+            errors.append(f"{prefix}.timestamp_ms: expected a non-negative integer or null")
 
         annotations = frame.get("annotations")
         if not isinstance(annotations, list):
@@ -98,101 +95,61 @@ def validate_annotation_document(document: Any) -> list[str]:
             if not isinstance(annotation_id, str) or not annotation_id.strip():
                 errors.append(f"{item_prefix}.id: expected a non-empty string")
             elif annotation_id in seen_ids:
-                errors.append(
-                    f"{item_prefix}.id: duplicate id {annotation_id!r} in frame"
-                )
+                errors.append(f"{item_prefix}.id: duplicate id {annotation_id!r} in frame")
             else:
                 seen_ids.add(annotation_id)
 
             kind = annotation.get("kind")
             if not isinstance(kind, str) or kind not in ANNOTATION_KINDS:
-                errors.append(
-                    f"{item_prefix}.kind: unsupported annotation kind {kind!r}"
-                )
+                errors.append(f"{item_prefix}.kind: unsupported annotation kind {kind!r}")
 
             status = annotation.get("review_status")
             if status is not None and (
                 not isinstance(status, str) or status not in REVIEW_STATUSES
             ):
-                errors.append(
-                    f"{item_prefix}.review_status: unsupported status {status!r}"
-                )
+                errors.append(f"{item_prefix}.review_status: unsupported status {status!r}")
 
             direction = annotation.get("direction")
             if direction is not None and (
-                not isinstance(direction, str)
-                or direction not in SWEEP_DIRECTIONS
+                not isinstance(direction, str) or direction not in SWEEP_DIRECTIONS
             ):
-                errors.append(
-                    f"{item_prefix}.direction: expected buy_side or sell_side"
-                )
+                errors.append(f"{item_prefix}.direction: expected buy_side or sell_side")
 
             for field in NORMALIZED_FIELDS:
                 value = annotation.get(field)
                 if value is not None and (
-                    not _is_number(value)
-                    or not math.isfinite(value)
-                    or not 0 <= value <= 1
+                    not _is_number(value) or not math.isfinite(value) or not 0 <= value <= 1
                 ):
-                    errors.append(
-                        f"{item_prefix}.{field}: expected a finite number "
-                        "in [0, 1] or null"
-                    )
+                    errors.append(f"{item_prefix}.{field}: expected a finite number in [0, 1] or null")
 
             ratio = annotation.get("ratio")
-            if ratio is not None and (
-                not _is_number(ratio) or not math.isfinite(ratio)
-            ):
-                errors.append(
-                    f"{item_prefix}.ratio: expected a finite number or null"
-                )
+            if ratio is not None and (not _is_number(ratio) or not math.isfinite(ratio)):
+                errors.append(f"{item_prefix}.ratio: expected a finite number or null")
 
             evidence = annotation.get("transcript_evidence")
             if evidence is not None:
                 if not isinstance(evidence, list):
-                    errors.append(
-                        f"{item_prefix}.transcript_evidence: expected an array or null"
-                    )
+                    errors.append(f"{item_prefix}.transcript_evidence: expected an array or null")
                     continue
                 for evidence_index, excerpt in enumerate(evidence):
-                    evidence_prefix = (
-                        f"{item_prefix}.transcript_evidence[{evidence_index}]"
-                    )
+                    evidence_prefix = f"{item_prefix}.transcript_evidence[{evidence_index}]"
                     if not isinstance(excerpt, dict):
                         errors.append(f"{evidence_prefix}: expected an object")
                         continue
 
                     start = excerpt.get("start_ms")
                     end = excerpt.get("end_ms")
-                    valid_start = (
-                        isinstance(start, int)
-                        and not isinstance(start, bool)
-                        and start >= 0
-                    )
-                    valid_end = (
-                        isinstance(end, int)
-                        and not isinstance(end, bool)
-                        and end >= 0
-                    )
+                    valid_start = isinstance(start, int) and not isinstance(start, bool) and start >= 0
+                    valid_end = isinstance(end, int) and not isinstance(end, bool) and end >= 0
                     if not valid_start:
-                        errors.append(
-                            f"{evidence_prefix}.start_ms: "
-                            "expected a non-negative integer"
-                        )
+                        errors.append(f"{evidence_prefix}.start_ms: expected a non-negative integer")
                     if not valid_end:
-                        errors.append(
-                            f"{evidence_prefix}.end_ms: "
-                            "expected a non-negative integer"
-                        )
+                        errors.append(f"{evidence_prefix}.end_ms: expected a non-negative integer")
                     if valid_start and valid_end and end < start:
-                        errors.append(
-                            f"{evidence_prefix}: end_ms must be >= start_ms"
-                        )
+                        errors.append(f"{evidence_prefix}: end_ms must be >= start_ms")
                     text = excerpt.get("text")
                     if not isinstance(text, str) or not text.strip():
-                        errors.append(
-                            f"{evidence_prefix}.text: expected a non-empty string"
-                        )
+                        errors.append(f"{evidence_prefix}.text: expected a non-empty string")
 
     return errors
 
@@ -222,10 +179,7 @@ def summarize_horizontal_targets(document: dict[str, Any]) -> dict[str, int]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description=(
-            "Validate chart ground-truth JSON; no labels or timestamps "
-            "are inferred."
-        )
+        description=("Validate chart ground-truth JSON; no labels or timestamps are inferred.")
     )
     parser.add_argument("annotation_json", type=Path, help="Path to annotation JSON.")
     return parser
@@ -251,9 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "Metrics are not computed: detector predictions and human-reviewed labels "
         "must be paired by a separate evaluation step."
     )
-    print(
-        "Research-only: validation does not authorize zone reuse or trading execution."
-    )
+    print("Research-only: validation does not authorize zone reuse or trading execution.")
     return 0
 
 

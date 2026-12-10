@@ -47,7 +47,7 @@ def test_robust_price_axis_calibration_rejects_non_finite_anchor() -> None:
 
 
 
-def _axis_word(text: str, y: int, *, x: int = 900, confidence: float = 0.96) -> dict:
+def _axis_word(text: str, y: int, *, x: int = 930, confidence: float = 0.96) -> dict:
     return {
         "text": text,
         "confidence": confidence,

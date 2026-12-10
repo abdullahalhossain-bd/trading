@@ -292,6 +292,7 @@ def main() -> None:
     stop_event = threading.Event()
     signal.signal(signal.SIGINT, lambda *_args: stop_event.set())
     if hasattr(signal, "SIGTERM"):
+
         def terminate_worker(signum: int, _frame: object) -> None:
             raise SystemExit(128 + signum)
 

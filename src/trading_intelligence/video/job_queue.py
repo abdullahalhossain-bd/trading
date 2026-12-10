@@ -9,8 +9,9 @@ from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.mixins import utc_now
+from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 
 PIPELINE_VERSION = "video-pipeline-v1"
 ACTIVE_JOB_STATES = {"queued", "running", "retrying"}
@@ -25,9 +26,12 @@ def enqueue_video_processing(
     video_id: int,
     *,
     retry_failed: bool = False,
-    max_attempts: int = 3,
+    max_attempts: int | None = None,
 ) -> tuple[VideoProcessingJob, bool]:
     """Insert one job in the caller's transaction; return (job, created)."""
+    configured_attempts = max_attempts or get_settings().video_job_max_attempts
+    if configured_attempts < 1:
+        raise ValueError("max_attempts must be at least 1.")
     key = video_job_idempotency_key(video_id)
     existing = session.scalar(
         select(VideoProcessingJob).where(VideoProcessingJob.idempotency_key == key)
@@ -36,7 +40,7 @@ def enqueue_video_processing(
         if retry_failed and existing.status == "failed":
             existing.status = "queued"
             existing.attempts = 0
-            existing.max_attempts = max_attempts
+            existing.max_attempts = configured_attempts
             existing.available_at = utc_now()
             existing.lease_owner = None
             existing.lease_expires_at = None
@@ -54,7 +58,7 @@ def enqueue_video_processing(
         idempotency_key=key,
         status="queued",
         attempts=0,
-        max_attempts=max_attempts,
+        max_attempts=configured_attempts,
         available_at=utc_now(),
         result_json={},
     )

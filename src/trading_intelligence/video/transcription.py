@@ -39,7 +39,9 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     """Persist chunk-level progress so API clients can poll it while ASR runs."""
     # Another video-analysis stream may update automatic_processing while ASR runs.
     # Refresh the JSON column before merging so chunk progress is not overwritten.
-    session.refresh(video, attribute_names=["metadata_json"])
+    refresh = getattr(session, "refresh", None)
+    if callable(refresh):
+        refresh(video, attribute_names=["metadata_json"])
     metadata = dict(video.metadata_json or {})
     transcription = dict(metadata.get("transcription") or {})
     transcription["status"] = "processing"

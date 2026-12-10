@@ -127,3 +127,14 @@ def test_alignment_review_marks_unmatched_hindi_window() -> None:
     assert reviews[0]["whisper_segment_indices"] == []
     assert reviews[0]["window_coverage_ratio"] == 0
     assert reviews[0]["automatic_merge"] is False
+
+
+
+def test_alignment_tokenization_preserves_devanagari_vowel_marks() -> None:
+    reviews = build_hindi_alignment_review(
+        [{"start_ms": 0, "end_ms": 5000, "text": "नमस्ते दोस्त"}],
+        [{"start_ms": 0, "end_ms": 5000, "text": "नमस्ते दोस्त"}],
+    )
+
+    assert reviews[0]["shared_token_count"] == 2
+    assert reviews[0]["lexical_overlap_f1"] == 1.0

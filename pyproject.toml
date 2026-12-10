@@ -28,6 +28,9 @@ video = [
 youtube = [
   "yt-dlp>=2024.10.22,<2027.0",
 ]
+postgres = [
+  "psycopg[binary]>=3.2,<4.0",
+]
 mt5 = [
   'MetaTrader5>=5.0.45,<6.0; platform_system == "Windows"',
 ]

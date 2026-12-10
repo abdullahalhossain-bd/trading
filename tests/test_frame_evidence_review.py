@@ -222,7 +222,6 @@ def test_invalid_market_timezone_does_not_suppress_muse_explanation(monkeypatch)
     assert result["muse_visual_review"]["status"] == "completed"
 
 
-
 def test_local_ollama_vision_review_needs_no_api_key(tmp_path, monkeypatch):
     import json
 

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 
 class SpeechRecognitionUnavailableError(RuntimeError):
@@ -163,6 +163,7 @@ def transcribe_audio(
     beam_size: int = 1,
     cpu_threads: int = 6,
     parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
 
@@ -178,8 +179,8 @@ def transcribe_audio(
         raise ValueError("beam_size must be between 1 and 10.")
     if not 1 <= cpu_threads <= 8:
         raise ValueError("cpu_threads must be between 1 and 8.")
-    if not 1 <= parallel_workers <= 4:
-        raise ValueError("parallel_workers must be between 1 and 4.")
+    if not 1 <= parallel_workers <= 12:
+        raise ValueError("parallel_workers must be between 1 and 12.")
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -226,6 +227,19 @@ def transcribe_audio(
                 else:
                     pending[chunk_index] = (chunk_path, checkpoint_path)
 
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "status": "running" if pending else "completed",
+                        "total_chunks": len(chunks),
+                        "completed_chunks": len(chunk_results),
+                        "completed_chunk_indices": sorted(chunk_results),
+                        "parallel_workers": parallel_workers,
+                        "chunk_seconds": chunk_seconds,
+                        "progress_percent": round(100 * len(chunk_results) / len(chunks)),
+                    }
+                )
+
             if pending:
                 model = WhisperModel(
                     model_size,
@@ -253,6 +267,18 @@ def transcribe_audio(
                         chunk_results[chunk_index] = result
                         if checkpoint_path is not None:
                             _write_chunk_checkpoint(checkpoint_path, result)
+                        if progress_callback is not None:
+                            progress_callback(
+                                {
+                                    "status": "completed" if len(chunk_results) == len(chunks) else "running",
+                                    "total_chunks": len(chunks),
+                                    "completed_chunks": len(chunk_results),
+                                    "completed_chunk_indices": sorted(chunk_results),
+                                    "parallel_workers": parallel_workers,
+                                    "chunk_seconds": chunk_seconds,
+                                    "progress_percent": round(100 * len(chunk_results) / len(chunks)),
+                                }
+                            )
 
             all_segments: list[dict[str, Any]] = []
             language_observations: list[dict[str, Any]] = []

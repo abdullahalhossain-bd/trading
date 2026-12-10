@@ -1,7 +1,7 @@
 """Validate manually reviewed chart ground-truth annotation JSON.
 
-This validator is deliberately offline and read-only. It does not infer labels,
-associate transcript excerpts with frames, or authorize detector/zone reuse.
+This validator is offline and read-only. It never infers labels, timestamps,
+frame/transcript links, or permission to reuse zones.
 """
 
 from __future__ import annotations
@@ -45,14 +45,12 @@ def validate_annotation_document(document: Any) -> list[str]:
     if not isinstance(document, dict):
         return ["document: expected a JSON object"]
 
-    if document.get("schema_version") != 1 or isinstance(
-        document.get("schema_version"), bool
-    ):
+    version = document.get("schema_version")
+    if version != 1 or isinstance(version, bool):
         errors.append("schema_version: expected integer 1")
 
-    if "video_id" in document and document["video_id"] is not None and not isinstance(
-        document["video_id"], str
-    ):
+    video_id = document.get("video_id")
+    if video_id is not None and not isinstance(video_id, str):
         errors.append("video_id: expected a string or null")
 
     frames = document.get("frames")
@@ -76,9 +74,13 @@ def validate_annotation_document(document: Any) -> list[str]:
 
         timestamp = frame.get("timestamp_ms")
         if timestamp is not None and (
-            not isinstance(timestamp, int) or isinstance(timestamp, bool) or timestamp < 0
+            not isinstance(timestamp, int)
+            or isinstance(timestamp, bool)
+            or timestamp < 0
         ):
-            errors.append(f"{prefix}.timestamp_ms: expected a non-negative integer or null")
+            errors.append(
+                f"{prefix}.timestamp_ms: expected a non-negative integer or null"
+            )
 
         annotations = frame.get("annotations")
         if not isinstance(annotations, list):
@@ -96,59 +98,101 @@ def validate_annotation_document(document: Any) -> list[str]:
             if not isinstance(annotation_id, str) or not annotation_id.strip():
                 errors.append(f"{item_prefix}.id: expected a non-empty string")
             elif annotation_id in seen_ids:
-                errors.append(f"{item_prefix}.id: duplicate id {annotation_id!r} in frame")
+                errors.append(
+                    f"{item_prefix}.id: duplicate id {annotation_id!r} in frame"
+                )
             else:
                 seen_ids.add(annotation_id)
 
             kind = annotation.get("kind")
             if not isinstance(kind, str) or kind not in ANNOTATION_KINDS:
-                errors.append(f"{item_prefix}.kind: unsupported annotation kind {kind!r}")
+                errors.append(
+                    f"{item_prefix}.kind: unsupported annotation kind {kind!r}"
+                )
 
             status = annotation.get("review_status")
-            if status is not None and (not isinstance(status, str) or status not in REVIEW_STATUSES):
-                errors.append(f"{item_prefix}.review_status: unsupported status {status!r}")
+            if status is not None and (
+                not isinstance(status, str) or status not in REVIEW_STATUSES
+            ):
+                errors.append(
+                    f"{item_prefix}.review_status: unsupported status {status!r}"
+                )
 
             direction = annotation.get("direction")
-            if direction is not None and (\n                not isinstance(direction, str) or direction not in SWEEP_DIRECTIONS\n            ):
-                errors.append(f"{item_prefix}.direction: expected buy_side or sell_side")
+            if direction is not None and (
+                not isinstance(direction, str)
+                or direction not in SWEEP_DIRECTIONS
+            ):
+                errors.append(
+                    f"{item_prefix}.direction: expected buy_side or sell_side"
+                )
 
             for field in NORMALIZED_FIELDS:
                 value = annotation.get(field)
                 if value is not None and (
-                    not _is_number(value) or not math.isfinite(value) or not 0 <= value <= 1
+                    not _is_number(value)
+                    or not math.isfinite(value)
+                    or not 0 <= value <= 1
                 ):
-                    errors.append(\n                        f"{item_prefix}.{field}: expected a finite number in [0, 1] or null"\n                    )
+                    errors.append(
+                        f"{item_prefix}.{field}: expected a finite number "
+                        "in [0, 1] or null"
+                    )
 
             ratio = annotation.get("ratio")
-            if ratio is not None and (not _is_number(ratio) or not math.isfinite(ratio)):
-                errors.append(f"{item_prefix}.ratio: expected a finite number or null")
+            if ratio is not None and (
+                not _is_number(ratio) or not math.isfinite(ratio)
+            ):
+                errors.append(
+                    f"{item_prefix}.ratio: expected a finite number or null"
+                )
 
             evidence = annotation.get("transcript_evidence")
             if evidence is not None:
                 if not isinstance(evidence, list):
-                    errors.append(f"{item_prefix}.transcript_evidence: expected an array or null")
-                else:
-                    for evidence_index, excerpt in enumerate(evidence):
-                        evidence_prefix = f"{item_prefix}.transcript_evidence[{evidence_index}]"
-                        if not isinstance(excerpt, dict):
-                            errors.append(f"{evidence_prefix}: expected an object")
-                            continue
-                        start = excerpt.get("start_ms")
-                        end = excerpt.get("end_ms")
-                        if not isinstance(start, int) or isinstance(start, bool) or start < 0:
-                            errors.append(\n                                f"{evidence_prefix}.start_ms: expected a non-negative integer"\n                            )
-                        if not isinstance(end, int) or isinstance(end, bool) or end < 0:
-                            errors.append(\n                                f"{evidence_prefix}.end_ms: expected a non-negative integer"\n                            )
-                        if (
-                            isinstance(start, int)
-                            and not isinstance(start, bool)
-                            and isinstance(end, int)
-                            and not isinstance(end, bool)
-                            and end < start
-                        ):
-                            errors.append(f"{evidence_prefix}: end_ms must be >= start_ms")
-                        if (\n                            not isinstance(excerpt.get("text"), str)\n                            or not excerpt["text"].strip()\n                        ):
-                            errors.append(f"{evidence_prefix}.text: expected a non-empty string")
+                    errors.append(
+                        f"{item_prefix}.transcript_evidence: expected an array or null"
+                    )
+                    continue
+                for evidence_index, excerpt in enumerate(evidence):
+                    evidence_prefix = (
+                        f"{item_prefix}.transcript_evidence[{evidence_index}]"
+                    )
+                    if not isinstance(excerpt, dict):
+                        errors.append(f"{evidence_prefix}: expected an object")
+                        continue
+
+                    start = excerpt.get("start_ms")
+                    end = excerpt.get("end_ms")
+                    valid_start = (
+                        isinstance(start, int)
+                        and not isinstance(start, bool)
+                        and start >= 0
+                    )
+                    valid_end = (
+                        isinstance(end, int)
+                        and not isinstance(end, bool)
+                        and end >= 0
+                    )
+                    if not valid_start:
+                        errors.append(
+                            f"{evidence_prefix}.start_ms: "
+                            "expected a non-negative integer"
+                        )
+                    if not valid_end:
+                        errors.append(
+                            f"{evidence_prefix}.end_ms: "
+                            "expected a non-negative integer"
+                        )
+                    if valid_start and valid_end and end < start:
+                        errors.append(
+                            f"{evidence_prefix}: end_ms must be >= start_ms"
+                        )
+                    text = excerpt.get("text")
+                    if not isinstance(text, str) or not text.strip():
+                        errors.append(
+                            f"{evidence_prefix}.text: expected a non-empty string"
+                        )
 
     return errors
 
@@ -162,7 +206,8 @@ def summarize_horizontal_targets(document: dict[str, Any]) -> dict[str, int]:
         for annotation in frame.get("annotations", []):
             kind = annotation.get("kind")
             if kind in HORIZONTAL_TARGET_KINDS:
-                if (\n                    _is_number(annotation.get("y_normalized"))\n                    and 0 <= annotation["y_normalized"] <= 1\n                ):
+                y_value = annotation.get("y_normalized")
+                if _is_number(y_value) and 0 <= y_value <= 1:
                     eligible += 1
                 else:
                     excluded_horizontal += 1
@@ -177,7 +222,10 @@ def summarize_horizontal_targets(document: dict[str, Any]) -> dict[str, int]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Validate chart ground-truth JSON; no labels or timestamps are inferred."
+        description=(
+            "Validate chart ground-truth JSON; no labels or timestamps "
+            "are inferred."
+        )
     )
     parser.add_argument("annotation_json", type=Path, help="Path to annotation JSON.")
     return parser
@@ -197,14 +245,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"ERROR: {error}")
         return 1
 
-    summary = summarize_horizontal_targets(document)
     print("Annotation JSON is valid.")
-    print(json.dumps(summary, indent=2))
+    print(json.dumps(summarize_horizontal_targets(document), indent=2))
     print(
         "Metrics are not computed: detector predictions and human-reviewed labels "
         "must be paired by a separate evaluation step."
     )
-    print("Research-only: validation does not authorize zone reuse or trading execution.")
+    print(
+        "Research-only: validation does not authorize zone reuse or trading execution."
+    )
     return 0
 
 

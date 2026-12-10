@@ -179,3 +179,30 @@ def test_video_upload_api_returns_insufficient_storage(upload_api, monkeypatch):
     assert list(storage_root.iterdir()) == []
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
+
+
+def test_identical_uploads_reuse_existing_video_and_processing_job(upload_api):
+    client, engine, storage_root = upload_api
+    payload = b"same-video-content"
+    first = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("first.mp4", payload, "video/mp4")},
+    )
+    second = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("renamed-copy.mov", payload, "video/quicktime")},
+    )
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert second.json()["id"] == first.json()["id"]
+    assert second.json()["metadata_json"]["duplicate_upload_deduplicated"] is True
+    assert len(list(storage_root.iterdir())) == 1
+
+    with Session(engine) as session:
+        assert len(session.scalars(select(Video)).all()) == 1
+        assert len(session.scalars(select(VideoSource)).all()) == 1
+        jobs = list(session.scalars(select(VideoProcessingJob)).all())
+        assert len(jobs) == 1
+        assert jobs[0].id == first.json()["metadata_json"]["processing_job_id"]
+        assert len(session.scalars(select(AuditLog)).all()) == 2

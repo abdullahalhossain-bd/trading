@@ -136,8 +136,8 @@ def _detect_silence(path: Path, *, timeout_seconds: int) -> dict[str, Any]:
         timeout_seconds,
     )
     output = result.stderr
-    match = re.search(r"mean_volume:\\s*(-?inf|[-+]?\\d+(?:\\.\\d+)?)\\s*dB", output)
-    peak = re.search(r"max_volume:\\s*(-?inf|[-+]?\\d+(?:\\.\\d+)?)\\s*dB", output)
+    match = re.search(r"mean_volume:\s*(-?inf|[-+]?\d+(?:\.\d+)?)\s*dB", output)
+    peak = re.search(r"max_volume:\s*(-?inf|[-+]?\d+(?:\.\d+)?)\s*dB", output)
     mean_value = match.group(1) if match else None
     peak_value = peak.group(1) if peak else None
     if mean_value in {"-inf", None} or peak_value == "-inf":

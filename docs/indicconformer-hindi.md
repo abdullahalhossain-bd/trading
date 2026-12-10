@@ -88,6 +88,26 @@ The default INT8 export is a community sherpa-onnx conversion derived from
 AI4Bharat's official Hindi IndicConformer checkpoint. The original model is MIT
 licensed. The conversion is CPU-oriented and approximately 138 MB for weights.
 
+## Dual-engine alignment review
+
+Each IndicConformer window is paired with the Faster-Whisper segments whose
+timestamps intersect that window. The saved `hindi_engine.alignment_review`
+entries include both hypotheses, matching Whisper segment indices, the union
+of Whisper timestamp coverage inside the Hindi window, and a lexical token
+overlap signal when tokens are shared.
+
+The lexical overlap is only a review aid. It is not model confidence, a
+probability of correctness, a translation-equivalence score, or a basis for
+choosing one engine automatically. Every pair remains marked
+`review_required=true`; `automatic_merge=false`. A window without an
+intersecting Whisper segment is explicitly marked
+`no_whisper_overlap` so it can be investigated rather than silently dropped.
+
+Both engines use milliseconds relative to the extracted audio timeline.
+For benchmark samples cut from a longer recording, the benchmark writer adds
+the source sample offset when rendering transcript files; the stored
+alignment review itself remains sample-relative.
+
 ## Important limitations
 
 - IndicConformer timestamps identify the whole audio window, not individual

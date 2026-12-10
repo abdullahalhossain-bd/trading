@@ -14,7 +14,7 @@ SCHEMA_VERSION = "trading_knowledge_library_v1"
 CONCEPTS: dict[str, dict[str, Any]] = {
     "BOS": {
         "name": "Break of Structure",
-        "aliases": (r"\bBOS\b", r"break of structure"),
+        "aliases": (r"(?<![A-Za-z0-9_-])BOS\b", r"break of structure"),
         "definition": (
             "A confirmed break of a previously confirmed swing level in the direction "
             "of the current structure bias."

@@ -134,6 +134,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
         _frame_count: int,
         _fps: float,
         job_id: int | None = None,
+        worker_limit: int | None = None,
     ):
         output = storage.root / "processed" / f"video_{video_id}" / "zone_analysis"
         output.mkdir(parents=True, exist_ok=True)

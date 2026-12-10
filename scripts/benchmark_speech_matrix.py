@@ -143,6 +143,7 @@ def main() -> int:
                 "audio_seconds": round(audio_seconds, 3),
                 "audio_extraction_seconds": round(audio_extraction_seconds, 3),
                 "elapsed_seconds": round(elapsed, 3),
+                "chunking_seconds": result.get("performance", {}).get("chunking_seconds"),
                 "model_load_seconds": result.get("performance", {}).get("model_load_seconds"),
                 "inference_seconds": result.get("performance", {}).get("inference_seconds"),
                 "rtf": round(elapsed / audio_seconds, 4),

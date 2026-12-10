@@ -97,6 +97,7 @@ def _progress(
     stage: str,
     completed: list[str],
     error: str | None = None,
+    error_type: str | None = None,
 ) -> None:
     video = session.get(Video, video_id)
     if video is None:
@@ -136,6 +137,7 @@ def _progress(
             "progress_percent": round(100 * len(completed) / len(STAGES)),
             "updated_at": now_iso,
             "error": error,
+            "error_type": error_type,
             "stage_metrics": metrics,
         }
     )
@@ -1147,6 +1149,14 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 logger.exception("Could not persist failed stage checkpoint.")
         try:
             with factory() as session:
-                _progress(session, video_id, "failed", "failed", completed, str(exc)[:1000])
+                _progress(
+                    session,
+                    video_id,
+                    "failed",
+                    "failed",
+                    completed,
+                    str(exc)[:1000],
+                    error_type=type(exc).__name__,
+                )
         except Exception:
             logger.exception("Could not persist video processing failure state.")

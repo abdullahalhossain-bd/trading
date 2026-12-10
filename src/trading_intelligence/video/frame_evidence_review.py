@@ -62,6 +62,7 @@ def review_frame_evidence(
             "Source frame PTS is not verified as mapped; candle alignment is provisional."
         )
     candle_match: dict[str, Any] = {"status": "unavailable"}
+    candles: list[dict[str, Any]] = []
     if timing.get("frame_time_utc") and candle_provider is not None:
         frame_time = datetime.fromisoformat(timing["frame_time_utc"])
         lookback_seconds = (

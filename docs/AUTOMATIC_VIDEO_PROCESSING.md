@@ -102,13 +102,41 @@ late-event handling, stale-feed detection, and a durable worker queue. Until
 that path has passed end-to-end latency and fault-injection tests, live trading
 signals and order execution must remain disabled.
 
-## Reliability boundary
+## Durable job management
 
-The current worker uses FastAPI in-process background tasks. It is not a durable
-queue and active work can be interrupted by process restart. It is suitable for
-the local single-process workflow, not multi-worker production processing.
-A persistent queue/worker and cross-process job lease are required before
-claiming restart-safe automation.
+Upload and YouTube ingestion now insert a durable processing-job row in the same
+database transaction as the video record. The job has a unique video + pipeline
+version idempotency key, attempt count, retry schedule and worker lease. Repeated
+process requests return the existing job instead of starting a second copy.
+
+The API no longer executes the critical pipeline through FastAPI BackgroundTasks.
+Run the worker separately after applying database migrations:
+
+    alembic upgrade head
+    python -m trading_intelligence.video.worker
+
+The worker claims jobs atomically, renews its lease while the pipeline runs, and
+retries transient failures with bounded exponential backoff. A worker killed
+without releasing its job leaves a lease that expires; another worker can then
+claim the job. Permanent missing-source/permission errors become terminal
+failures. Job state is available from:
+
+    GET /api/v1/videos/{video_id}/processing
+    GET /api/v1/videos/jobs/{job_id}
+
+Useful local settings:
+
+    VIDEO_JOB_LEASE_SECONDS=300
+    VIDEO_JOB_POLL_INTERVAL_SECONDS=2
+    VIDEO_JOB_MAX_ATTEMPTS=3
+
+Start one worker process by default on resource-constrained PCs. Multiple worker
+processes may be started against the same shared database, but job claiming alone
+does not make every downstream pipeline artifact idempotent. Stage-level
+checkpoint/output deduplication is Phase 3; until then, a lease-expiry retry may
+repeat some already completed stage side effects. Use a durable shared database
+and shared persistent media storage for multi-host workers. SQLite is intended
+for a single local host, not network-shared multi-host deployment.
 
 
 ## Parallel multimodal chunk processing

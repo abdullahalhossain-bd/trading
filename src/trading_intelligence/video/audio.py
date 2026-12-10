@@ -90,10 +90,7 @@ def probe_audio_metadata(video_path: Path, *, timeout_seconds: int = 60) -> dict
                 "disposition": stream.get("disposition"),
             }
         )
-    audio_duration = max(
-        (number(stream.get("duration")) or source_duration or 0.0 for stream in audio_streams),
-        default=0.0,
-    )
+    audio_duration = number(audio_streams[0].get("duration")) or source_duration or 0.0
     if audio_duration <= 0:
         raise AudioProcessingError("FFprobe could not determine a valid audio duration.")
     return {
@@ -281,7 +278,6 @@ def extract_audio_chunks(
             ):
                 temporary.unlink(missing_ok=True)
                 raise AudioProcessingError(f"Audio chunk {index} duration mismatch.")
-            _detect_silence(temporary, timeout_seconds=timeout_seconds)
             temporary.replace(target)
             previous = {
                 "start_seconds": start,

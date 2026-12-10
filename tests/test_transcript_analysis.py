@@ -123,4 +123,13 @@ def test_analyzer_recognizes_extended_smc_ict_terminology():
         for item in result["segments"][0]["terminology_candidates"]
     }
 
-    assert {"i-bos", "mss", "liquidity sweep", "sweep", "displacement", "fvg", "ob", "ote"} <= matched
+    assert {
+        "i-bos",
+        "mss",
+        "liquidity sweep",
+        "sweep",
+        "displacement",
+        "fvg",
+        "ob",
+        "ote",
+    } <= matched

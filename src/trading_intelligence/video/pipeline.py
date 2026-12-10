@@ -708,7 +708,11 @@ def _process_multimodal_chunk(
                 frame_index=frame_index,
             )
             frame_calibration = frame_calibrations.get(frame_index)
-            if frame_calibration:
+            if (
+                isinstance(frame_calibration, dict)
+                and frame_calibration.get("status")
+                in {"calibrated_needs_visual_review", "calibrated", "verified"}
+            ):
                 geometry = zone_result.get("geometry") or {}
                 mapped_lines = []
                 for segment in geometry.get("segments", []):

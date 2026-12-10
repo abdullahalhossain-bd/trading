@@ -42,7 +42,7 @@ def apply_cpu_affinity(cpu_cores: int) -> bool:
         available = process.cpu_affinity()
         process.cpu_affinity(available[: min(cpu_cores, len(available))])
         return True
-    except (AttributeError, psutil.Error):
+    except (AttributeError, NotImplementedError, psutil.Error):
         logger.warning("CPU affinity limits are unavailable on this operating system.")
         return False
 

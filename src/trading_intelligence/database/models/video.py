@@ -29,6 +29,7 @@ class Video(TimestampMixin, Base):
     __tablename__ = "videos"
     __table_args__ = (
         Index("ix_videos_trader_status", "trader_id", "status"),
+        Index("ix_videos_sha256", "sha256"),
         UniqueConstraint("source_id", "external_id", name="uq_videos_source_external"),
     )
 

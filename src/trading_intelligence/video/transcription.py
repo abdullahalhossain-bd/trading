@@ -37,6 +37,9 @@ from trading_intelligence.video.transcript_validation import diagnose_segments
 
 def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> None:
     """Persist chunk-level progress so API clients can poll it while ASR runs."""
+    # Another video-analysis stream may update automatic_processing while ASR runs.
+    # Refresh the JSON column before merging so chunk progress is not overwritten.
+    session.refresh(video, attribute_names=["metadata_json"])
     metadata = dict(video.metadata_json or {})
     transcription = dict(metadata.get("transcription") or {})
     transcription["status"] = "processing"
@@ -261,6 +264,8 @@ def transcribe_video(
     transcript_path = output_dir / "transcript.json"
     write_json_atomic(transcript_path, result)
 
+    # Preserve frame-analysis progress written concurrently during transcription.
+    session.refresh(video, attribute_names=["metadata_json"])
     updated_metadata = dict(video.metadata_json or {})
     updated_metadata["audio_extraction"] = {
         "status": "completed",

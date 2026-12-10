@@ -1,6 +1,10 @@
+import hashlib
+import json
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +19,7 @@ class SpeechRecognitionError(RuntimeError):
 
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
+DEFAULT_PARALLEL_WORKERS = 2
 TRADING_TERMINOLOGY_PROMPT = (
     "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
     "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
@@ -75,6 +80,78 @@ def _split_audio(audio_path: Path, output_dir: Path, chunk_seconds: int) -> list
     return chunks
 
 
+def _audio_fingerprint(audio_path: Path) -> str:
+    """Hash the source audio so checkpoints cannot be reused for different media."""
+    digest = hashlib.sha256()
+    with audio_path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _read_chunk_checkpoint(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+        return None
+    language = data.get("language")
+    probability = data.get("language_probability")
+    if not isinstance(language, str) or not isinstance(probability, (int, float)):
+        return None
+    if not all(isinstance(segment, dict) for segment in data["segments"]):
+        return None
+    return data
+
+
+def _write_chunk_checkpoint(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = path.with_suffix(".json.tmp")
+    temporary_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary_path.replace(path)
+
+
+def _transcribe_chunk(
+    model: Any,
+    chunk_path: Path,
+    chunk_index: int,
+    chunk_seconds: int,
+    *,
+    language: str | None,
+    beam_size: int,
+) -> dict[str, Any]:
+    """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
+    segments_iter, info = model.transcribe(
+        str(chunk_path),
+        language=language,
+        beam_size=beam_size,
+        vad_filter=True,
+        word_timestamps=False,
+        initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+        condition_on_previous_text=False,
+    )
+    offset_ms = chunk_index * chunk_seconds * 1000
+    segments = [
+        {
+            "start_ms": max(0, offset_ms + round(segment.start * 1000)),
+            "end_ms": max(0, offset_ms + round(segment.end * 1000)),
+            "text": segment.text.strip(),
+            "chunk_index": chunk_index,
+            "language": info.language,
+            "language_probability": info.language_probability,
+            "avg_logprob": segment.avg_logprob,
+            "no_speech_prob": segment.no_speech_prob,
+        }
+        for segment in segments_iter
+    ]
+    return {
+        "language": info.language,
+        "language_probability": info.language_probability,
+        "segments": segments,
+    }
+
+
 def transcribe_audio(
     audio_path: Path,
     *,
@@ -83,12 +160,28 @@ def transcribe_audio(
     device: str = "cpu",
     compute_type: str = "int8",
     chunk_seconds: int = DEFAULT_CHUNK_SECONDS,
+    checkpoint_dir: Path | None = None,
+    beam_size: int = 1,
+    cpu_threads: int = 6,
+    parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Transcribe audio in bounded-memory chunks and return video-relative timestamps."""
+    """Transcribe chunks concurrently, checkpoint each result, and resume safely.
+
+    parallel_workers controls both the CTranslate2 worker pool and the number of
+    concurrent chunk requests. Increase it only after benchmarking the target
+    machine; GPU memory and CPU thread contention can make larger values slower.
+    """
     if model_size not in SUPPORTED_MODELS:
         raise ValueError(f"model_size must be one of: {', '.join(sorted(SUPPORTED_MODELS))}")
     if not 30 <= chunk_seconds <= 900:
         raise ValueError("chunk_seconds must be between 30 and 900.")
+    if not 1 <= beam_size <= 10:
+        raise ValueError("beam_size must be between 1 and 10.")
+    if not 1 <= cpu_threads <= 8:
+        raise ValueError("cpu_threads must be between 1 and 8.")
+    if not 1 <= parallel_workers <= 12:
+        raise ValueError("parallel_workers must be between 1 and 12.")
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -97,48 +190,122 @@ def transcribe_audio(
         ) from exc
 
     try:
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
             chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+            active_checkpoint_dir = None
+            if checkpoint_dir is not None:
+                fingerprint = _audio_fingerprint(audio_path)
+                config = json.dumps(
+                    {
+                        "audio_sha256": fingerprint,
+                        "model_size": model_size,
+                        "language": language,
+                        "device": device,
+                        "compute_type": compute_type,
+                        "chunk_seconds": chunk_seconds,
+                        "beam_size": beam_size,
+                        "cpu_threads": cpu_threads,
+                        "prompt_version": "trading_terminology_prompt_v1",
+                    },
+                    sort_keys=True,
+                ).encode("utf-8")
+                config_id = hashlib.sha256(config).hexdigest()
+                active_checkpoint_dir = Path(checkpoint_dir) / config_id
+
+            chunk_results: dict[int, dict[str, Any]] = {}
+            pending: dict[int, tuple[Path, Path | None]] = {}
+            for chunk_index, chunk_path in enumerate(chunks):
+                checkpoint_path = (
+                    active_checkpoint_dir / f"chunk_{chunk_index:05d}.json"
+                    if active_checkpoint_dir is not None
+                    else None
+                )
+                checkpoint = (
+                    _read_chunk_checkpoint(checkpoint_path) if checkpoint_path is not None else None
+                )
+                if checkpoint is not None:
+                    chunk_results[chunk_index] = checkpoint
+                else:
+                    pending[chunk_index] = (chunk_path, checkpoint_path)
+
+            if progress_callback is not None:
+                progress_callback(
+                    {
+                        "status": "running" if pending else "completed",
+                        "total_chunks": len(chunks),
+                        "completed_chunks": len(chunk_results),
+                        "completed_chunk_indices": sorted(chunk_results),
+                        "parallel_workers": parallel_workers,
+                        "chunk_seconds": chunk_seconds,
+                        "progress_percent": round(100 * len(chunk_results) / len(chunks)),
+                    }
+                )
+
+            if pending:
+                model = WhisperModel(
+                    model_size,
+                    device=device,
+                    compute_type=compute_type,
+                    cpu_threads=cpu_threads,
+                    num_workers=parallel_workers,
+                )
+                with ThreadPoolExecutor(max_workers=parallel_workers) as executor:
+                    futures = {
+                        executor.submit(
+                            _transcribe_chunk,
+                            model,
+                            chunk_path,
+                            chunk_index,
+                            chunk_seconds,
+                            language=language,
+                            beam_size=beam_size,
+                        ): (chunk_index, checkpoint_path)
+                        for chunk_index, (chunk_path, checkpoint_path) in pending.items()
+                    }
+                    for future in as_completed(futures):
+                        chunk_index, checkpoint_path = futures[future]
+                        result = future.result()
+                        chunk_results[chunk_index] = result
+                        if checkpoint_path is not None:
+                            _write_chunk_checkpoint(checkpoint_path, result)
+                        if progress_callback is not None:
+                            progress_callback(
+                                {
+                                    "status": (
+                                        "completed"
+                                        if len(chunk_results) == len(chunks)
+                                        else "running"
+                                    ),
+                                    "total_chunks": len(chunks),
+                                    "completed_chunks": len(chunk_results),
+                                    "completed_chunk_indices": sorted(chunk_results),
+                                    "parallel_workers": parallel_workers,
+                                    "chunk_seconds": chunk_seconds,
+                                    "progress_percent": round(
+                                        100 * len(chunk_results) / len(chunks)
+                                    ),
+                                }
+                            )
+
             all_segments: list[dict[str, Any]] = []
+            language_observations: list[dict[str, Any]] = []
             detected_language = language
             language_probability = 0.0
-            language_observations: list[dict[str, Any]] = []
-
-            for chunk_index, chunk_path in enumerate(chunks):
-                segments_iter, info = model.transcribe(
-                    str(chunk_path),
-                    language=language,
-                    beam_size=5,
-                    vad_filter=True,
-                    word_timestamps=False,
-                    initial_prompt=TRADING_TERMINOLOGY_PROMPT,
-                    condition_on_previous_text=False,
-                )
+            for chunk_index in range(len(chunks)):
+                result = chunk_results[chunk_index]
+                info_language = result["language"]
+                info_probability = float(result["language_probability"])
                 language_observations.append(
                     {
                         "chunk_index": chunk_index,
-                        "language": info.language,
-                        "language_probability": info.language_probability,
+                        "language": info_language,
+                        "language_probability": info_probability,
                     }
                 )
                 if chunk_index == 0 or detected_language is None:
-                    detected_language = info.language
-                    language_probability = info.language_probability
-                offset_ms = chunk_index * chunk_seconds * 1000
-                for segment in segments_iter:
-                    all_segments.append(
-                        {
-                            "start_ms": max(0, offset_ms + round(segment.start * 1000)),
-                            "end_ms": max(0, offset_ms + round(segment.end * 1000)),
-                            "text": segment.text.strip(),
-                            "chunk_index": chunk_index,
-                            "language": info.language,
-                            "language_probability": info.language_probability,
-                            "avg_logprob": segment.avg_logprob,
-                            "no_speech_prob": segment.no_speech_prob,
-                        }
-                    )
+                    detected_language = info_language
+                    language_probability = info_probability
+                all_segments.extend(result["segments"])
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
 
@@ -147,5 +314,6 @@ def transcribe_audio(
         "language_probability": language_probability,
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
+        "parallel_workers": parallel_workers,
         "segments": all_segments,
     }

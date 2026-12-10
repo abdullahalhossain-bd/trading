@@ -1,4 +1,15 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Body,
+    Depends,
+    File,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
+from fastapi.responses import HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +22,7 @@ from trading_intelligence.api.schemas import (
     StrategyRead,
     StrategyVersionCreate,
     StrategyVersionRead,
+    StrategyVersionReview,
     TraderCreate,
     TraderRead,
     TraderUpdate,
@@ -21,6 +33,7 @@ from trading_intelligence.api.schemas import (
     VideoSourceCreate,
     VideoSourceRead,
 )
+from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import (
     AuditLog,
     Evidence,
@@ -33,6 +46,8 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit, verify_audit_chain
+from trading_intelligence.video.chart_matching import ChartMappingError
+from trading_intelligence.video.chart_pipeline import analyze_chart_image
 from trading_intelligence.video.chart_vision import (
     ChartFrameReadError,
     ChartOCRUnavailableError,
@@ -47,13 +62,22 @@ from trading_intelligence.video.ffmpeg import (
     FFmpegUnavailableError,
     MediaProcessingError,
     extract_frames,
+    probe_frame_pts,
     probe_video,
+)
+from trading_intelligence.video.frame_timeline import (
+    build_estimated_frame_timeline,
+    build_frame_timeline,
+    load_frame_timestamp,
+    load_frame_timestamps,
+    write_frame_timeline,
 )
 from trading_intelligence.video.opencv import (
     FrameReadError,
     OpenCVUnavailableError,
     inspect_frame,
 )
+from trading_intelligence.video.pipeline import process_video_pipeline
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
@@ -169,6 +193,129 @@ def create_video_source(
 @router.get("/videos", response_model=list[VideoRead])
 def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
+
+
+@router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
+def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
+    """Serve a lightweight live dashboard for chart-zone analysis progress."""
+    html = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chart Zone Intelligence</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#10151d;color:#e8edf5}
+body{margin:0;padding:24px;max-width:1100px;margin:auto}h1{font-size:26px;margin:0 0 6px}
+.sub{color:#9ba9bb;margin-bottom:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card{background:#1a2330;border:1px solid #2b394b;border-radius:12px;padding:16px}
+.k{color:#9ba9bb;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.v{font-size:28px;font-weight:700;margin-top:8px}
+.bar{height:9px;background:#2b394b;border-radius:9px;overflow:hidden;margin-top:9px}.fill{height:100%;width:0;background:#52b788}
+.status{padding:12px 14px;background:#1a2330;border-radius:10px;margin:16px 0;color:#c7d2e0}
+small{color:#9ba9bb}.error{color:#ff9b9b}
+</style></head><body><h1>Chart Zone Intelligence</h1>
+<div class="sub">Video #__VIDEO_ID__ · Live processing metrics (refreshes every 2 seconds)</div>
+<div id="status" class="status">Loading progress…</div>
+<div class="grid" id="metrics"></div><script>
+const videoId=__VIDEO_ID__;
+const fields = [
+ ["Frames inspected locally", "frames_inspected_locally"],
+ ["Frames with line candidates", "frames_with_line_candidates"],
+ ["Line candidates detected", "line_candidate_count"],
+ ["Lines sent to AI", "lines_sent_to_ai"],
+ ["Lines not sent to AI", "lines_not_sent_to_ai"],
+ ["Zones detected / reused", "zones_detected"],
+ ["AI frames requested", "ai_frames_sent"],
+ ["AI frames completed", "ai_frames_completed"],
+ ["AI frames failed", "ai_frames_failed"],
+ ["AI frames not sent", "ai_frames_not_sent"],
+ ["Reused from Zone Memory", "ai_frames_reused_from_memory"]
+];
+async function refresh() {
+ try {
+  const response = await fetch("/api/v1/videos/" + videoId + "/progress");
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const data = await response.json();
+  const pipeline = data.pipeline || {};
+  const zones = pipeline.zone_analysis || {};
+  const memory = zones.zone_memory_enabled
+   ? "enabled (" + zones.zone_memory_symbol + " / " + zones.zone_memory_timeframe + ")"
+   : "waiting for explicit symbol + timeframe";
+  const status = [
+   "Pipeline: " + (pipeline.status || "unknown"),
+   "Stage: " + (pipeline.stage || "—"),
+   "Progress: " + (pipeline.progress_percent ?? 0) + "%",
+   "Memory: " + memory
+  ];
+  document.getElementById("status").textContent = status.join(" · ");
+  document.getElementById("metrics").innerHTML = fields.map(function (field) {
+   const label = field[0];
+   const key = field[1];
+   const value = Number(zones[key] || 0).toLocaleString();
+   return '<div class="card"><div class="k">' + label +
+    '</div><div class="v">' + value + '</div></div>';
+  }).join("");
+ } catch (error) {
+  document.getElementById("status").textContent =
+   "Unable to load progress: " + String(error.message);
+ }
+}
+refresh();
+setInterval(refresh, 2000);
+</script></body></html>""".replace("__VIDEO_ID__", str(video_id))
+    return HTMLResponse(content=html)
+
+
+@router.get("/videos/{video_id}/progress")
+def get_video_processing_progress(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Return stage-level and per-chunk progress for a video processing job."""
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    metadata = video.metadata_json or {}
+    automatic = metadata.get("automatic_processing") or {}
+    transcription = metadata.get("transcription") or {}
+    chunk_progress = automatic.get("chunk_progress", {})
+    zone_totals = {
+        "frames_inspected_locally": 0,
+        "frames_with_line_candidates": 0,
+        "line_candidate_count": 0,
+        "lines_sent_to_ai": 0,
+        "lines_not_sent_to_ai": 0,
+        "zones_detected": 0,
+        "ai_frames_sent": 0,
+        "ai_frames_completed": 0,
+        "ai_frames_failed": 0,
+        "ai_frames_not_sent": 0,
+        "ai_frames_reused_from_memory": 0,
+    }
+    memory_context = {}
+    for chunk in chunk_progress.values():
+        zone = chunk.get("zone_analysis") or {}
+        for key in zone_totals:
+            zone_totals[key] += int(zone.get(key, 0))
+        if zone.get("zone_memory_enabled"):
+            memory_context = zone
+    zone_totals["zone_memory_enabled"] = bool(memory_context)
+    zone_totals["zone_memory_symbol"] = memory_context.get("zone_memory_symbol")
+    zone_totals["zone_memory_timeframe"] = memory_context.get("zone_memory_timeframe")
+    zone_totals["model"] = get_settings().openrouter_zone_model
+    zone_totals["api_key_configured"] = bool(get_settings().openrouter_api_key)
+    return {
+        "video_id": video.id,
+        "video_status": video.status,
+        "pipeline": {
+            "status": automatic.get("status", "pending"),
+            "stage": automatic.get("stage"),
+            "stages": automatic.get("stages", []),
+            "completed_stages": automatic.get("completed_stages", []),
+            "progress_percent": automatic.get("progress_percent", 0),
+            "chunk_progress": automatic.get("chunk_progress", {}),
+            "chunk_summary": automatic.get("chunk_summary", {}),
+            "zone_analysis": zone_totals,
+        },
+        "transcription": {
+            "status": transcription.get("status", "pending"),
+            "chunk_progress": transcription.get("chunk_progress", {}),
+        },
+    }
 
 
 @router.post("/videos", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
@@ -288,6 +435,56 @@ def create_strategy_version(
     return version
 
 
+@router.post(
+    "/strategies/{strategy_id}/versions/{version_id}/review",
+    response_model=StrategyVersionRead,
+)
+def review_strategy_version(
+    strategy_id: int,
+    version_id: int,
+    payload: StrategyVersionReview,
+    session: Session = Depends(get_db),
+) -> StrategyVersion:
+    version = session.scalar(
+        select(StrategyVersion).where(
+            StrategyVersion.id == version_id,
+            StrategyVersion.strategy_id == strategy_id,
+        )
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Strategy version not found.")
+    allowed_transitions = {
+        "unverified": {"approved", "rejected"},
+        "approved": {"revoked"},
+    }
+    if payload.decision not in allowed_transitions.get(version.status, set()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Cannot transition strategy version from {version.status} to {payload.decision}."
+            ),
+        )
+    previous_status = version.status
+    version.status = payload.decision
+    append_audit(
+        session,
+        actor=payload.reviewer,
+        action=f"strategy_version.{payload.decision}",
+        entity_type="strategy_version",
+        entity_id=version.id,
+        details={
+            "strategy_id": strategy_id,
+            "version_number": version.version_number,
+            "previous_status": previous_status,
+            "new_status": payload.decision,
+            "rationale": payload.rationale,
+        },
+    )
+    _commit(session)
+    session.refresh(version)
+    return version
+
+
 @router.get("/video-events", response_model=list[VideoEventRead])
 def list_video_events(session: Session = Depends(get_db)) -> list[VideoEvent]:
     return list(session.scalars(select(VideoEvent).order_by(VideoEvent.id.desc())).all())
@@ -323,6 +520,7 @@ def verify_audit_logs(session: Session = Depends(get_db)) -> dict:
 
 @router.post("/videos/upload", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
 def upload_video(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     session: Session = Depends(get_db),
 ) -> Video:
@@ -370,6 +568,7 @@ def upload_video(
         )
         _commit(session)
         session.refresh(video)
+        background_tasks.add_task(process_video_pipeline, video.id)
         return video
     except VideoStorageError as exc:
         session.rollback()
@@ -435,6 +634,22 @@ def extract_video_frames(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "frames"
         frame_paths = extract_frames(source_path, output_dir, fps=fps, max_frames=max_frames)
+        try:
+            source_pts = probe_frame_pts(source_path)
+            timeline = build_frame_timeline(
+                source_pts,
+                fps=fps,
+                frame_count=len(frame_paths),
+                filenames=[path.name for path in frame_paths],
+            )
+        except (FFmpegUnavailableError, MediaProcessingError, ValueError) as exc:
+            timeline = build_estimated_frame_timeline(
+                fps=fps,
+                frame_count=len(frame_paths),
+                filenames=[path.name for path in frame_paths],
+                reason=str(exc),
+            )
+        write_frame_timeline(output_dir / "frame_timeline.json", timeline)
     except FFmpegUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -450,6 +665,22 @@ def extract_video_frames(
         "max_frames": max_frames,
         "frame_count": len(frame_paths),
         "output_dir": relative_dir,
+        "timestamp_basis": timeline["timestamp_basis"],
+        "source_pts_mapping": {
+            "status": (
+                "unavailable"
+                if timeline["mapping_method"] == "cfr_index_estimate_fallback"
+                else "completed"
+                if timeline["review_count"] == 0
+                else "completed_needs_review"
+            ),
+            "mapping_method": timeline["mapping_method"],
+            "mapped_count": timeline["mapped_count"],
+            "review_count": timeline["review_count"],
+            "mapping_coverage": timeline["mapping_coverage"],
+            "timeline_file": "frame_timeline.json",
+            "mapping_error": timeline.get("mapping_error"),
+        },
     }
     video.metadata_json = updated_metadata
     append_audit(
@@ -468,7 +699,10 @@ def extract_video_frames(
         "frames": [
             {
                 "file": path.name,
-                "timestamp_ms": round(index * 1000 / fps),
+                "timestamp_ms": timeline["records"][index]["timestamp_ms"],
+                "timestamp_basis": timeline["timestamp_basis"],
+                "pts_mapping_status": timeline["records"][index]["mapping_status"],
+                "pts_mapping_delta_ms": timeline["records"][index]["mapping_delta_ms"],
             }
             for index, path in enumerate(frame_paths)
         ],
@@ -551,7 +785,12 @@ def detect_video_events(
         raise HTTPException(status_code=404, detail="Extracted frame directory was not found.")
 
     try:
-        result = detect_visual_events(frame_dir, fps=float(fps), max_frames=max_frames)
+        result = detect_visual_events(
+            frame_dir,
+            fps=float(fps),
+            max_frames=max_frames,
+            frame_timestamps_ms=load_frame_timestamps(frame_dir),
+        )
     except EventDetectionUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except EventFrameReadError as exc:
@@ -559,7 +798,11 @@ def detect_video_events(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    generated_types = ("visual_change_candidate", "scene_change_candidate")
+    generated_types = (
+        "visual_change_candidate",
+        "scene_change_candidate",
+        "chart_viewport_shift_candidate",
+    )
     session.execute(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,
@@ -644,7 +887,13 @@ def analyze_video_chart_frame(
     except ChartFrameReadError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    timestamp_ms = round((frame_index - 1) * 1000 / float(fps))
+    timestamp_info = load_frame_timestamp(frame_dir, frame_index) or {
+        "timestamp_ms": round((frame_index - 1) * 1000 / float(fps)),
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "pts_mapping_status": "not_available",
+        "pts_mapping_delta_ms": None,
+    }
+    timestamp_ms = timestamp_info["timestamp_ms"]
     session.execute(
         delete(VideoEvent).where(
             VideoEvent.video_id == video.id,
@@ -662,6 +911,7 @@ def analyze_video_chart_frame(
             "detector": "tesseract_chart_ocr_v1",
             "frame_index": frame_index,
             **result,
+            **timestamp_info,
         },
         confidence=None,
     )
@@ -692,8 +942,144 @@ def analyze_video_chart_frame(
         "video_id": video.id,
         "event_id": event.id,
         "timestamp_ms": timestamp_ms,
+        **timestamp_info,
         **result,
         "evidence_status": "unverified",
+    }
+
+
+@router.post("/videos/{video_id}/analyze-chart-frame/{frame_index}/calibrated")
+def analyze_calibrated_chart_frame(
+    video_id: int,
+    frame_index: int,
+    calibration: dict = Body(...),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Run full chart extraction for one sampled frame with explicit broker calibration."""
+    if frame_index < 1:
+        raise HTTPException(status_code=422, detail="frame_index must be at least 1.")
+    required = ("broker", "symbol", "timeframe_seconds", "price_axis_anchors", "time_axis_anchors")
+    missing = [key for key in required if key not in calibration]
+    if missing:
+        raise HTTPException(status_code=422, detail={"missing_calibration_fields": missing})
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    extraction = (video.metadata_json or {}).get("frame_extraction")
+    if not extraction or not extraction.get("output_dir"):
+        raise HTTPException(status_code=409, detail="Extract video frames before chart analysis.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / extraction["output_dir"]).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    frame_path = (frame_dir / f"frame_{frame_index:06d}.jpg").resolve()
+    if frame_path.parent != frame_dir:
+        raise HTTPException(status_code=422, detail="Invalid frame path.")
+    if not frame_path.is_file():
+        raise HTTPException(status_code=404, detail="Extracted frame was not found.")
+
+    broker_candles = calibration.get("broker_candles")
+    if broker_candles is not None and not isinstance(broker_candles, list):
+        raise HTTPException(status_code=422, detail="broker_candles must be a list.")
+    fps = extraction.get("fps")
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or fps <= 0:
+        raise HTTPException(status_code=409, detail="Frame extraction metadata has no valid FPS.")
+    timestamp_info = load_frame_timestamp(frame_dir, frame_index) or {
+        "timestamp_ms": round((frame_index - 1) * 1000 / float(fps)),
+        "timestamp_basis": "constant_rate_playback_estimate",
+        "pts_mapping_status": "not_available",
+        "pts_mapping_delta_ms": None,
+    }
+    timestamp_ms = timestamp_info["timestamp_ms"]
+    evidence_dir = storage.root / "processed" / f"video_{video.id}" / "chart_evidence"
+    evidence_path = evidence_dir / f"frame_{frame_index:06d}.json"
+
+    try:
+        result = analyze_chart_image(
+            str(frame_path),
+            roi=calibration.get("roi"),
+            price_axis_anchors=calibration["price_axis_anchors"],
+            time_axis_anchors=calibration["time_axis_anchors"],
+            timeframe_seconds=calibration["timeframe_seconds"],
+            color_direction_map=calibration.get("color_direction_map"),
+            mt5_candles=broker_candles,
+            price_tolerance=calibration.get("price_tolerance"),
+            evidence_path=str(evidence_path),
+            provenance={
+                "video_id": video.id,
+                "frame_index": frame_index,
+                "video_timestamp_ms": timestamp_ms,
+                "broker": calibration["broker"],
+                "symbol": calibration["symbol"],
+                "timeframe_seconds": calibration["timeframe_seconds"],
+                "calibration_id": calibration.get("calibration_id"),
+                "timestamp_basis": timestamp_info["timestamp_basis"],
+                "pts_mapping_status": timestamp_info.get("pts_mapping_status"),
+            },
+        )
+    except (ChartMappingError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503, detail="Chart vision dependencies are unavailable."
+        ) from exc
+
+    session.execute(
+        delete(VideoEvent).where(
+            VideoEvent.video_id == video.id,
+            VideoEvent.event_type == "chart_pipeline_observation",
+            VideoEvent.payload["frame_index"].as_integer() == frame_index,
+        )
+    )
+    event = VideoEvent(
+        video_id=video.id,
+        event_type="chart_pipeline_observation",
+        timestamp_ms=timestamp_ms,
+        description=f"Chart analysis {result['status']} for {calibration['symbol']}",
+        payload={
+            "frame_index": frame_index,
+            "broker": calibration["broker"],
+            "symbol": calibration["symbol"],
+            "calibration_id": calibration.get("calibration_id"),
+            **timestamp_info,
+            "result": result,
+        },
+        confidence=None,
+    )
+    session.add(event)
+    updated = dict(video.metadata_json or {})
+    updated["chart_pipeline"] = {
+        "status": result["status"],
+        "last_frame_index": frame_index,
+        "broker": calibration["broker"],
+        "symbol": calibration["symbol"],
+        "calibration_id": calibration.get("calibration_id"),
+        "evidence_path": evidence_path.relative_to(storage.root).as_posix(),
+    }
+    video.metadata_json = updated
+    append_audit(
+        session,
+        actor="local-user",
+        action="video.chart_pipeline_analyzed",
+        entity_type="video",
+        entity_id=video.id,
+        details={
+            "frame_index": frame_index,
+            "status": result["status"],
+            "broker": calibration["broker"],
+            "symbol": calibration["symbol"],
+        },
+    )
+    _commit(session)
+    return {
+        "video_id": video.id,
+        "event_id": event.id,
+        "frame_index": frame_index,
+        "timestamp_ms": timestamp_ms,
+        **timestamp_info,
+        **result,
     }
 
 
@@ -810,6 +1196,10 @@ def get_video_timeline(video_id: int, session: Session = Depends(get_db)) -> dic
         "video_id": video.id,
         "title": video.title,
         "duration_ms": video.duration_ms,
+        "timeline_basis": "video_playback_time",
+        "frame_timestamp_mapping": (
+            (metadata.get("frame_extraction") or {}).get("source_pts_mapping")
+        ),
         "timeline_status": (
             "ready"
             if transcript_status == "completed" and visual_events
@@ -847,94 +1237,17 @@ def transcribe_stored_video(
     language: str | None = Query(default=None, min_length=2, max_length=16),
     session: Session = Depends(get_db),
 ) -> dict:
-    """Extract local audio and create a timestamped multilingual transcript."""
-    import json
-
+    """HTTP adapter for local transcription; business logic lives in the video service."""
     from trading_intelligence.core.settings import get_settings
-    from trading_intelligence.video.audio import AudioProcessingError, extract_audio
-    from trading_intelligence.video.speech import (
-        SpeechRecognitionError,
-        SpeechRecognitionUnavailableError,
-        transcribe_audio,
-    )
+    from trading_intelligence.video.transcription import transcribe_video
 
-    video = session.get(Video, video_id)
-    if video is None:
-        raise HTTPException(status_code=404, detail="Video not found.")
-    if not video.storage_uri:
-        raise HTTPException(status_code=409, detail="Video has no local storage file.")
-
-    storage = VideoStorage()
-    try:
-        source_path = storage.resolve_uri(video.storage_uri)
-        output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
-        audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
-        settings = get_settings()
-        selected_model = model_size or settings.speech_model_size
-        result = transcribe_audio(
-            audio_path,
-            model_size=selected_model,
-            language=language,
-            device=settings.speech_device,
-            compute_type=settings.speech_compute_type,
-        )
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except SpeechRecognitionUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    transcript_path = output_dir / "transcript.json"
-    temporary_path = transcript_path.with_suffix(".json.tmp")
-    temporary_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    temporary_path.replace(transcript_path)
-
-    updated_metadata = dict(video.metadata_json or {})
-    updated_metadata["audio_extraction"] = {
-        "status": "completed",
-        "path": audio_path.relative_to(storage.root).as_posix(),
-        "sample_rate_hz": 16000,
-        "channels": 1,
-    }
-    updated_metadata["transcription"] = {
-        "status": "completed",
-        "model": selected_model,
-        "language": result["language"],
-        "language_probability": result["language_probability"],
-        "segment_count": len(result["segments"]),
-        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
-    }
-    video.language = result["language"]
-    video.metadata_json = updated_metadata
-    append_audit(
+    settings = get_settings()
+    return transcribe_video(
+        video_id,
         session,
-        actor="local-user",
-        action="video.transcribed",
-        entity_type="video",
-        entity_id=video.id,
-        details={
-            "model": selected_model,
-            "language": result["language"],
-            "segment_count": len(result["segments"]),
-        },
+        model_size=model_size or settings.speech_model_size,
+        language=language,
     )
-    _commit(session)
-    return {
-        "video_id": video.id,
-        "status": "completed",
-        "model": selected_model,
-        "language": result["language"],
-        "language_probability": result["language_probability"],
-        "segment_count": len(result["segments"]),
-        "transcript_path": transcript_path.relative_to(storage.root).as_posix(),
-        "segments": result["segments"],
-    }
 
 
 @router.post("/videos/{video_id}/analyze-transcript")

@@ -2,6 +2,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.video.price_axis_calibration import (
+    extract_price_axis_calibration,
+)
+
 
 class ChartOCRUnavailableError(RuntimeError):
     """Raised when the optional OCR dependencies or Tesseract binary are unavailable."""
@@ -149,5 +153,10 @@ def analyze_chart_frame(frame_path: Path) -> dict[str, Any]:
         ),
         "words": words[:500],
         "fields": fields,
+        "price_axis_calibration": extract_price_axis_calibration(
+            words,
+            image_width=int(width),
+            image_height=int(height),
+        ),
         "interpretation_status": "unverified_ocr_observation",
     }

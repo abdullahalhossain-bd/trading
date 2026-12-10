@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     speech_model_size: str = "base"
     speech_device: str = "cpu"
     speech_compute_type: str = "int8"
+    speech_beam_size: int = Field(default=1, ge=1, le=10)
+    speech_cpu_threads: int = Field(default=6, ge=1, le=8)
+    speech_parallel_workers: int = Field(default=2, ge=1, le=12)
+    speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
+    video_parallel_workers: int = Field(default=2, ge=1, le=12)
+    openrouter_api_key: str = ""
+    openrouter_zone_model: str = "meta/muse-ember-1.1:free"
 
     @property
     def is_development(self) -> bool:

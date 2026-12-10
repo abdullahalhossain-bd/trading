@@ -1,0 +1,794 @@
+"""Local background orchestration for automatic video analysis."""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
+from time import perf_counter
+from typing import Any
+
+from sqlalchemy import delete, select
+
+from trading_intelligence.core.settings import get_settings
+from trading_intelligence.database.models.video import Video, VideoEvent
+from trading_intelligence.database.session import get_session_factory
+from trading_intelligence.video.chart_vision import analyze_chart_frame
+from trading_intelligence.video.events import detect_visual_events
+from trading_intelligence.video.frame_timeline import (
+    load_frame_timestamp,
+    load_frame_timestamps,
+)
+from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.sampling import (
+    plan_frame_sampling,
+    select_chart_ocr_frame_indices,
+)
+from trading_intelligence.video.storage import VideoStorage
+from trading_intelligence.video.transcription import transcribe_video
+from trading_intelligence.video.zone_intelligence import analyze_frame_zones
+
+logger = logging.getLogger(__name__)
+STAGES = [
+    "probe",
+    "extract_frames",
+    "transcribe",
+    "analyze_transcript",
+    "multimodal_chunks",
+    "build_observation_ledger",
+]
+
+
+def _progress(
+    session: Any,
+    video_id: int,
+    status: str,
+    stage: str,
+    completed: list[str],
+    error: str | None = None,
+) -> None:
+    video = session.get(Video, video_id)
+    if video is None:
+        raise ValueError(f"Video {video_id} was not found.")
+
+    metadata = dict(video.metadata_json or {})
+    state = dict(metadata.get("automatic_processing") or {})
+    now = datetime.now(UTC)
+    now_iso = now.isoformat()
+    metrics = dict(state.get("stage_metrics") or {})
+    previous_stage = state.get("stage")
+    previous_started = state.get("stage_started_at")
+    if previous_started and previous_stage and previous_stage != stage:
+        try:
+            elapsed_ms = max(
+                0.0,
+                (now - datetime.fromisoformat(previous_started)).total_seconds() * 1000,
+            )
+        except (TypeError, ValueError):
+            elapsed_ms = None
+        previous = dict(metrics.get(previous_stage) or {})
+        previous.update(
+            {
+                "status": "completed",
+                "finished_at": now_iso,
+                "duration_ms": round(elapsed_ms, 3) if elapsed_ms is not None else None,
+            }
+        )
+        metrics[previous_stage] = previous
+
+    state.update(
+        {
+            "status": status,
+            "stage": stage,
+            "stages": STAGES,
+            "completed_stages": list(completed),
+            "progress_percent": round(100 * len(completed) / len(STAGES)),
+            "updated_at": now_iso,
+            "error": error,
+            "stage_metrics": metrics,
+        }
+    )
+    if status == "processing":
+        if stage == "probe":
+            state["started_at"] = now_iso
+            state.pop("finished_at", None)
+        else:
+            state.setdefault("started_at", now_iso)
+        if previous_stage != stage or not previous_started:
+            state["stage_started_at"] = now_iso
+            metrics[stage] = {
+                "status": "running",
+                "started_at": now_iso,
+                "finished_at": None,
+                "duration_ms": None,
+            }
+    elif status == "failed":
+        if previous_started and previous_stage:
+            try:
+                elapsed_ms = max(
+                    0.0,
+                    (now - datetime.fromisoformat(previous_started)).total_seconds() * 1000,
+                )
+            except (TypeError, ValueError):
+                elapsed_ms = None
+            metrics[previous_stage] = {
+                **dict(metrics.get(previous_stage) or {}),
+                "status": "failed",
+                "finished_at": now_iso,
+                "duration_ms": round(elapsed_ms, 3) if elapsed_ms is not None else None,
+            }
+        state["finished_at"] = now_iso
+        state["stage_started_at"] = None
+        video.status = "processing_failed"
+    state["stage_metrics"] = metrics
+
+    metadata["automatic_processing"] = state
+    video.metadata_json = metadata
+    session.commit()
+
+
+def _persist_chunk_state(
+    video_id: int,
+    chunk_index: int,
+    total_chunks: int,
+    state: dict,
+) -> None:
+    factory = get_session_factory()
+    with factory() as session:
+        video = session.get(Video, video_id)
+        if video is None:
+            return
+        metadata = dict(video.metadata_json or {})
+        automatic = dict(metadata.get("automatic_processing") or {})
+        progress = dict(automatic.get("chunk_progress") or {})
+        progress[str(chunk_index)] = state
+        terminal = {"completed", "partial", "failed"}
+        completed = sum(item.get("status") in terminal for item in progress.values())
+        failed = sum(item.get("status") == "failed" for item in progress.values())
+        automatic["chunk_progress"] = progress
+        automatic["chunk_summary"] = {
+            "total_chunks": total_chunks,
+            "completed_chunks": completed,
+            "failed_chunks": failed,
+            "progress_percent": round(100 * completed / max(total_chunks, 1)),
+        }
+        metadata["automatic_processing"] = automatic
+        video.metadata_json = metadata
+        session.commit()
+
+
+def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
+    """Read explicit instrument and calibrated price-axis identity; never infer either."""
+    factory = get_session_factory()
+    with factory() as session:
+        video = session.get(Video, video_id)
+        metadata = dict(video.metadata_json or {}) if video is not None else {}
+    candidates = [
+        metadata,
+        metadata.get("chart_calibration") or {},
+        metadata.get("chart_pipeline") or {},
+        metadata.get("market_context") or {},
+    ]
+    symbol = ""
+    timeframe = ""
+    calibration = metadata.get("chart_calibration") or metadata.get("ocr_price_axis_calibration")
+    price_scale_signature = ""
+    if isinstance(calibration, dict):
+        anchors = calibration.get("price_axis_anchors")
+        if isinstance(anchors, list) and len(anchors) >= 2:
+            try:
+                normalized_anchors = sorted(
+                    [
+                        [round(float(anchor["pixel_y"]), 3), float(anchor["price"])]
+                        for anchor in anchors
+                        if isinstance(anchor, dict)
+                    ]
+                )
+                valid = (
+                    len(normalized_anchors) >= 2
+                    and all(
+                        math.isfinite(value) for anchor in normalized_anchors for value in anchor
+                    )
+                    and len({anchor[1] for anchor in normalized_anchors}) >= 2
+                )
+                calibration_id = str(calibration.get("calibration_id") or "").strip()
+                if valid and calibration_id:
+                    price_scale_signature = json.dumps(
+                        {
+                            "calibration_id": calibration_id,
+                            "anchors": normalized_anchors,
+                            "roi": calibration.get("roi"),
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    )
+            except (KeyError, TypeError, ValueError):
+                price_scale_signature = ""
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        symbol = symbol or str(item.get("symbol") or item.get("instrument") or "")
+        timeframe = timeframe or str(item.get("timeframe") or item.get("timeframe_label") or "")
+        if not timeframe and item.get("timeframe_seconds"):
+            timeframe = f"{item['timeframe_seconds']}s"
+    return symbol.strip(), timeframe.strip(), price_scale_signature
+
+
+def metadata_has_explicit_calibration(metadata_value: Any) -> bool:
+    """Preserve caller-supplied calibration over automatically inferred OCR data."""
+    metadata = dict(metadata_value or {})
+    calibration = metadata.get("chart_calibration")
+    return isinstance(calibration, dict) and bool(calibration.get("calibration_id"))
+
+
+def _process_multimodal_chunk(
+    video_id: int,
+    chunk_index: int,
+    total_chunks: int,
+    start_frame: int,
+    end_frame: int,
+    frame_dir: Any,
+    fps: float,
+) -> dict[str, Any]:
+    factory = get_session_factory()
+    _persist_chunk_state(
+        video_id,
+        chunk_index,
+        total_chunks,
+        {"status": "running", "start_frame": start_frame, "end_frame": end_frame},
+    )
+    errors: list[dict[str, Any]] = []
+    visual_events: list[dict[str, Any]] = []
+    visual_status = "completed"
+    try:
+        visual = detect_visual_events(
+            frame_dir,
+            fps=fps,
+            max_frames=max(1, end_frame - start_frame + 1),
+            frame_timestamps_ms=load_frame_timestamps(frame_dir),
+            start_frame=start_frame,
+            end_frame=end_frame,
+        )
+        visual_events = visual["events"]
+        with factory() as session:
+            for item in visual_events:
+                session.add(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type=item["event_type"],
+                        timestamp_ms=item["timestamp_ms"],
+                        description=item["description"],
+                        payload=item["payload"],
+                        confidence=None,
+                    )
+                )
+            session.commit()
+    except Exception as exc:
+        visual_status = "failed"
+        errors.append({"modality": "visual_events", "error": str(exc)[:400]})
+
+    event_indices = []
+    for item in visual_events:
+        current_frame = (item.get("payload") or {}).get("current_frame") or ""
+        match = re.fullmatch(r"frame_(\d+)\.jpg", str(current_frame))
+        if match:
+            event_indices.append(int(match.group(1)))
+    local_event_indices = [index - start_frame + 1 for index in event_indices]
+    selected = select_chart_ocr_frame_indices(
+        end_frame - start_frame + 1,
+        fps=fps,
+        event_frame_indices=local_event_indices,
+        interval_seconds=10.0,
+        max_frames=100,
+    )
+    selected_indices = [start_frame + index - 1 for index in selected]
+    completed_ocr = 0
+    for frame_index in selected_indices:
+        try:
+            frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
+            result = analyze_chart_frame(frame_path)
+            timestamp = load_frame_timestamp(frame_dir, frame_index) or {
+                "timestamp_ms": round((frame_index - 1) * 1000 / fps),
+                "timestamp_basis": "constant_rate_playback_estimate",
+                "pts_mapping_status": "not_available",
+                "pts_mapping_delta_ms": None,
+            }
+            with factory() as session:
+                session.add(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type="chart_ocr_observation",
+                        timestamp_ms=timestamp["timestamp_ms"],
+                        description=(
+                            result["raw_text"][:1000] or "No readable chart text detected."
+                        ),
+                        payload={
+                            "detector": "tesseract_chart_ocr_v1",
+                            "frame_index": frame_index,
+                            "chunk_index": chunk_index,
+                            **result,
+                            **timestamp,
+                        },
+                        confidence=None,
+                    )
+                )
+                video = session.get(Video, video_id)
+                calibration = result.get("price_axis_calibration") or {}
+                if (
+                    video is not None
+                    and calibration.get("status") == "calibrated_needs_visual_review"
+                    and not metadata_has_explicit_calibration(video.metadata_json)
+                ):
+                    metadata = dict(video.metadata_json or {})
+                    metadata["ocr_price_axis_calibration"] = {
+                        **calibration,
+                        "source_frame_index": frame_index,
+                        "source_timestamp_ms": timestamp["timestamp_ms"],
+                    }
+                    video.metadata_json = metadata
+                session.commit()
+            completed_ocr += 1
+        except Exception as exc:
+            errors.append(
+                {
+                    "modality": "chart_ocr",
+                    "frame_index": frame_index,
+                    "error": str(exc)[:400],
+                }
+            )
+
+    # Inspect every extracted frame locally; reserve a deterministic sample
+    # for the remote vision model to control latency and API usage.
+    settings = get_settings()
+    zone_symbol, zone_timeframe, zone_price_scale_signature = _zone_memory_context(video_id)
+    zone_memory_path = VideoStorage().root / "zone_memory" / "registry.json"
+    chunk_frame_indices = list(range(start_frame, end_frame + 1))
+    ai_budget = 5
+    ai_frame_indices = set()
+    if chunk_frame_indices and settings.openrouter_api_key:
+        sample_count = min(ai_budget, len(chunk_frame_indices))
+        ai_frame_indices = {
+            chunk_frame_indices[
+                round(i * (len(chunk_frame_indices) - 1) / max(sample_count - 1, 1))
+            ]
+            for i in range(sample_count)
+        }
+    zone_frames: list[dict[str, Any]] = []
+    zone_ai_sent = 0
+    zone_ai_completed = 0
+    zone_ai_failed = 0
+    zone_ai_not_sent = 0
+    zone_count = 0
+    line_candidate_count = 0
+    lines_sent_to_ai = 0
+    lines_not_sent_to_ai = 0
+    zone_events: list[VideoEvent] = []
+    for frame_index in chunk_frame_indices:
+        frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
+        try:
+            zone_result = analyze_frame_zones(
+                frame_path,
+                model=settings.openrouter_zone_model,
+                api_key=(settings.openrouter_api_key if frame_index in ai_frame_indices else ""),
+                symbol=zone_symbol,
+                timeframe=zone_timeframe,
+                memory_path=zone_memory_path,
+                price_scale_signature=zone_price_scale_signature,
+                video_id=video_id,
+                frame_index=frame_index,
+            )
+            zone_result["chunk_index"] = chunk_index
+            timestamp = load_frame_timestamp(frame_dir, frame_index) or {
+                "timestamp_ms": round((frame_index - 1) * 1000 / fps),
+                "timestamp_basis": "constant_rate_playback_estimate",
+                "pts_mapping_status": "not_available",
+                "pts_mapping_delta_ms": None,
+            }
+            zone_result.update(timestamp)
+            zone_frames.append(zone_result)
+            line_candidate_count += int(
+                (zone_result.get("geometry") or {}).get("candidate_count", 0)
+            )
+            zone_ai_sent += zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}
+            zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
+            zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
+            zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
+            frame_line_count = int((zone_result.get("geometry") or {}).get("candidate_count", 0))
+            if zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}:
+                lines_sent_to_ai += frame_line_count
+            else:
+                lines_not_sent_to_ai += frame_line_count
+            for zone in zone_result.get("zones", []):
+                zone_count += 1
+                zone_events.append(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type="chart_zone_observation",
+                        timestamp_ms=timestamp["timestamp_ms"],
+                        description=str(zone.get("name") or zone.get("kind") or "Chart zone")[
+                            :1000
+                        ],
+                        payload={
+                            "frame_index": frame_index,
+                            "chunk_index": chunk_index,
+                            "zone": zone,
+                            "ai_model": settings.openrouter_zone_model,
+                            "source": (
+                                "zone_memory"
+                                if zone_result["ai_status"] == "reused_from_memory"
+                                else "openrouter_vision"
+                            ),
+                            "interpretation_status": (
+                                "reused_prior_ai_observation"
+                                if zone_result["ai_status"] == "reused_from_memory"
+                                else "unverified_ai_observation"
+                            ),
+                            "memory_key": zone_result.get("memory_key"),
+                            **timestamp,
+                        },
+                        confidence=zone.get("confidence"),
+                    )
+                )
+        except Exception as exc:
+            errors.append(
+                {
+                    "modality": "chart_zone_geometry",
+                    "frame_index": frame_index,
+                    "error": str(exc)[:400],
+                }
+            )
+    if zone_events:
+        with factory() as session:
+            session.add_all(zone_events)
+            session.commit()
+    zone_summary = {
+        "frames_inspected_locally": len(zone_frames),
+        "frames_with_line_candidates": sum(
+            int((item.get("geometry") or {}).get("candidate_count", 0) > 0) for item in zone_frames
+        ),
+        "line_candidate_count": line_candidate_count,
+        "lines_sent_to_ai": lines_sent_to_ai,
+        "lines_not_sent_to_ai": lines_not_sent_to_ai,
+        "zones_detected": zone_count,
+        "ai_frames_sent": zone_ai_sent,
+        "ai_frames_completed": zone_ai_completed,
+        "ai_frames_failed": zone_ai_failed,
+        "ai_frames_not_sent": zone_ai_not_sent,
+        "ai_frames_reused_from_memory": sum(
+            item.get("ai_status") == "reused_from_memory" for item in zone_frames
+        ),
+        "zone_memory_symbol": zone_symbol or None,
+        "zone_memory_timeframe": zone_timeframe or None,
+        "zone_memory_enabled": bool(zone_symbol and zone_timeframe and zone_price_scale_signature),
+        "ai_model": settings.openrouter_zone_model,
+    }
+    output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    zone_path = output_dir / f"chunk_{chunk_index:04d}.json"
+    temporary_zone_path = zone_path.with_suffix(".json.tmp")
+    temporary_zone_path.write_text(
+        json.dumps(
+            {
+                "video_id": video_id,
+                "chunk_index": chunk_index,
+                "start_frame": start_frame,
+                "end_frame": end_frame,
+                "frames": zone_frames,
+                "summary": zone_summary,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    temporary_zone_path.replace(zone_path)
+
+    result = {
+        "status": ("completed" if visual_status == "completed" and not errors else "partial"),
+        "start_frame": start_frame,
+        "end_frame": end_frame,
+        "visual_status": visual_status,
+        "ocr_status": "partial" if errors else "completed",
+        "visual_events": len(visual_events),
+        "ocr_frames_selected": len(selected_indices),
+        "ocr_frames_completed": completed_ocr,
+        "zone_analysis": zone_summary,
+        "zone_analysis_path": zone_path.relative_to(VideoStorage().root).as_posix(),
+        "errors": errors[:20],
+    }
+    _persist_chunk_state(video_id, chunk_index, total_chunks, result)
+    return result
+
+
+def _build_chunk_ranges(
+    frame_count: int,
+    fps: float,
+    chunk_seconds: int,
+) -> list[tuple[int, int, int]]:
+    if frame_count < 0 or fps <= 0 or chunk_seconds < 1:
+        raise ValueError("Invalid multimodal chunk dimensions.")
+    frames_per_chunk = max(1, round(chunk_seconds * fps))
+    return [
+        (index, start, min(frame_count, start + frames_per_chunk - 1))
+        for index, start in enumerate(range(1, frame_count + 1, frames_per_chunk))
+    ]
+
+
+def _run_multimodal_chunks(
+    video_id: int,
+    frame_dir: Any,
+    frame_count: int,
+    fps: float,
+) -> list[dict]:
+    settings = get_settings()
+    chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
+    if not chunks:
+        return []
+    generated_types = (
+        "visual_change_candidate",
+        "scene_change_candidate",
+        "chart_viewport_shift_candidate",
+        "chart_ocr_observation",
+        "chart_zone_observation",
+    )
+    factory = get_session_factory()
+    with factory() as session:
+        session.execute(
+            delete(VideoEvent).where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type.in_(generated_types),
+            )
+        )
+        video = session.get(Video, video_id)
+        if video is not None:
+            metadata = dict(video.metadata_json or {})
+            automatic = dict(metadata.get("automatic_processing") or {})
+            automatic["chunk_progress"] = {
+                str(index): {
+                    "status": "pending",
+                    "start_frame": start,
+                    "end_frame": end,
+                }
+                for index, start, end in chunks
+            }
+            automatic["chunk_summary"] = {
+                "total_chunks": len(chunks),
+                "completed_chunks": 0,
+                "failed_chunks": 0,
+                "progress_percent": 0,
+            }
+            metadata["automatic_processing"] = automatic
+            video.metadata_json = metadata
+        session.commit()
+
+    results = []
+    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
+        futures = {
+            pool.submit(
+                _process_multimodal_chunk,
+                video_id,
+                index,
+                len(chunks),
+                start,
+                end,
+                frame_dir,
+                fps,
+            ): index
+            for index, start, end in chunks
+        }
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                start, end = next((s, e) for i, s, e in chunks if i == index)
+                failed = {
+                    "status": "failed",
+                    "start_frame": start,
+                    "end_frame": end,
+                    "error": str(exc)[:500],
+                }
+                _persist_chunk_state(video_id, index, len(chunks), failed)
+                results.append(failed)
+    return sorted(results, key=lambda item: item.get("start_frame", 0))
+
+
+def process_video_pipeline(video_id: int) -> None:
+    """Run media-analysis stages; broker reconciliation remains an explicit gate."""
+    from trading_intelligence.api.routes import (
+        analyze_stored_transcript,
+        extract_video_frames,
+        probe_stored_video,
+    )
+
+    factory = get_session_factory()
+    completed: list[str] = []
+    pipeline_started = perf_counter()
+    try:
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None or not video.storage_uri:
+                raise ValueError("Video not found or local media file is missing.")
+            state = (video.metadata_json or {}).get("automatic_processing") or {}
+            if state.get("status") == "processing":
+                return
+            _progress(session, video_id, "processing", "probe", completed)
+
+        with factory() as session:
+            probe_stored_video(video_id, session)
+        completed.append("probe")
+
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            sampling_plan = plan_frame_sampling(video.duration_ms)
+            _progress(session, video_id, "processing", "extract_frames", completed)
+            extract_video_frames(
+                video_id,
+                fps=sampling_plan["fps"],
+                max_frames=sampling_plan["max_frames"],
+                session=session,
+            )
+        completed.append("extract_frames")
+
+        with factory() as session:
+            _progress(session, video_id, "processing", "transcribe", completed)
+            transcribe_video(
+                video_id,
+                session,
+                model_size=get_settings().speech_model_size,
+            )
+        completed.append("transcribe")
+
+        with factory() as session:
+            _progress(session, video_id, "processing", "analyze_transcript", completed)
+            analyze_stored_transcript(video_id, session)
+        completed.append("analyze_transcript")
+
+        with factory() as session:
+            video = session.get(Video, video_id)
+            extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
+            frame_count = int((extraction or {}).get("frame_count") or 0)
+            fps = float((extraction or {}).get("fps") or 1.0)
+            frame_dir = (
+                VideoStorage().root / str((extraction or {}).get("output_dir") or "")
+            ).resolve()
+            if not frame_count or not frame_dir.is_dir():
+                raise ValueError("Frame extraction produced no usable frames.")
+            _progress(session, video_id, "processing", "multimodal_chunks", completed)
+
+        chunk_results = _run_multimodal_chunks(video_id, frame_dir, frame_count, fps)
+        ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
+        failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
+        completed.append("multimodal_chunks")
+        with factory() as session:
+            _progress(session, video_id, "processing", "build_observation_ledger", completed)
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+
+            events = list(
+                session.scalars(
+                    select(VideoEvent)
+                    .where(VideoEvent.video_id == video_id)
+                    .order_by(VideoEvent.timestamp_ms, VideoEvent.id)
+                ).all()
+            )
+            visual = []
+            ocr = []
+            for event in events:
+                item = {
+                    "timestamp_ms": event.timestamp_ms,
+                    "end_ms": event.end_timestamp_ms,
+                    "event_id": event.id,
+                    "event_type": event.event_type,
+                    "description": event.description,
+                    "payload": event.payload or {},
+                }
+                target = (
+                    ocr
+                    if event.event_type in {"chart_ocr_observation", "chart_pipeline_observation"}
+                    else visual
+                )
+                target.append(item)
+
+            storage = VideoStorage()
+            transcript_meta = (video.metadata_json or {}).get("transcription") or {}
+            speech = []
+            relative = transcript_meta.get("transcript_path")
+            if relative:
+                transcript_path = (storage.root / relative).resolve()
+                if storage.root in transcript_path.parents and transcript_path.is_file():
+                    data = json.loads(transcript_path.read_text(encoding="utf-8"))
+                    speech = [
+                        segment for segment in data.get("segments", []) if isinstance(segment, dict)
+                    ]
+
+            ledger = build_observation_ledger(
+                visual_events=visual,
+                ocr_observations=ocr,
+                speech_segments=speech,
+            )
+            output_dir = storage.root / "processed" / f"video_{video_id}"
+            output_dir.mkdir(parents=True, exist_ok=True)
+            path = output_dir / "observation_ledger.json"
+            temporary_path = path.with_suffix(".json.tmp")
+            temporary_path.write_text(
+                json.dumps(ledger, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            temporary_path.replace(path)
+
+            metadata = dict(video.metadata_json or {})
+            metadata["observation_ledger"] = {
+                "status": "completed",
+                "path": path.relative_to(storage.root).as_posix(),
+                "observation_count": ledger["observation_count"],
+                "counts_by_modality": ledger["counts_by_modality"],
+                "market_time_mapping": "not_established",
+            }
+            finished_at = datetime.now(UTC)
+            processing_state = dict(metadata.get("automatic_processing") or {})
+            stage_metrics = dict(processing_state.get("stage_metrics") or {})
+            active_started = processing_state.get("stage_started_at")
+            if active_started:
+                try:
+                    active_duration = max(
+                        0.0,
+                        (finished_at - datetime.fromisoformat(active_started)).total_seconds()
+                        * 1000,
+                    )
+                except (TypeError, ValueError):
+                    active_duration = None
+                stage_metrics["build_observation_ledger"] = {
+                    "status": "completed",
+                    "started_at": active_started,
+                    "finished_at": finished_at.isoformat(),
+                    "duration_ms": (
+                        round(active_duration, 3) if active_duration is not None else None
+                    ),
+                }
+            metadata["automatic_processing"] = {
+                **processing_state,
+                "status": "completed_needs_review",
+                "stage": "completed",
+                "stages": STAGES,
+                "completed_stages": STAGES,
+                "progress_percent": 100,
+                "stage_metrics": stage_metrics,
+                "stage_started_at": None,
+                "total_processing_ms": round((perf_counter() - pipeline_started) * 1000, 3),
+                "ocr_errors": ocr_errors,
+                "multimodal_chunks": chunk_results,
+                "chunk_quality_status": "partial" if failed_chunks else "completed",
+                "quality_status": "partial" if ocr_errors else "completed",
+                "updated_at": finished_at.isoformat(),
+                "finished_at": finished_at.isoformat(),
+                "next_required": [
+                    "establish_chart_market_time_and_timezone",
+                    "match_chart_candles_against_MT5_history",
+                    "verify_trade_evidence_before_strategy_learning",
+                ],
+                "downstream_gates": {
+                    "market_time_mapping": "blocked_missing_verified_chart_time",
+                    "mt5_reconciliation": "blocked_missing_broker_history",
+                    "strategy_research": "blocked_until_market_reconciliation",
+                    "backtest": "blocked_until_validated_strategy_rules",
+                    "paper_trading": "disabled",
+                    "live_execution": "disabled",
+                },
+            }
+            video.metadata_json = metadata
+            video.status = "needs_review"
+            session.commit()
+    except Exception as exc:
+        logger.exception("Automatic video processing failed for video_id=%s", video_id)
+        try:
+            with factory() as session:
+                _progress(session, video_id, "failed", "failed", completed, str(exc)[:1000])
+        except Exception:
+            logger.exception("Could not persist video processing failure state.")

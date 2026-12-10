@@ -62,12 +62,14 @@ def run_once(
     process_function: Callable[[int], object] | None = None,
 ) -> bool:
     """Claim and execute one job. Returns False when the queue has no ready job."""
+    settings = get_settings()
     session_factory = get_session_factory()
     with session_factory() as session:
         job = claim_next_video_job(
             session,
             worker_id,
             lease_seconds=lease_seconds,
+            max_concurrent_jobs=settings.video_job_max_concurrent,
         )
     if job is None:
         return False

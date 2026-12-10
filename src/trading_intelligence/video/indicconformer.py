@@ -1,0 +1,131 @@
+"""Offline Hindi ASR adapter for the quantized AI4Bharat IndicConformer checkpoint.
+
+The runtime uses a community sherpa-onnx INT8 export derived from the official
+AI4Bharat Hindi checkpoint. It is optional and does not alter the Whisper path.
+"""
+
+from __future__ import annotations
+
+import wave
+from pathlib import Path
+from typing import Any
+
+MODEL_REPOSITORY = "daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8"
+MODEL_FILENAME = "model.int8.onnx"
+TOKENS_FILENAME = "tokens.txt"
+SAMPLE_RATE = 16_000
+DEFAULT_WINDOW_SECONDS = 15
+
+
+class IndicConformerUnavailableError(RuntimeError):
+    """Raised when optional IndicConformer dependencies or model files are unavailable."""
+
+
+def _load_dependencies() -> tuple[Any, Any, Any]:
+    try:
+        import numpy as np
+        import sherpa_onnx
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise IndicConformerUnavailableError(
+            "Install the optional Hindi ASR dependencies with `pip install -e .[speech-indic]`."
+        ) from exc
+    return np, sherpa_onnx, hf_hub_download
+
+
+def _download_model(hf_hub_download: Any, cache_dir: Path | None) -> tuple[str, str]:
+    kwargs = {"repo_id": MODEL_REPOSITORY}
+    if cache_dir is not None:
+        kwargs["cache_dir"] = str(cache_dir)
+    try:
+        model_path = hf_hub_download(filename=MODEL_FILENAME, **kwargs)
+        tokens_path = hf_hub_download(filename=TOKENS_FILENAME, **kwargs)
+    except Exception as exc:
+        raise IndicConformerUnavailableError(
+            f"Could not download {MODEL_REPOSITORY}; check network access and model availability."
+        ) from exc
+    return model_path, tokens_path
+
+
+def transcribe_hindi(
+    audio_path: Path,
+    *,
+    cache_dir: Path | None = None,
+    window_seconds: int = DEFAULT_WINDOW_SECONDS,
+    num_threads: int = 2,
+) -> dict[str, Any]:
+    """Transcribe 16 kHz mono PCM WAV as Hindi, returning chunk-timestamped segments.
+
+    Short windows cap peak memory and avoid feeding long continuous audio to the
+    CTC model in a single request. Timestamps identify the window, not word-level
+    alignment; CTC confidence is not exposed by this runtime.
+    """
+    if window_seconds < 5 or window_seconds > 30:
+        raise ValueError("window_seconds must be between 5 and 30.")
+    if not 1 <= num_threads <= 4:
+        raise ValueError("num_threads must be between 1 and 4.")
+    path = Path(audio_path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+
+    np, sherpa_onnx, hf_hub_download = _load_dependencies()
+    model_path, tokens_path = _download_model(hf_hub_download, cache_dir)
+    recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+        model=model_path,
+        tokens=tokens_path,
+        num_threads=num_threads,
+        sample_rate=SAMPLE_RATE,
+        feature_dim=80,
+        decoding_method="greedy_search",
+        provider="cpu",
+    )
+
+    segments: list[dict[str, Any]] = []
+    with wave.open(str(path), "rb") as wav_file:
+        if wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
+            raise ValueError("IndicConformer expects 16-bit mono PCM WAV audio.")
+        if wav_file.getframerate() != SAMPLE_RATE:
+            raise ValueError("IndicConformer expects 16 kHz audio; resample before inference.")
+        total_frames = wav_file.getnframes()
+        window_frames = window_seconds * SAMPLE_RATE
+        chunk_index = 0
+        while True:
+            start_frame = chunk_index * window_frames
+            if start_frame >= total_frames:
+                break
+            wav_file.setpos(start_frame)
+            raw = wav_file.readframes(min(window_frames, total_frames - start_frame))
+            if not raw:
+                break
+            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            stream = recognizer.create_stream()
+            stream.accept_waveform(SAMPLE_RATE, samples)
+            recognizer.decode_stream(stream)
+            text = str(stream.result.text or "").strip()
+            start_ms = round(start_frame * 1000 / SAMPLE_RATE)
+            end_ms = round((start_frame + len(samples)) * 1000 / SAMPLE_RATE)
+            if text:
+                segments.append(
+                    {
+                        "start_ms": start_ms,
+                        "end_ms": end_ms,
+                        "timestamp_basis": "audio_window",
+                        "text": text,
+                        "chunk_index": chunk_index,
+                        "language": "hi",
+                        "engine": "ai4bharat_indicconformer_hi_ctc_int8",
+                    }
+                )
+            chunk_index += 1
+
+    return {
+        "engine": "ai4bharat_indicconformer_hi_ctc_int8",
+        "language": "hi",
+        "sample_rate": SAMPLE_RATE,
+        "window_seconds": window_seconds,
+        "segments": segments,
+        "transcript_text": " ".join(item["text"] for item in segments),
+        "confidence_available": False,
+        "timestamp_precision": "window-level",
+        "model_repository": MODEL_REPOSITORY,
+    }

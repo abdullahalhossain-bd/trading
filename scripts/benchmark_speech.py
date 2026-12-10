@@ -9,7 +9,6 @@ import wave
 from pathlib import Path
 from typing import Any
 
-
 MODEL_CHOICES = ("tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo")
 
 
@@ -114,7 +113,9 @@ def _resolve_language_and_prompt(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Benchmark local faster-whisper models; optionally score against a human reference."
+        description=(
+            "Benchmark local faster-whisper models; optionally score against a human reference."
+        )
     )
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
@@ -274,7 +275,9 @@ def main() -> int:
         "rss_after_mb": round(rss_after_mb, 1) if rss_after_mb is not None else None,
         "sample_text_preview": transcript_preview,
         "transcript_output": str(args.transcript_output) if args.transcript_output else None,
-        "reference_transcript": str(args.reference_transcript) if args.reference_transcript else None,
+        "reference_transcript": (
+            str(args.reference_transcript) if args.reference_transcript else None
+        ),
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

@@ -37,6 +37,7 @@ def review_frame_evidence(
     allow_muse_review: bool = True,
     analyze_structure: bool = False,
     dealing_range: dict[str, Any] | None = None,
+    fibonacci_anchors: dict[str, Any] | None = None,
     structure_lookback_bars: int = 200,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
@@ -98,6 +99,7 @@ def review_frame_evidence(
                 frame_time_utc=timing["frame_time_utc"],
                 timeframe_seconds=timeframe_seconds,
                 dealing_range=dealing_range,
+                fibonacci_anchors=fibonacci_anchors,
                 lookback_bars=structure_lookback_bars,
                 market_time_exact=bool(timing.get("market_time_exact")),
             )

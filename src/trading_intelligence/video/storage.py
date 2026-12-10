@@ -64,9 +64,7 @@ class VideoStorage:
                 while chunk := stream.read(CHUNK_SIZE):
                     total_bytes += len(chunk)
                     if total_bytes > self.max_size_bytes:
-                        raise VideoTooLargeError(
-                            "Video exceeds the configured upload size limit."
-                        )
+                        raise VideoTooLargeError("Video exceeds the configured upload size limit.")
                     digest.update(chunk)
                     output.write(chunk)
             if total_bytes == 0:

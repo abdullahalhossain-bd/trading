@@ -197,9 +197,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             assert job.status == "queued"
             stages = list(
                 session.scalars(
-                    select(VideoProcessingStage).where(
-                        VideoProcessingStage.job_id == job_id
-                    )
+                    select(VideoProcessingStage).where(VideoProcessingStage.job_id == job_id)
                 ).all()
             )
             assert len(stages) == 6

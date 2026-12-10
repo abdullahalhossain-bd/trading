@@ -10,12 +10,12 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
-from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.speech import (
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
     transcribe_audio,
 )
+from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 
 

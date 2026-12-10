@@ -1,5 +1,5 @@
-from types import SimpleNamespace
 import wave
+from types import SimpleNamespace
 
 from trading_intelligence.video import transcription
 

@@ -232,6 +232,7 @@ def test_concurrent_identical_uploads_create_only_one_video_and_job(monkeypatch,
     payload = b"concurrent-same-content"
     try:
         with TestClient(app) as client:
+
             def upload(filename: str):
                 return client.post(
                     "/api/v1/videos/upload",

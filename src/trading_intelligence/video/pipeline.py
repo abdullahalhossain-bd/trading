@@ -1208,8 +1208,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "frame_count": frame_count,
                     "fps": fps,
                     "chunk_seconds": settings.speech_chunk_seconds,
-                    "visual_detector": "opencv-events-v1",
-                    "ocr_detector": "tesseract-chart-ocr-v1",
+                    "visual_detector": "opencv-events-v2-price-axis-mapping",
+                    "ocr_detector": "tesseract-chart-ocr-v2-smc-price-context",
                     "zone_model": settings.openrouter_zone_model,
                     "zone_ai_enabled": bool(settings.openrouter_api_key),
                     "symbol": zone_symbol,
@@ -1278,7 +1278,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "analyze_transcript",
                 {
                     "transcript_sha256": transcript_records[0]["sha256"],
-                    "analyzer_version": "transcript-analysis-v1",
+                    "analyzer_version": "transcript-analysis-v2-smc-ict",
                 },
             )
             if analyze_should_execute:
@@ -1431,7 +1431,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             "strategy_research",
             {
                 "ledger_sha256": ledger_records[0]["sha256"],
-                "research_version": "video-strategy-research-v1",
+                "research_version": "video-strategy-research-v2-knowledge",
             },
         )
         if should_execute:

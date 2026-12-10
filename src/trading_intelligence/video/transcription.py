@@ -159,9 +159,10 @@ def transcribe_video(
         settings = get_settings()
         from trading_intelligence.video.speech_runtime import low_memory_profile
 
-        language_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
+        configured_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
+        language_hints = tuple(dict.fromkeys((*configured_hints, "bn", "hi", "ur", "en")))
         memory_profile = low_memory_profile(
-            requested_chunk_seconds=effective_chunk_seconds,
+            requested_chunk_seconds=settings.speech_chunk_seconds,
             requested_workers=settings.speech_parallel_workers,
         )
         effective_chunk_seconds = int(memory_profile["chunk_seconds"])
@@ -231,6 +232,7 @@ def transcribe_video(
     updated_metadata["transcription"] = {
         "status": result["status"],
         "quality": result["quality"],
+        "memory_profile": memory_profile,
         "model": model_size,
         "asr_pipeline_version": ASR_PIPELINE_VERSION,
         "beam_size": effective_beam_size,

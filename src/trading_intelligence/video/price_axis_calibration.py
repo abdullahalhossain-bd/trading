@@ -174,7 +174,7 @@ def extract_price_axis_calibration(
     if image_width <= 0 or image_height <= 0 or not isinstance(words, list):
         return {**rejected, "reason": "invalid_image_dimensions_or_ocr_words"}
 
-    candidates: list[dict[str, float]] = []
+    candidates: list[dict[str, Any]] = []
     for word in words:
         if not isinstance(word, dict) or not isinstance(word.get("box"), dict):
             continue
@@ -216,6 +216,7 @@ def extract_price_axis_calibration(
                 "pixel_y": center_y,
                 "price": price,
                 "confidence": confidence,
+                "raw_text": str(word.get("text", "")).strip(),
             }
         )
 

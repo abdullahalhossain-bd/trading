@@ -61,3 +61,25 @@ def test_structure_context_reports_insufficient_history():
 
     assert result["status"] == "insufficient_closed_candle_history"
     assert result["required_minimum"] == 7
+
+
+def test_fibonacci_levels_require_explicit_swing_anchors():
+    result = analyze_frame_market_structure(
+        _candles(20),
+        frame_time_utc="2026-12-10T10:20:00+00:00",
+        timeframe_seconds=60,
+        fibonacci_anchors={
+            "anchor_a_price": 4100,
+            "anchor_b_price": 4300,
+            "ratios": [0.5, 0.618, 0.786],
+            "source": "human_reviewed_chart_anchors",
+        },
+    )
+
+    assert result["fibonacci"]["status"] == "calculated_from_explicit_anchors"
+    assert [item["price"] for item in result["fibonacci"]["levels"]] == [
+        4200,
+        4223.6,
+        4257.2,
+    ]
+    assert result["fibonacci"]["requires_visual_review"] is True

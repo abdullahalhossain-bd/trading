@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 
+MODEL_CHOICES = ("tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo")
+
+
 def extract_sample(source: Path, target: Path, start: float, duration: float) -> None:
     command = [
         "ffmpeg",
@@ -69,6 +72,17 @@ def _segment_quality(segments: list[Any]) -> dict[str, Any]:
     }
 
 
+def evaluate_reference(reference_text: str, hypothesis_text: str) -> dict[str, Any]:
+    """Return human-reference WER/CER; model confidence is never used as accuracy."""
+    from scripts.evaluate_transcript import error_rate
+
+    return {
+        "wer": error_rate(reference_text, hypothesis_text),
+        "cer": error_rate(reference_text, hypothesis_text, characters=True),
+        "reference_type": "user_supplied_human_reviewed_transcript",
+    }
+
+
 def _resolve_language_and_prompt(
     model: Any,
     sample_path: Path,
@@ -100,12 +114,12 @@ def _resolve_language_and_prompt(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Benchmark a short audio sample with the local faster-whisper CPU backend."
+        description="Benchmark local faster-whisper models; optionally score against a human reference."
     )
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
-    parser.add_argument("--model", choices=("tiny", "base"), default="tiny")
+    parser.add_argument("--model", choices=MODEL_CHOICES, default="tiny")
     parser.add_argument(
         "--min-available-ram-mb",
         type=int,
@@ -133,10 +147,17 @@ def main() -> int:
         type=Path,
         help="Optional path to save the full timestamped transcript",
     )
+    parser.add_argument(
+        "--reference-transcript",
+        type=Path,
+        help="Optional UTF-8 human-reviewed transcript for objective WER/CER scoring.",
+    )
     args = parser.parse_args()
 
     if not args.audio.is_file():
         parser.error(f"Audio/video file does not exist: {args.audio}")
+    if args.reference_transcript is not None and not args.reference_transcript.is_file():
+        parser.error(f"Reference transcript does not exist: {args.reference_transcript}")
     if args.start_seconds < 0 or args.duration_seconds <= 0:
         parser.error("Start must be >= 0 and duration must be > 0.")
     if not 1 <= args.cpu_threads <= 8:
@@ -210,16 +231,22 @@ def main() -> int:
         elapsed = model_load_seconds + inference_seconds
         rss_after_mb = process.memory_info().rss / (1024 * 1024) if process else None
 
-    transcript_text = "".join(
+    plain_transcript = " ".join(segment.text.strip() for segment in segments)
+    timestamped_transcript = "".join(
         f"[{args.start_seconds + segment.start:.2f}s - "
         f"{args.start_seconds + segment.end:.2f}s] {segment.text.strip()}\n"
         for segment in segments
     )
     if args.transcript_output:
         args.transcript_output.parent.mkdir(parents=True, exist_ok=True)
-        args.transcript_output.write_text(transcript_text, encoding="utf-8")
+        args.transcript_output.write_text(timestamped_transcript, encoding="utf-8")
 
-    transcript_preview = " ".join(segment.text.strip() for segment in segments[:8])[:1000]
+    reference_metrics = None
+    if args.reference_transcript is not None:
+        reference_text = args.reference_transcript.read_text(encoding="utf-8-sig")
+        reference_metrics = evaluate_reference(reference_text, plain_transcript)
+
+    transcript_preview = plain_transcript[:1000]
     result = {
         "backend": "faster-whisper",
         "model": args.model,
@@ -240,12 +267,14 @@ def main() -> int:
         "inference_seconds": round(inference_seconds, 3),
         "real_time_factor": round(elapsed / audio_seconds, 3),
         "segment_count": len(segments),
-        "transcript_char_count": sum(len(segment.text.strip()) for segment in segments),
+        "transcript_char_count": len(plain_transcript),
         **_segment_quality(segments),
+        "reference_evaluation": reference_metrics,
         "rss_before_mb": round(rss_before_mb, 1) if rss_before_mb is not None else None,
         "rss_after_mb": round(rss_after_mb, 1) if rss_after_mb is not None else None,
         "sample_text_preview": transcript_preview,
         "transcript_output": str(args.transcript_output) if args.transcript_output else None,
+        "reference_transcript": str(args.reference_transcript) if args.reference_transcript else None,
     }
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

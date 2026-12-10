@@ -1,3 +1,4 @@
+from scripts.benchmark_speech import evaluate_reference
 from scripts.evaluate_transcript import error_rate
 from trading_intelligence.video.language_detection import analyze_script_quality
 from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
@@ -88,3 +89,10 @@ def test_wer_cer_evaluation_is_reference_based():
     assert result["wer"] == 1 / 3
     assert result["cer"] > 0
     assert result["reference_required"] is True
+
+
+def test_benchmark_reference_metrics_are_independent_of_asr_confidence():
+    result = evaluate_reference("gold buy now", "gold sell now")
+    assert result["wer"]["rate"] == 1 / 3
+    assert result["cer"]["rate"] > 0
+    assert result["reference_type"] == "user_supplied_human_reviewed_transcript"

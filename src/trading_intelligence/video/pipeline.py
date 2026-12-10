@@ -5,16 +5,20 @@ from __future__ import annotations
 import json
 import logging
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.latency import summarize_durations
+from trading_intelligence.video.chart_vision import analyze_chart_frame
+from trading_intelligence.video.events import detect_visual_events
+from trading_intelligence.video.frame_timeline import load_frame_timestamp, load_frame_timestamps
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
@@ -29,8 +33,7 @@ STAGES = [
     "extract_frames",
     "transcribe",
     "analyze_transcript",
-    "detect_visual_events",
-    "chart_ocr",
+    "multimodal_chunks",
     "build_observation_ledger",
 ]
 
@@ -123,6 +126,160 @@ def _progress(
     session.commit()
 
 
+
+def _persist_chunk_state(video_id: int, chunk_index: int, total_chunks: int, state: dict) -> None:
+    factory = get_session_factory()
+    with factory() as session:
+        video = session.get(Video, video_id)
+        if video is None:
+            return
+        metadata = dict(video.metadata_json or {})
+        automatic = dict(metadata.get("automatic_processing") or {})
+        progress = dict(automatic.get("chunk_progress") or {})
+        progress[str(chunk_index)] = state
+        completed = sum(item.get("status") == "completed" for item in progress.values())
+        automatic["chunk_progress"] = progress
+        automatic["chunk_summary"] = {
+            "total_chunks": total_chunks,
+            "completed_chunks": completed,
+            "progress_percent": round(100 * completed / max(total_chunks, 1)),
+        }
+        metadata["automatic_processing"] = automatic
+        video.metadata_json = metadata
+        session.commit()
+
+
+def _process_multimodal_chunk(
+    video_id: int, chunk_index: int, total_chunks: int,
+    start_frame: int, end_frame: int, frame_dir: Any, fps: float,
+) -> dict[str, Any]:
+    factory = get_session_factory()
+    _persist_chunk_state(video_id, chunk_index, total_chunks, {
+        "status": "running", "start_frame": start_frame, "end_frame": end_frame,
+    })
+    errors: list[dict[str, Any]] = []
+    visual_events: list[dict[str, Any]] = []
+    visual_status = "completed"
+    try:
+        visual = detect_visual_events(
+            frame_dir, fps=fps, max_frames=max(1, end_frame - start_frame + 1),
+            frame_timestamps_ms=load_frame_timestamps(frame_dir),
+            start_frame=start_frame, end_frame=end_frame,
+        )
+        visual_events = visual["events"]
+        with factory() as session:
+            for item in visual_events:
+                session.add(VideoEvent(
+                    video_id=video_id, event_type=item["event_type"],
+                    timestamp_ms=item["timestamp_ms"], description=item["description"],
+                    payload=item["payload"], confidence=None,
+                ))
+            session.commit()
+    except Exception as exc:
+        visual_status = "failed"
+        errors.append({"modality": "visual_events", "error": str(exc)[:400]})
+
+    event_indices = []
+    for item in visual_events:
+        match = re.fullmatch(r"frame_(\d+)\.jpg", str((item.get("payload") or {}).get("current_frame") or ""))
+        if match:
+            event_indices.append(int(match.group(1)))
+    local_event_indices = [index - start_frame + 1 for index in event_indices]
+    selected = select_chart_ocr_frame_indices(
+        end_frame - start_frame + 1, fps=fps,
+        event_frame_indices=local_event_indices, interval_seconds=10.0, max_frames=100,
+    )
+    selected_indices = [start_frame + index - 1 for index in selected]
+    completed_ocr = 0
+    for frame_index in selected_indices:
+        try:
+            frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
+            result = analyze_chart_frame(frame_path)
+            timestamp = load_frame_timestamp(frame_dir, frame_index) or {
+                "timestamp_ms": round((frame_index - 1) * 1000 / fps),
+                "timestamp_basis": "constant_rate_playback_estimate",
+                "pts_mapping_status": "not_available",
+                "pts_mapping_delta_ms": None,
+            }
+            with factory() as session:
+                session.add(VideoEvent(
+                    video_id=video_id, event_type="chart_ocr_observation",
+                    timestamp_ms=timestamp["timestamp_ms"],
+                    description=result["raw_text"][:1000] or "No readable chart text detected.",
+                    payload={
+                        "detector": "tesseract_chart_ocr_v1", "frame_index": frame_index,
+                        "chunk_index": chunk_index, **result, **timestamp,
+                    }, confidence=None,
+                ))
+                session.commit()
+            completed_ocr += 1
+        except Exception as exc:
+            errors.append({"modality": "chart_ocr", "frame_index": frame_index, "error": str(exc)[:400]})
+
+    result = {
+        "status": "completed" if visual_status == "completed" and not errors else "partial",
+        "start_frame": start_frame, "end_frame": end_frame,
+        "visual_status": visual_status, "ocr_status": "partial" if errors else "completed",
+        "visual_events": len(visual_events), "ocr_frames_selected": len(selected_indices),
+        "ocr_frames_completed": completed_ocr, "errors": errors[:20],
+    }
+    _persist_chunk_state(video_id, chunk_index, total_chunks, result)
+    return result
+
+
+def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps: float) -> list[dict]:
+    settings = get_settings()
+    frames_per_chunk = max(1, round(settings.video_chunk_seconds * fps))
+    chunks = [
+        (index, start, min(frame_count, start + frames_per_chunk - 1))
+        for index, start in enumerate(range(1, frame_count + 1, frames_per_chunk))
+    ]
+    if not chunks:
+        return []
+    generated_types = (
+        "visual_change_candidate", "scene_change_candidate",
+        "chart_viewport_shift_candidate", "chart_ocr_observation",
+    )
+    factory = get_session_factory()
+    with factory() as session:
+        session.execute(delete(VideoEvent).where(
+            VideoEvent.video_id == video_id, VideoEvent.event_type.in_(generated_types)
+        ))
+        video = session.get(Video, video_id)
+        if video is not None:
+            metadata = dict(video.metadata_json or {})
+            automatic = dict(metadata.get("automatic_processing") or {})
+            automatic["chunk_progress"] = {
+                str(index): {"status": "pending", "start_frame": start, "end_frame": end}
+                for index, start, end in chunks
+            }
+            automatic["chunk_summary"] = {
+                "total_chunks": len(chunks), "completed_chunks": 0, "progress_percent": 0,
+            }
+            metadata["automatic_processing"] = automatic
+            video.metadata_json = metadata
+        session.commit()
+    results = []
+    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
+        futures = {
+            pool.submit(
+                _process_multimodal_chunk, video_id, index, len(chunks),
+                start, end, frame_dir, fps,
+            ): index
+            for index, start, end in chunks
+        }
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                start, end = next((s, e) for i, s, e in chunks if i == index)
+                failed = {"status": "failed", "start_frame": start, "end_frame": end, "error": str(exc)[:500]}
+                _persist_chunk_state(video_id, index, len(chunks), failed)
+                results.append(failed)
+    return sorted(results, key=lambda item: item.get("start_frame", 0))
+
+
 def process_video_pipeline(video_id: int) -> None:
     """Run media-analysis stages; broker reconciliation remains an explicit gate."""
     from trading_intelligence.api.routes import (
@@ -180,57 +337,20 @@ def process_video_pipeline(video_id: int) -> None:
         completed.append("analyze_transcript")
 
         with factory() as session:
-            _progress(session, video_id, "processing", "detect_visual_events", completed)
-            detect_video_events(video_id, max_frames=5000, session=session)
-        completed.append("detect_visual_events")
-
-        with factory() as session:
-            _progress(session, video_id, "processing", "chart_ocr", completed)
             video = session.get(Video, video_id)
             extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
             frame_count = int((extraction or {}).get("frame_count") or 0)
             fps = float((extraction or {}).get("fps") or 1.0)
-            visual_events = list(
-                session.scalars(
-                    select(VideoEvent).where(
-                        VideoEvent.video_id == video_id,
-                        VideoEvent.event_type.in_(
-                            (
-                                "visual_change_candidate",
-                                "scene_change_candidate",
-                                "chart_viewport_shift_candidate",
-                            )
-                        ),
-                    )
-                ).all()
-            )
-            event_frame_indices = []
-            for event in visual_events:
-                current_frame = (event.payload or {}).get("current_frame")
-                match = re.fullmatch(r"frame_(\d+)\.jpg", str(current_frame or ""))
-                if match:
-                    event_frame_indices.append(int(match.group(1)))
-            selected_frame_indices = select_chart_ocr_frame_indices(
-                frame_count,
-                fps=fps,
-                event_frame_indices=event_frame_indices,
-                interval_seconds=10.0,
-                max_frames=800,
-            )
+            frame_dir = (VideoStorage().root / str((extraction or {}).get("output_dir") or "")).resolve()
+            if not frame_count or not frame_dir.is_dir():
+                raise ValueError("Frame extraction produced no usable frames.")
+            _progress(session, video_id, "processing", "multimodal_chunks", completed)
 
-        ocr_errors: list[dict[str, Any]] = []
-        for frame_index in selected_frame_indices:
-            frame_started = perf_counter()
-            try:
-                with factory() as session:
-                    analyze_video_chart_frame(video_id, frame_index, session)
-            except Exception as exc:
-                ocr_errors.append({"frame_index": frame_index, "error": str(exc)[:500]})
-                if len(ocr_errors) >= 5:
-                    break
-            finally:
-                ocr_durations_ms.append((perf_counter() - frame_started) * 1000)
-        completed.append("chart_ocr")
+        chunk_results = _run_multimodal_chunks(video_id, frame_dir, frame_count, fps)
+        ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
+        failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
+        ocr_durations_ms = []
+        completed.append("multimodal_chunks")
         with factory() as session:
             video = session.get(Video, video_id)
             if video is not None:
@@ -347,6 +467,8 @@ def process_video_pipeline(video_id: int) -> None:
                 "stage_started_at": None,
                 "total_processing_ms": round((perf_counter() - pipeline_started) * 1000, 3),
                 "ocr_errors": ocr_errors,
+                "multimodal_chunks": chunk_results,
+                "chunk_quality_status": "partial" if failed_chunks else "completed",
                 "quality_status": "partial" if ocr_errors else "completed",
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),

@@ -160,7 +160,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             try:
                 result["zone_detection"] = detect_horizontal_zone_candidates(frame_path)
             except Exception as zone_exc:
-                result[\"zone_detection\"] = {"status": "failed", "candidate_count": 0, "candidates": []}
+                result["zone_detection"] = {"status": "failed", "candidate_count": 0, "candidates": []}
                 zone_detection_failures.append({"frame_index": frame_index, "error": str(zone_exc)[:500]})
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
@@ -291,9 +291,6 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "zone_detection_path": zone_summary_path.relative_to(storage.root).as_posix(),
             "zone_candidate_count": len(zone_candidates),
             "zone_detection_failure_count": len(zone_detection_failures),
-            "zone_detection_path": zone_summary_path.relative_to(storage.root).as_posix(),
-            "zone_candidate_count": len(zone_candidates),
-            "zone_detection_failure_count": len(zone_detection_failures),
             "completed_at": datetime.now(UTC).isoformat(),
         }
         current_metadata["ocr_recovery"] = recovery
@@ -303,12 +300,6 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "observation_count": ledger["observation_count"],
             "counts_by_modality": ledger["counts_by_modality"],
             "market_time_mapping": "not_established",
-        }
-        current_metadata["zone_detection"] = {
-            "status": "research_only_unverified",
-            "path": recovery["zone_detection_path"],
-            "frames_analyzed": len(ocr_items),
-            "candidate_count": len(zone_candidates),
         }
         current_metadata["zone_detection"] = {
             "status": "research_only_unverified",

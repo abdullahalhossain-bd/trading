@@ -106,7 +106,9 @@ def detect_horizontal_zone_candidates(
     try:
         import cv2
     except ImportError as exc:
-        raise RuntimeError("Install OpenCV to run chart zone candidate detection.") from exc
+        raise RuntimeError(
+            "Install OpenCV to run chart zone candidate detection."
+        ) from exc
 
     image = cv2.imread(str(frame_path), cv2.IMREAD_GRAYSCALE)
     if image is None:
@@ -258,10 +260,19 @@ def detect_horizontal_zone_candidates(
                 "overlays/gridlines; the heuristic may also demote faint true levels."
             ),
             "Solid chart annotations remain candidates and still need visual review.",
-            "Regular spacing is only a gridline heuristic; true price levels may also be regular.",
-            "Irregular gridlines and UI separators may still be detected as candidates.",
+            (
+                "Regular spacing is only a gridline heuristic; true price levels "
+                "may also be regular."
+            ),
+            (
+                "Irregular gridlines and UI separators may still be detected "
+                "as candidates."
+            ),
             "This detector does not classify support, resistance, supply, or demand.",
-            "No price value is assigned without independently verified axis calibration.",
+            (
+                "No price value is assigned without independently verified "
+                "axis calibration."
+            ),
             (
                 "Candidates and probable gridlines require human visual review "
                 "and market-data corroboration."

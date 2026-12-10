@@ -12,6 +12,7 @@ from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
+from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.speech import (
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
@@ -74,12 +75,7 @@ def transcribe_video(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     transcript_path = output_dir / "transcript.json"
-    temporary_path = transcript_path.with_suffix(".json.tmp")
-    temporary_path.write_text(
-        json.dumps(result, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    temporary_path.replace(transcript_path)
+    write_json_atomic(transcript_path, result)
 
     updated_metadata = dict(video.metadata_json or {})
     updated_metadata["audio_extraction"] = {

@@ -217,10 +217,10 @@ def transcribe_audio(
     started_at = time.perf_counter()
     model_load_seconds = 0.0
     inference_seconds = 0.0
-    chunking_started = time.perf_counter()
     chunking_seconds = 0.0
     acquire_asr_slot()
     try:
+        chunking_started = time.perf_counter()
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
             if checkpoint_dir is not None:
                 from trading_intelligence.video.audio import extract_audio_chunks

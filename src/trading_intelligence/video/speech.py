@@ -202,7 +202,11 @@ def transcribe_audio(
         raise ValueError("parallel_workers must be between 1 and 12.")
     if min_available_ram_mb < 256:
         raise ValueError("min_available_ram_mb must be at least 256.")
-    from trading_intelligence.video.speech_runtime import acquire_asr_slot, get_whisper_model, release_asr_slot
+    from trading_intelligence.video.speech_runtime import (
+        acquire_asr_slot,
+        get_whisper_model,
+        release_asr_slot,
+    )
 
     acquire_asr_slot()
     try:

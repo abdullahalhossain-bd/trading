@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     speech_compute_type: str = "int8"
     speech_beam_size: int = Field(default=1, ge=1, le=10)
     speech_cpu_threads: int = Field(default=6, ge=1, le=8)
-    speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
+    speech_chunk_seconds: int = Field(default=120, ge=30, le=900)
+    speech_workers: int = Field(default=1, ge=1, le=4)
 
     @property
     def is_development(self) -> bool:

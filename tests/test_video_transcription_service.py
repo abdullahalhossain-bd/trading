@@ -64,6 +64,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
             speech_chunk_seconds=300,
             speech_beam_size=1,
             speech_cpu_threads=6,
+            speech_workers=1,
         ),
     )
 
@@ -77,6 +78,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
         "chunk_seconds": 300,
         "beam_size": 1,
         "cpu_threads": 6,
+        "workers": 1,
         "checkpoint_dir": storage_root / "processed/video_7/audio/transcription_chunks",
     }
     assert result["model"] == "base"

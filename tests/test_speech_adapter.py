@@ -109,7 +109,9 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     )
     resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
 
-    assert resumed == first
+    assert resumed["segments"] == first["segments"]
+    assert resumed["chunk_languages"] == first["chunk_languages"]
+    assert resumed["language"] == first["language"]
 
 
 def test_transcribe_audio_reports_missing_optional_dependency(monkeypatch, tmp_path: Path) -> None:

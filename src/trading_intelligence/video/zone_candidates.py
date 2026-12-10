@@ -74,7 +74,6 @@ def _split_probable_gridline_runs(
     return retained, probable_gridlines
 
 
-
 def _longest_dark_run_ratio(
     image: Any, *, center_y: int, x0: int, x1: int, threshold: int = 150
 ) -> float:
@@ -254,7 +253,10 @@ def detect_horizontal_zone_candidates(
         "detector": "opencv_canny_hough_horizontal_v3",
         "interpretation_status": "unverified_cv_candidates",
         "limitations": [
-            "Low-continuity dotted structures are separated as probable overlays/gridlines; the heuristic may also demote faint true levels.",
+            (
+                "Low-continuity dotted structures are separated as probable "
+                "overlays/gridlines; the heuristic may also demote faint true levels."
+            ),
             "Solid chart annotations remain candidates and still need visual review.",
             "Regular spacing is only a gridline heuristic; true price levels may also be regular.",
             "Irregular gridlines and UI separators may still be detected as candidates.",

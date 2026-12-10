@@ -5,6 +5,16 @@ import numpy as np
 from trading_intelligence.video.zone_candidates import detect_horizontal_zone_candidates
 
 
+def _fake_cv2(monkeypatch, lines, *, shape=(240, 240)):
+    fake_cv2 = SimpleNamespace(
+        IMREAD_GRAYSCALE=0,
+        Canny=lambda *_args, **_kwargs: object(),
+        HoughLinesP=lambda *_args, **_kwargs: lines,
+        imread=lambda *_args, **_kwargs: np.zeros(shape, dtype=np.uint8),
+    )
+    monkeypatch.setitem(__import__("sys").modules, "cv2", fake_cv2)
+
+
 def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(monkeypatch, tmp_path):
     lines = np.array(
         [
@@ -16,32 +26,45 @@ def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(monk
         ],
         dtype=np.int32,
     )
-    fake_cv2 = SimpleNamespace(
-        IMREAD_GRAYSCALE=0,
-        Canny=lambda *_args, **_kwargs: object(),
-        HoughLinesP=lambda *_args, **_kwargs: lines,
-        imread=lambda *_args, **_kwargs: np.zeros((240, 240), dtype=np.uint8),
-    )
-    monkeypatch.setitem(__import__("sys").modules, "cv2", fake_cv2)
+    _fake_cv2(monkeypatch, lines)
 
     result = detect_horizontal_zone_candidates(tmp_path / "frame.jpg")
 
     assert result["candidate_count"] == 2
+    assert result["probable_gridline_count"] == 0
     assert result["interpretation_status"] == "unverified_cv_candidates"
     assert all(item["status"] == "requires_visual_review" for item in result["candidates"])
     assert all(item["confidence"] <= 0.65 for item in result["candidates"])
 
 
-def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(monkeypatch, tmp_path):
-    fake_cv2 = SimpleNamespace(
-        IMREAD_GRAYSCALE=0,
-        Canny=lambda *_args, **_kwargs: object(),
-        HoughLinesP=lambda *_args, **_kwargs: None,
-        imread=lambda *_args, **_kwargs: np.zeros((240, 240), dtype=np.uint8),
+def test_regularly_spaced_levels_are_flagged_not_silently_discarded(monkeypatch, tmp_path):
+    # Four levels separated by 35 px in the 240 px frame.
+    lines = np.array(
+        [
+            [[10, 35, 180, 35]], [[15, 36, 175, 36]],
+            [[10, 70, 180, 70]], [[15, 71, 175, 71]],
+            [[10, 105, 180, 105]], [[15, 106, 175, 106]],
+            [[10, 140, 180, 140]], [[15, 141, 175, 141]],
+        ],
+        dtype=np.int32,
     )
-    monkeypatch.setitem(__import__("sys").modules, "cv2", fake_cv2)
+    _fake_cv2(monkeypatch, lines)
 
     result = detect_horizontal_zone_candidates(tmp_path / "frame.jpg")
 
     assert result["candidate_count"] == 0
+    assert result["probable_gridline_count"] == 4
+    assert all(
+        item["status"] == "probable_gridline_pattern_requires_review"
+        for item in result["probable_gridlines"]
+    )
+
+
+def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(monkeypatch, tmp_path):
+    _fake_cv2(monkeypatch, None)
+
+    result = detect_horizontal_zone_candidates(tmp_path / "frame.jpg")
+
+    assert result["candidate_count"] == 0
+    assert result["probable_gridline_count"] == 0
     assert result["status"] == "no_candidates"

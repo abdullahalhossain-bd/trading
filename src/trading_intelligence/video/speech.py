@@ -19,7 +19,7 @@ class SpeechRecognitionError(RuntimeError):
 
 SUPPORTED_MODELS = {"tiny", "base", "small", "medium", "large-v3"}
 DEFAULT_CHUNK_SECONDS = 300
-DEFAULT_PARALLEL_WORKERS = 2
+DEFAULT_PARALLEL_WORKERS = 1
 TRADING_TERMINOLOGY_PROMPT = (
     "Trading discussion vocabulary: XAUUSD, gold, BTCUSD, Bitcoin, USOIL, crude oil, "
     "forex, buy, sell, long, short, entry, exit, stop loss, SL, take profit, TP, "
@@ -183,7 +183,7 @@ def transcribe_audio(
     parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
     vad_filter: bool = True,
-    min_available_ram_mb: int = 768,
+    min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
 

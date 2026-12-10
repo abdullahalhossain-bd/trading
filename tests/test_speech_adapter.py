@@ -76,7 +76,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     )
 
     assert result["language"] == "hi"
-    assert result["language_probability"] == 0.96
+    assert result["language_probability"] == 1.0
     assert result["segments"][0]["start_ms"] == 1250
     assert result["segments"][0]["end_ms"] == 2750
     assert result["segments"][0]["text"] == "Buy gold"

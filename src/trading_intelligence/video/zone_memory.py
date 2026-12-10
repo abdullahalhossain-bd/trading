@@ -88,9 +88,7 @@ def _read_registry(path: Path) -> dict[str, Any]:
     return value
 
 
-def _identity(
-    symbol: str, timeframe: str, signature: str, price_scale_signature: str
-) -> str:
+def _identity(symbol: str, timeframe: str, signature: str, price_scale_signature: str) -> str:
     normalized = "|".join(
         (
             symbol.strip().upper(),
@@ -109,9 +107,7 @@ def _segment_distance(left: dict[str, float], right: dict[str, float]) -> float 
     )
     angle_delta = abs(left["angle"] - right["angle"])
     angle_delta = min(angle_delta, 180.0 - angle_delta)
-    length_delta = abs(left["length"] - right["length"]) / max(
-        left["length"], right["length"]
-    )
+    length_delta = abs(left["length"] - right["length"]) / max(left["length"], right["length"])
     if (
         endpoint_error > _ENDPOINT_TOLERANCE
         or angle_delta > _ANGLE_TOLERANCE_DEGREES
@@ -211,7 +207,8 @@ def remember_zones(
     if not isinstance(zones, list) or not zones:
         return False
     confident = [
-        zone for zone in zones
+        zone
+        for zone in zones
         if isinstance(zone, dict)
         and isinstance(zone.get("confidence"), (int, float))
         and not isinstance(zone.get("confidence"), bool)
@@ -228,11 +225,7 @@ def remember_zones(
             registry = {"version": _MEMORY_VERSION, "entries": {}}
         entries = registry["entries"]
         previous = entries.get(key, {})
-        provenance = (
-            list(previous.get("provenance", []))
-            if isinstance(previous, dict)
-            else []
-        )
+        provenance = list(previous.get("provenance", [])) if isinstance(previous, dict) else []
         provenance.append(
             {
                 "video_id": video_id,
@@ -255,8 +248,6 @@ def remember_zones(
         }
         registry["version"] = _MEMORY_VERSION
         temporary = path.with_suffix(path.suffix + ".tmp")
-        temporary.write_text(
-            json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        temporary.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
         temporary.replace(path)
     return True

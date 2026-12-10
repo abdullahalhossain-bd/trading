@@ -1,0 +1,45 @@
+from sqlalchemy import create_engine, inspect
+
+from trading_intelligence.core.settings import get_settings
+
+
+def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(
+    monkeypatch, tmp_path
+):
+    from alembic import command
+    from alembic.config import Config
+
+    database_path = tmp_path / "migrated.db"
+    database_url = f"sqlite:///{database_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    try:
+        config = Config("alembic.ini")
+        command.upgrade(config, "head")
+
+        engine = create_engine(database_url)
+        try:
+            inspector = inspect(engine)
+            tables = set(inspector.get_table_names())
+            assert "video_processing_jobs" in tables
+            assert "video_processing_stages" in tables
+            assert "video_events" in tables
+            event_columns = {
+                column["name"] for column in inspector.get_columns("video_events")
+            }
+            assert "idempotency_key" in event_columns
+            stage_columns = {
+                column["name"]
+                for column in inspector.get_columns("video_processing_stages")
+            }
+            assert {
+                "job_id",
+                "stage_name",
+                "input_fingerprint",
+                "output_artifacts",
+                "result_json",
+            }.issubset(stage_columns)
+        finally:
+            engine.dispose()
+    finally:
+        get_settings.cache_clear()

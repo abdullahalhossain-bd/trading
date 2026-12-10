@@ -29,7 +29,8 @@ Remote Muse calls are capped by `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` (defaul
 - A YouTube `upload_date` containing only a calendar date is not an exact recording time and is not used as an exact candle timestamp.
 - The upload time may be hours, days, or weeks after recording. The pipeline labels this as a proxy and never calls it exact.
 - MT5 symbols are broker-specific. If OCR says `BTCUSD` but the broker uses another symbol suffix, configure the exact broker symbol in video market metadata.
-- A price-axis tick can legitimately be outside the current candle's OHLC range. Such a result is a discrepancy cue for Muse, not proof that the tick is wrong.
+- A price-axis tick can legitimately be outside a candle's OHLC range. Such a result is a discrepancy cue for Muse, not proof that the tick is wrong.
+- The candle containing a frame timestamp may include later high/low/close movement. Candidate comparisons use the previous fully closed candle to avoid look-ahead; the containing candle is passed to Muse as visual context only.
 - Historical candles cannot identify every axis label or replace a chart's price scale. They are independent context only.
 - Muse output is an explanation, not verified ground truth. Human-reviewed annotations and measured chart anchors are still required before calibration metrics or Zone Memory reuse.
 
@@ -37,7 +38,7 @@ Remote Muse calls are capped by `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` (defaul
 
 Each reviewed OCR observation can include `market_evidence_review` with:
 - `market_time`: source, timezone, UTC/exchange time, and exact/provisional status.
-- `historical_candle`: matched OHLCV candle or a not-found/unavailable reason.
+- `historical_candle`: containing OHLCV candle, previous fully closed candle, and no-look-ahead warning, or a not-found/unavailable reason.
 - `ocr_candidates_with_market_context`: unchanged OCR prices plus descriptive candle-range context.
 - `muse_visual_review`: Muse explanation or skipped/failed status.
 - `safety`: explicit flags that no ground truth or calibration authorization was created.

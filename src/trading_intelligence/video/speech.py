@@ -329,12 +329,18 @@ def transcribe_audio(
                         "chunk_index": chunk_index,
                         "language": info_language,
                         "language_probability": info_probability,
+                        "language_fallback": bool(result.get("language_fallback")),
                     }
                 )
                 if chunk_index == 0 or detected_language is None:
                     detected_language = info_language
-                    language_probability = info_probability
                 all_segments.extend(result["segments"])
+            language_probability = (
+                sum(item["language_probability"] for item in language_observations)
+                / len(language_observations)
+            )
+    except SpeechRecognitionUnavailableError:
+        raise
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
@@ -347,5 +353,8 @@ def transcribe_audio(
         "recognition_guidance": "trading_terminology_prompt_v1",
         "parallel_workers": parallel_workers,
         "vad_filter": vad_filter,
+        "language_fallback_count": sum(
+            1 for item in language_observations if item["language_fallback"]
+        ),
         "segments": all_segments,
     }

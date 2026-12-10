@@ -29,9 +29,7 @@ class MemorySampler:
 
     def _sample_once(self):
         try:
-            self.peak_rss_bytes = max(
-                self.peak_rss_bytes, self.process.memory_info().rss
-            )
+            self.peak_rss_bytes = max(self.peak_rss_bytes, self.process.memory_info().rss)
             self.minimum_available_bytes = min(
                 self.minimum_available_bytes, psutil.virtual_memory().available
             )

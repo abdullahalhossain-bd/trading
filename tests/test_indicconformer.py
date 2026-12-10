@@ -47,7 +47,6 @@ def test_reference_evaluation_uses_human_reference() -> None:
     assert metrics["reference_type"] == "user_supplied_human_reviewed_transcript"
 
 
-
 def test_peak_memory_sampler_records_process_and_system_memory() -> None:
     with _PeakMemorySampler(interval_seconds=0.01) as sampler:
         time.sleep(0.03)

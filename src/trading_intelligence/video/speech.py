@@ -218,9 +218,9 @@ def transcribe_audio(
         raise ValueError("min_available_ram_mb must be at least 256.")
     from trading_intelligence.video.speech_runtime import (
         acquire_asr_slot,
-        clear_whisper_model_cache,
         get_whisper_model,
         release_asr_slot,
+        release_whisper_model_cache_if_memory_low,
     )
 
     started_at = time.perf_counter()
@@ -407,7 +407,10 @@ def transcribe_audio(
             ) from exc
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
-        release_asr_slot()
+        try:
+            release_whisper_model_cache_if_memory_low(min_available_ram_mb)
+        finally:
+            release_asr_slot()
 
     return {
         "language": detected_language or "unknown",

@@ -237,6 +237,13 @@ def transcribe_video(
             window_seconds=settings.speech_indic_window_seconds,
         )
         result["hindi_engine"] = hindi_result
+        performance = dict(result.get("performance") or {})
+        hindi_seconds = float(hindi_result.get("elapsed_seconds") or 0.0)
+        performance["hindi_engine_seconds"] = round(hindi_seconds, 3)
+        performance["total_seconds"] = round(
+            float(performance.get("total_seconds") or 0.0) + hindi_seconds, 3
+        )
+        result["performance"] = performance
         if hindi_result["status"] == "unavailable":
             result.setdefault("asr_warnings", []).append("indicconformer_unavailable")
         result = _validate_transcript(result, audio_duration)

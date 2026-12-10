@@ -14,6 +14,7 @@ from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video import youtube
 from trading_intelligence.video.storage import VideoStorage
@@ -148,11 +149,6 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
             path,
         )
 
-    queued_video_ids: list[int] = []
-
-    def fake_process_video_pipeline(video_id: int) -> None:
-        queued_video_ids.append(video_id)
-
     monkeypatch.setattr(youtube_routes, "download_youtube_video", fake_download)
     monkeypatch.setattr(
         youtube_routes,
@@ -176,7 +172,6 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
             "validated": True,
         },
     )
-    monkeypatch.setattr(youtube_routes, "process_video_pipeline", fake_process_video_pipeline)
     app.dependency_overrides[get_db] = override_get_db
 
     try:
@@ -188,7 +183,8 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         assert first.status_code == 201
         body = first.json()
         assert body["status"] == "stored_processing_queued"
-        assert queued_video_ids == [body["video_id"]]
+        assert body["job_id"]
+        assert body["job_status"] == "queued"
         assert body["video"]["source_uri"] == "https://www.youtube.com/watch?v=abc123"
         assert body["video"]["sha256"]
         stored_path = tmp_path / body["video"]["storage_uri"].removeprefix("local-video://")
@@ -200,10 +196,15 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
         assert second.status_code == 200
         assert second.json()["status"] == "already_imported"
+        assert second.json()["job_id"] == body["job_id"]
 
         with Session(engine) as session:
             assert len(session.scalars(select(Video)).all()) == 1
             assert len(session.scalars(select(VideoSource)).all()) == 1
+            jobs = list(session.scalars(select(VideoProcessingJob)).all())
+            assert len(jobs) == 1
+            assert jobs[0].id == body["job_id"]
+            assert jobs[0].status == "queued"
             audit_rows = list(session.scalars(select(AuditLog)).all())
             assert len(audit_rows) == 1
     finally:

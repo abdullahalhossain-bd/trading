@@ -10,6 +10,7 @@ from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.video_worker_slot import VideoWorkerSlot
 from trading_intelligence.video.job_queue import (
     claim_next_video_job,
     complete_video_job,
@@ -32,6 +33,9 @@ def _database(tmp_path=None):
             connect_args={"check_same_thread": False, "timeout": 10},
         )
     Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add_all(VideoWorkerSlot(slot_number=index) for index in range(1, 5))
+        session.commit()
     return engine
 
 

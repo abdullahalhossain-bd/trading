@@ -56,7 +56,7 @@ def review_frame_evidence(
             "detail": str(exc)[:300],
             "market_time_exact": False,
         }
-    if timing.get("market_time_exact") and frame_pts_mapping_status != "mapped":
+    if timing.get("frame_time_utc") and frame_pts_mapping_status != "mapped":
         timing["status"] = "provisional_frame_timeline"
         timing["market_time_exact"] = False
         timing["warning"] = (

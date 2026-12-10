@@ -89,11 +89,11 @@ def transcribe_hindi(
     """
     if window_seconds < 5 or window_seconds > 60:
         raise ValueError("window_seconds must be between 5 and 60.")
+    effective_num_threads = _resolve_num_threads(num_threads)
     path = Path(audio_path)
     if not path.is_file():
         raise FileNotFoundError(path)
 
-    effective_num_threads = _resolve_num_threads(num_threads)
     np, sherpa_onnx, hf_hub_download = _load_dependencies()
     model_path, tokens_path = _download_model(hf_hub_download, cache_dir)
     recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(

@@ -198,7 +198,6 @@ def test_muse_budget_can_skip_remote_review_without_losing_candle_context(monkey
     assert result["muse_visual_review"]["reason"] == "review_budget_exhausted"
 
 
-
 def test_invalid_market_timezone_does_not_suppress_muse_explanation(monkeypatch) -> None:
     monkeypatch.setattr(
         review_module,

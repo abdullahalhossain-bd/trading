@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from trading_intelligence.video.market_data import HistoricalCandleProvider
+from trading_intelligence.video.market_structure_context import analyze_frame_market_structure
 from trading_intelligence.video.market_time import (
     MarketTimeError,
     compare_axis_candidates_to_candle,
@@ -34,6 +35,9 @@ def review_frame_evidence(
     muse_model: str | None = None,
     frame_pts_mapping_status: str | None = None,
     allow_muse_review: bool = True,
+    analyze_structure: bool = False,
+    dealing_range: dict[str, Any] | None = None,
+    structure_lookback_bars: int = 200,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
     try:
@@ -60,8 +64,14 @@ def review_frame_evidence(
     candle_match: dict[str, Any] = {"status": "unavailable"}
     if timing.get("frame_time_utc") and candle_provider is not None:
         frame_time = datetime.fromisoformat(timing["frame_time_utc"])
-        start = frame_time - timedelta(seconds=timeframe_seconds)
+        lookback_seconds = (
+            timeframe_seconds * structure_lookback_bars
+            if analyze_structure
+            else timeframe_seconds
+        )
+        start = frame_time - timedelta(seconds=lookback_seconds)
         end = frame_time + timedelta(seconds=timeframe_seconds)
+        candles: list[dict[str, Any]] = []
         try:
             candles = candle_provider.fetch_candles(
                 symbol=symbol,
@@ -79,6 +89,22 @@ def review_frame_evidence(
                 "status": "failed",
                 "reason": str(exc)[:300],
                 "source": "historical_candle_provider",
+            }
+    if analyze_structure and timing.get("frame_time_utc") and candles:
+        try:
+            candle_match["market_structure"] = analyze_frame_market_structure(
+                candles,
+                frame_time_utc=timing["frame_time_utc"],
+                timeframe_seconds=timeframe_seconds,
+                dealing_range=dealing_range,
+                lookback_bars=structure_lookback_bars,
+                market_time_exact=bool(timing.get("market_time_exact")),
+            )
+        except (TypeError, ValueError) as exc:
+            candle_match["market_structure"] = {
+                "status": "failed",
+                "reason": str(exc)[:300],
+                "interpretation_status": "research_only",
             }
     enriched_candidates = compare_axis_candidates_to_candle(ocr_candidates, candle_match)
     uncertain = bool(rejection_reason) or any(

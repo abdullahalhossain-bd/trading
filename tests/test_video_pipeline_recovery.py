@@ -200,7 +200,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
                     select(VideoProcessingStage).where(VideoProcessingStage.job_id == job_id)
                 ).all()
             )
-            assert len(stages) == 6
+            assert len(stages) == 7
             assert all(stage.status == "completed" for stage in stages)
     finally:
         engine.dispose()

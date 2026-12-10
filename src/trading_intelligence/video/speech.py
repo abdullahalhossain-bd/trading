@@ -272,18 +272,18 @@ def transcribe_audio(
                             progress_callback(
                                 {
                                     "status": (
-                                "completed"
-                                if len(chunk_results) == len(chunks)
-                                else "running"
-                            ),
+                                        "completed"
+                                        if len(chunk_results) == len(chunks)
+                                        else "running"
+                                    ),
                                     "total_chunks": len(chunks),
                                     "completed_chunks": len(chunk_results),
                                     "completed_chunk_indices": sorted(chunk_results),
                                     "parallel_workers": parallel_workers,
                                     "chunk_seconds": chunk_seconds,
                                     "progress_percent": round(
-                                100 * len(chunk_results) / len(chunks)
-                            ),
+                                        100 * len(chunk_results) / len(chunks)
+                                    ),
                                 }
                             )
 

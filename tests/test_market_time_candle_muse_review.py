@@ -95,3 +95,26 @@ def test_no_candle_is_returned_for_time_outside_all_intervals() -> None:
         timeframe_seconds=60,
     )
     assert result["status"] == "not_found"
+
+
+def test_previous_closed_candle_is_used_when_containing_candle_is_missing() -> None:
+    candle = {
+        "open_time": "2026-12-10T09:55:00Z",
+        "open": 4200,
+        "high": 4210,
+        "low": 4190,
+        "close": 4205,
+        "volume": 12,
+    }
+    match = match_historical_candle(
+        [candle],
+        frame_time_utc="2026-12-10T10:01:00+00:00",
+        timeframe_seconds=300,
+    )
+    enriched = compare_axis_candidates_to_candle(
+        [{"price": 4480}],
+        match,
+    )
+
+    assert match["status"] == "matched_previous_closed_only"
+    assert enriched[0]["market_context"] == "outside_previous_closed_candle_range"

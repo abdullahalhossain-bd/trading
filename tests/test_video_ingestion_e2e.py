@@ -2,13 +2,13 @@ import hashlib
 import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api import routes as api_routes
 from trading_intelligence.api.main import app
@@ -200,9 +200,9 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(
             ledger_path = storage.root / "processed" / f"video_{video_id}" / "observation_ledger.json"
             assert ledger_path.is_file()
             assert storage.verify_integrity(
-                status_body["job"]["result"].get("storage_uri", uploaded.json()["storage_uri"]),
+                uploaded.json()["storage_uri"],
                 uploaded.json()["sha256"],
-            ) if status_body["job"]["result"].get("storage_uri") else True
+            )
 
             with factory() as session:
                 assert len(session.scalars(select(Video)).all()) == 1

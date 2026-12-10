@@ -372,6 +372,7 @@ def test_transcribe_audio_releases_native_model_when_memory_drops(monkeypatch, t
         chunk_seconds=300,
         parallel_workers=1,
         min_available_ram_mb=1536,
+        language_hints=("en",),
     )
 
     assert len(result["segments"]) == 1

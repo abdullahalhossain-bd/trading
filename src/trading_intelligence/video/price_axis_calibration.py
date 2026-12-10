@@ -222,7 +222,7 @@ def extract_price_axis_calibration(
 
     # Merge duplicate OCR detections at essentially the same vertical row.
     candidates.sort(key=lambda item: item["pixel_y"])
-    grouped: list[list[dict[str, float]]] = []
+    grouped: list[list[dict[str, Any]]] = []
     for candidate in candidates:
         if grouped and candidate["pixel_y"] - grouped[-1][-1]["pixel_y"] <= max(
             2.0, image_height * 0.004
@@ -325,7 +325,9 @@ def extract_price_axis_calibration(
         inlier_anchors[index + 1]["price"] - inlier_anchors[index]["price"]
         for index in range(len(inlier_anchors) - 1)
     ]
-    if not (all(delta > 0 for delta in inlier_deltas) or all(delta < 0 for delta in inlier_deltas)):
+    monotonic_increasing = all(delta > 0 for delta in inlier_deltas)
+    monotonic_decreasing = all(delta < 0 for delta in inlier_deltas)
+    if not (monotonic_increasing or monotonic_decreasing):
         return {
             **rejected,
             "reason": "non_monotonic_inlier_axis",
@@ -353,8 +355,10 @@ def extract_price_axis_calibration(
         for anchor in inlier_anchors
     ]
     identity = {
-        "method": "right_axis_ocr_consensus_v1",
-        "anchors": [[round(item["pixel_y"], 3), round(item["price"], 8)] for item in normalized],
+        "method": "right_axis_ocr_consensus_v2_pixel",
+        "anchors": [
+            [round(item["pixel_y"], 3), round(item["price"], 8)] for item in normalized
+        ],
     }
     calibration_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -383,7 +387,9 @@ def extract_price_axis_calibration(
             "max_inlier_error": fit["max_inlier_error"],
             "median_inlier_error": fit["median_inlier_error"],
             "rejected_anchor_indices": fit["rejected_anchor_indices"],
-            "mean_ocr_confidence": round(median(item["confidence"] for item in inlier_anchors), 4),
+            "mean_ocr_confidence": round(
+                median(item["confidence"] for item in inlier_anchors), 4
+            ),
             "vertical_coverage": round(vertical_coverage, 5),
             "conflicting_row_count": len(conflicting_rows),
         },

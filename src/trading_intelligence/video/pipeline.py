@@ -475,7 +475,11 @@ def _process_multimodal_chunk(
                 raw_market_context if isinstance(raw_market_context, dict) else {}
             )
             market_metadata = {
-                "recording_started_at": _market_timestamp_iso(market_video.recorded_at),
+                "recording_started_at": (
+                    _market_timestamp_iso(market_context.get("recording_started_at"))
+                    or _market_timestamp_iso(video_metadata.get("recording_started_at"))
+                    or _market_timestamp_iso(market_video.recorded_at)
+                ),
                 "upload_published_at": (
                     _market_timestamp_iso(source_metadata.get("release_timestamp"))
                     or _market_timestamp_iso(source_metadata.get("timestamp"))

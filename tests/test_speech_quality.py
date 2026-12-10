@@ -132,3 +132,64 @@ def test_boundary_merge_keeps_different_text_even_when_timestamps_overlap():
 
     assert duplicates == 0
     assert len(merged) == 2
+
+
+
+def test_low_memory_profile_adapts_chunk_workers_and_reserve(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=750 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=4,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile == {
+        "available_ram_mb": 750,
+        "chunk_seconds": 30,
+        "parallel_workers": 1,
+        "min_available_ram_mb": 512,
+        "low_memory_mode": True,
+    }
+
+
+def test_medium_memory_profile_uses_one_worker_and_bounded_chunk(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=1500 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=4,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile["chunk_seconds"] == 60
+    assert profile["parallel_workers"] == 1
+    assert profile["min_available_ram_mb"] == 768
+    assert profile["low_memory_mode"] is True
+
+
+def test_normal_memory_profile_preserves_requested_settings(monkeypatch):
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=3 * 1024 * 1024 * 1024),
+    )
+
+    profile = speech_runtime.low_memory_profile(
+        requested_chunk_seconds=300,
+        requested_workers=2,
+        requested_min_available_ram_mb=1536,
+    )
+
+    assert profile["chunk_seconds"] == 300
+    assert profile["parallel_workers"] == 2
+    assert profile["min_available_ram_mb"] == 1536
+    assert profile["low_memory_mode"] is False

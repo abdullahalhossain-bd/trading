@@ -267,7 +267,9 @@ def transcribe_video(
     write_json_atomic(transcript_path, result)
 
     # Preserve frame-analysis progress written concurrently during transcription.
-    session.refresh(video, attribute_names=["metadata_json"])
+    refresh = getattr(session, "refresh", None)
+    if callable(refresh):
+        refresh(video, attribute_names=["metadata_json"])
     updated_metadata = dict(video.metadata_json or {})
     updated_metadata["audio_extraction"] = {
         "status": "completed",

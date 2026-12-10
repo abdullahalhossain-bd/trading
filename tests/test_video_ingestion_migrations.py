@@ -23,6 +23,8 @@ def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(monkey
             assert "video_processing_stages" in tables
             assert "video_events" in tables
             assert "video_worker_slots" in tables
+            video_indexes = {index["name"] for index in inspector.get_indexes("videos")}
+            assert "ix_videos_sha256" in video_indexes
             event_columns = {column["name"] for column in inspector.get_columns("video_events")}
             assert "idempotency_key" in event_columns
             stage_columns = {

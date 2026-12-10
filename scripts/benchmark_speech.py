@@ -186,6 +186,7 @@ def main() -> int:
         )
         model_load_seconds = time.perf_counter() - model_started
 
+        inference_started = time.perf_counter()
         try:
             ensure_available_ram(ram_floor_mb)
             resolved_language, initial_prompt = _resolve_language_and_prompt(
@@ -195,7 +196,6 @@ def main() -> int:
         except InsufficientMemoryError as exc:
             raise SystemExit(f"Benchmark paused before inference: {exc}") from exc
 
-        inference_started = time.perf_counter()
         segments_iter, info = model.transcribe(
             str(sample),
             language=resolved_language,

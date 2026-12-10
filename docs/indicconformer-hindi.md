@@ -44,6 +44,38 @@ decoded. The IndicConformer pass uses RAM-aware automatic thread selection:
 skips the second pass below 1280 MiB. A memory/dependency issue is recorded as
 an ASR warning; it does not discard the completed Whisper transcript.
 
+## Production dual-engine benchmark
+
+Run each mode in a separate fresh PowerShell process using the same audio
+range and settings. This exercises the production chunked Whisper pipeline,
+then optionally runs the Hindi candidate pass sequentially. The JSON report
+includes per-engine elapsed time, total RTF/speed, sampled peak process RSS,
+minimum available system RAM, candidate-window counts, and optional human
+reference WER/CER.
+
+Whisper-only baseline:
+
+```powershell
+python scripts/benchmark_dual_engine.py ".\\data\\videos\\processed\\video_3\\audio\\speech_16khz_mono.wav" --start-seconds 432 --duration-seconds 600 --model tiny --indic off --whisper-output ".\\whisper-only.txt" --json-output ".\\whisper-only.json"
+```
+
+Sequential dual-engine run:
+
+```powershell
+python scripts/benchmark_dual_engine.py ".\\data\\videos\\processed\\video_3\\audio\\speech_16khz_mono.wav" --start-seconds 432 --duration-seconds 600 --model tiny --indic on --whisper-output ".\\dual-whisper.txt" --indic-output ".\\dual-hindi.txt" --json-output ".\\dual-engine.json"
+```
+
+For objective evaluation, pass `--reference-transcript` for a human-reviewed
+reference matching the full Whisper transcript and
+`--indic-reference-transcript` for a separate human-reviewed Hindi reference
+matching the IndicConformer candidate coverage. Do not compare either engine
+to a reference in a different language or with different coverage.
+
+The script requires FFmpeg and the project's speech/development dependencies.
+Its 100 ms resource sampler is observational; very short allocation spikes may
+not be captured. Run the two modes separately rather than sequentially in one
+process so model caches and previous engine allocations do not bias the result.
+
 ## Standalone Hindi benchmark
 
 The input must be a 16 kHz, mono, 16-bit PCM WAV file.

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
@@ -299,47 +299,59 @@ def transcribe_audio(
                 model_load_seconds = time.perf_counter() - model_load_started
                 inference_started = time.perf_counter()
                 with ThreadPoolExecutor(max_workers=parallel_workers) as executor:
-                    futures = {
-                        executor.submit(
-                            _transcribe_chunk,
-                            model,
-                            chunk_path,
-                            chunk_index,
-                            chunk_seconds,
-                            language=language,
-                            beam_size=beam_size,
-                            vad_filter=vad_filter,
-                            min_available_ram_mb=min_available_ram_mb,
-                        ): (chunk_index, checkpoint_path)
-                        for chunk_index, (chunk_path, checkpoint_path) in pending.items()
-                    }
-                    for future in as_completed(futures):
-                        chunk_index, checkpoint_path = futures[future]
-                        result = future.result()
-                        if checkpoint_path is not None:
-                            result["chunk_sha256"] = _audio_fingerprint(
-                                pending[chunk_index][0]
+                    pending_items = iter(pending.items())
+                    futures = {}
+
+                    def submit_available() -> None:
+                        while len(futures) < parallel_workers:
+                            try:
+                                chunk_index, (chunk_path, checkpoint_path) = next(pending_items)
+                            except StopIteration:
+                                return
+                            future = executor.submit(
+                                _transcribe_chunk,
+                                model,
+                                chunk_path,
+                                chunk_index,
+                                chunk_seconds,
+                                language=language,
+                                beam_size=beam_size,
+                                vad_filter=vad_filter,
+                                min_available_ram_mb=min_available_ram_mb,
                             )
-                            _write_chunk_checkpoint(checkpoint_path, result)
-                        chunk_results[chunk_index] = result
-                        if progress_callback is not None:
-                            progress_callback(
-                                {
-                                    "status": (
-                                        "completed"
-                                        if len(chunk_results) == len(chunks)
-                                        else "running"
-                                    ),
-                                    "total_chunks": len(chunks),
-                                    "completed_chunks": len(chunk_results),
-                                    "completed_chunk_indices": sorted(chunk_results),
-                                    "parallel_workers": parallel_workers,
-                                    "chunk_seconds": chunk_seconds,
-                                    "progress_percent": round(
-                                        100 * len(chunk_results) / len(chunks)
-                                    ),
-                                }
-                            )
+                            futures[future] = (chunk_index, checkpoint_path)
+
+                    submit_available()
+                    while futures:
+                        completed, _ = wait(futures, return_when=FIRST_COMPLETED)
+                        for future in completed:
+                            chunk_index, checkpoint_path = futures.pop(future)
+                            result = future.result()
+                            if checkpoint_path is not None:
+                                result["chunk_sha256"] = _audio_fingerprint(
+                                    pending[chunk_index][0]
+                                )
+                                _write_chunk_checkpoint(checkpoint_path, result)
+                            chunk_results[chunk_index] = result
+                            if progress_callback is not None:
+                                progress_callback(
+                                    {
+                                        "status": (
+                                            "completed"
+                                            if len(chunk_results) == len(chunks)
+                                            else "running"
+                                        ),
+                                        "total_chunks": len(chunks),
+                                        "completed_chunks": len(chunk_results),
+                                        "completed_chunk_indices": sorted(chunk_results),
+                                        "parallel_workers": parallel_workers,
+                                        "chunk_seconds": chunk_seconds,
+                                        "progress_percent": round(
+                                            100 * len(chunk_results) / len(chunks)
+                                        ),
+                                    }
+                                )
+                        submit_available()
                 inference_seconds = time.perf_counter() - inference_started
 
             all_segments: list[dict[str, Any]] = []

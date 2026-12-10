@@ -60,6 +60,44 @@ An exploratory OCR check was run on seven TradingView-style chart screenshots av
 
 This is a small screenshot sanity check, **not** a representative raw-video-frame benchmark. The screenshots include annotations/infographic overlays, and there are not yet labelled adjacent-frame pairs from one continuous TradingView recording. It does not establish a zero false-positive rate. A proper benchmark must include labelled positive pairs (same zone across nearby frames) and hard negatives (same symbol/timeframe but changed zoom, price scale, crop, drawings, or a different chart), with a held-out set and false-positive counts reported separately from recall.
 
+### Reproducible labelled-pair benchmark
+
+Use `scripts/benchmark_zone_memory.py` with a human-reviewed JSON manifest. Keep screenshots/frames outside Git if they are private or large. Each pair is labelled by whether the exact prior zone interpretation should be reusable:
+
+```json
+{
+  "schema_version": 1,
+  "pairs": [
+    {
+      "id": "same-zone-adjacent-001",
+      "reference_frame": "frames/frame_000120.jpg",
+      "candidate_frame": "frames/frame_000121.jpg",
+      "symbol": "BTCUSD",
+      "timeframe": "5m",
+      "should_reuse": true,
+      "notes": "Same chart and unchanged manual support zone."
+    },
+    {
+      "id": "changed-scale-negative-001",
+      "reference_frame": "frames/frame_000120.jpg",
+      "candidate_frame": "hard_negatives/zoomed_chart.jpg",
+      "symbol": "BTCUSD",
+      "timeframe": "5m",
+      "should_reuse": false,
+      "notes": "Same symbol/timeframe but price scale and viewport changed."
+    }
+  ]
+}
+```
+
+Run:
+
+```powershell
+python scripts/benchmark_zone_memory.py --manifest .\data\zone_memory_benchmark\manifest.json --output .\data\zone_memory_benchmark\report.json
+```
+
+The report separates TP/FP/TN/FN, false-positive rate, and reuse recall. It uses the same OCR calibration, local line detector, and Zone Memory gates as the pipeline; it does not call OpenRouter. A meaningful evaluation should include hundreds of labelled pairs, adjacent-frame positives, and deliberately difficult negatives. Never infer a zero false-positive rate from a small sample.
+
 ## Live dashboard
 
 The API serves a small live dashboard at

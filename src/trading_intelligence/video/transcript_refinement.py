@@ -3,6 +3,7 @@
 This module intentionally does not perform machine translation, grammar rewriting,
 or speculative word substitution. Such changes require a verified reference.
 """
+
 from __future__ import annotations
 
 import re

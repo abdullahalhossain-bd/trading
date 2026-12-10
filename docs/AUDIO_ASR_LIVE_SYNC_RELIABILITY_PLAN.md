@@ -72,7 +72,7 @@ Acceptance: deterministic delayed/reordered chunk tests prove alignment by sourc
 ## Current implementation notes
 
 - Phase 1: implementation added for FFprobe metadata, direct final-format decode, PCM format/silence/duration checks, output checksum/sidecar, and resumable persistent chunks. FFmpeg-backed tests cover missing/silent audio, duration mismatch and chunk reuse.
-- Phase 2: one cached model per worker process, a bounded process-local ASR admission slot, available-RAM gate, configurable VAD, and a configuration-matrix benchmark are implemented. Target-PC benchmark results are still required.
+- Phase 2: one cached model per worker process, a single host-wide ASR admission lock (thread + OS file lock), a 1536 MiB default available-RAM gate rechecked before each chunk, a bounded in-flight chunk scheduler, configurable VAD, and a configuration-matrix benchmark with model-load/inference timing and sampled peak RSS are implemented. The safe default is one ASR worker; higher concurrency must be explicitly benchmarked. Target-PC benchmark results are still required.
 - Phase 3: per-chunk language observations and low-confidence forced-language auto-detection fallback are implemented. A labeled Hindi/Urdu/English corpus and measured WER/CER acceptance are still required.
 - Phase 4: timestamp bounds, overlap, duplicate, empty-output and confidence diagnostics are persisted; warnings produce `completed_needs_review`. The WER/CER evaluator is available, but reference-corpus results are not yet established.
 - Phase 5: persistent verified audio chunks and per-chunk ASR checkpoint checksums allow resume after a chunk failure. Actual OS-process kill/restart against the target persistent volume and memory-pressure soak tests remain.
@@ -82,3 +82,13 @@ Acceptance: deterministic delayed/reordered chunk tests prove alignment by sourc
 ## Reference implementation guidance
 
 Use Faster-Whisper/CTranslate2 for CPU INT8 inference and per-worker model reuse; FFmpeg/FFprobe for media decoding and stream metadata; and durable, fingerprinted per-chunk outputs for recovery. Treat vendor documentation and benchmark claims as implementation guidance only; validate on the project's target hardware and labeled audio.
+
+
+## Low-memory target profile (2026-12-10)
+
+- Default ASR concurrency is one worker on the 7.6 GB RAM target; two workers are an opt-in benchmark experiment, not a production default.
+- Default available-RAM admission floor is 1536 MiB. The value is configurable with `SPEECH_MIN_AVAILABLE_RAM_MB`; it is a conservative guard, not a guarantee that model allocation cannot fail.
+- A host-wide OS file lock prevents multiple local Python processes from loading/running ASR concurrently. The OS releases the lock on process exit.
+- Available RAM is checked before model initialization and before each chunk. The scheduler submits no more than the configured worker count and stops scheduling after a failed chunk.
+- The benchmark reports model-load time, inference time, end-to-end RTF, process RSS samples, minimum system-available RAM, CPU time, and optional WER/CER.
+- Do not claim the one-hour 5–10 minute target until a representative Windows run reaches RTF <= 0.167 with accepted WER/CER and no memory-pressure failures.

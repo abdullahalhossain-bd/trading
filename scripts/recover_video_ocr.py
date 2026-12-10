@@ -160,8 +160,14 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             try:
                 result["zone_detection"] = detect_horizontal_zone_candidates(frame_path)
             except Exception as zone_exc:
-                result["zone_detection"] = {"status": "failed", "candidate_count": 0, "candidates": []}
-                zone_detection_failures.append({"frame_index": frame_index, "error": str(zone_exc)[:500]})
+                result["zone_detection"] = {
+                    "status": "failed",
+                    "candidate_count": 0,
+                    "candidates": [],
+                }
+                zone_detection_failures.append(
+                    {"frame_index": frame_index, "error": str(zone_exc)[:500]}
+                )
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
                 "timestamp_basis": "constant_rate_playback_estimate",
@@ -284,7 +290,11 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "probable_gridlines": probable_gridlines,
             "detection_failures": zone_detection_failures[:100],
             "interpretation_status": "unverified_cv_candidates",
-            "note": "Candidates may include irregular gridlines or UI separators; regularly spaced runs are separated as probable gridlines. Neither list contains verified support/resistance zones.",
+            "note": (
+                "Candidates may include irregular gridlines or UI separators; "
+                "regularly spaced runs are separated as probable gridlines. "
+                "Neither list contains verified support/resistance zones."
+            ),
         }
         zone_summary_path = output_dir / "zone_detection.json"
         write_json_atomic(zone_summary_path, zone_summary)

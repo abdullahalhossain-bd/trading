@@ -1,6 +1,6 @@
+import time
 from argparse import ArgumentTypeError
 from pathlib import Path
-import time
 
 import pytest
 

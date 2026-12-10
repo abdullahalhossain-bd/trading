@@ -51,6 +51,8 @@ Historical candles are independent time-aligned context. They can corroborate th
 ## AI policy
 
 - Default: local Ollama with `qwen3-vl:8b`; no API key or hosted inference is required.
+- Install Ollama 0.12.7 or newer, then run `ollama pull qwen3-vl:8b`.
+- Configure `VIDEO_MUSE_BACKEND=ollama`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, and `OLLAMA_VISION_MODEL=qwen3-vl:8b`.
 - Optional: OpenRouter only when `VIDEO_MUSE_BACKEND=openrouter` is explicitly configured and its key is supplied.
 - AI is called only for a bounded sample of ambiguous frames.
 - Model explanations must include evidence/uncertainty and are never ground truth, calibration authorization or Zone Memory authorization.

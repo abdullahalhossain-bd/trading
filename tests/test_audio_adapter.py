@@ -22,7 +22,11 @@ def test_extract_audio_builds_safe_ffmpeg_command(monkeypatch, tmp_path: Path) -
     monkeypatch.setattr(
         audio,
         "probe_audio_metadata",
-        lambda *_args, **_kwargs: {"audio_duration_seconds": 3.0, "source_duration_seconds": 3.0, "audio_streams": [{}]},
+        lambda *_args, **_kwargs: {
+            "audio_duration_seconds": 3.0,
+            "source_duration_seconds": 3.0,
+            "audio_streams": [{}],
+        },
     )
     monkeypatch.setattr(
         audio,
@@ -55,7 +59,11 @@ def test_extract_audio_reports_missing_ffmpeg(monkeypatch, tmp_path: Path) -> No
     monkeypatch.setattr(
         audio,
         "probe_audio_metadata",
-        lambda *_args, **_kwargs: {"audio_duration_seconds": 3.0, "source_duration_seconds": 3.0, "audio_streams": [{}]},
+        lambda *_args, **_kwargs: {
+            "audio_duration_seconds": 3.0,
+            "source_duration_seconds": 3.0,
+            "audio_streams": [{}],
+        },
     )
     with pytest.raises(audio.AudioProcessingError, match="ffmpeg was not found"):
         audio.extract_audio(tmp_path / "source.mp4", tmp_path / "audio.wav")

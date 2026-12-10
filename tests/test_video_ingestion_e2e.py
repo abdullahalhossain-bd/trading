@@ -59,9 +59,7 @@ def _generate_short_mp4(path: Path) -> None:
         pytest.skip(f"Installed FFmpeg cannot generate the test fixture: {result.stderr}")
 
 
-def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(
-    monkeypatch, tmp_path
-):
+def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_path):
     engine = create_engine(
         f"sqlite:///{(tmp_path / 'e2e.db').as_posix()}",
         connect_args={"check_same_thread": False, "timeout": 10},
@@ -185,9 +183,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(
             assert status_body["processing"]["status"] == "completed_needs_review"
             assert status_body["job"]["job_id"] == job_id
             assert status_body["job"]["status"] == "completed"
-            assert {
-                stage["stage"] for stage in status_body["job"]["stages"]
-            } == {
+            assert {stage["stage"] for stage in status_body["job"]["stages"]} == {
                 "probe",
                 "extract_frames",
                 "transcribe",
@@ -210,13 +206,16 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(
                 assert len(session.scalars(select(Video)).all()) == 1
                 assert len(session.scalars(select(VideoSource)).all()) == 1
                 assert len(session.scalars(select(VideoProcessingJob)).all()) == 1
-                assert len(
-                    session.scalars(
-                        select(VideoProcessingStage).where(
-                            VideoProcessingStage.job_id == job_id
-                        )
-                    ).all()
-                ) == 6
+                assert (
+                    len(
+                        session.scalars(
+                            select(VideoProcessingStage).where(
+                                VideoProcessingStage.job_id == job_id
+                            )
+                        ).all()
+                    )
+                    == 6
+                )
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
@@ -254,9 +253,7 @@ def test_corrupt_mp4_is_rejected_by_real_ffprobe(monkeypatch, tmp_path):
         engine.dispose()
 
 
-def test_worker_process_interruption_leaves_expiring_lease_for_recovery(
-    monkeypatch, tmp_path
-):
+def test_worker_process_interruption_leaves_expiring_lease_for_recovery(monkeypatch, tmp_path):
     engine = create_engine(
         f"sqlite:///{(tmp_path / 'interruption.db').as_posix()}",
         connect_args={"check_same_thread": False, "timeout": 10},

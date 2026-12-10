@@ -15,89 +15,210 @@ CONCEPTS: dict[str, dict[str, Any]] = {
     "BOS": {
         "name": "Break of Structure",
         "aliases": (r"\bBOS\b", r"break of structure"),
-        "definition": "A confirmed break of a previously confirmed swing level in the direction of the current structure bias.",
-        "required_evidence": ["confirmed swing pivot", "later candle close beyond that pivot", "pivot confirmation occurred before the break"],
-        "false_positive_checks": ["wick-only penetration", "pivot not yet confirmed", "same-candle dual-side break"],
+        "definition": (
+            "A confirmed break of a previously confirmed swing level in the direction "
+            "of the current structure bias."
+        ),
+        "required_evidence": [
+            "confirmed swing pivot",
+            "later candle close beyond that pivot",
+            "pivot confirmation occurred before the break",
+        ],
+        "false_positive_checks": [
+            "wick-only penetration",
+            "pivot not yet confirmed",
+            "same-candle dual-side break",
+        ],
         "engine": "trading_intelligence.market_structure._detect_structure_breaks",
     },
     "I_BOS": {
         "name": "Internal Break of Structure",
         "aliases": (r"\bi[- ]?BOS\b", r"\binternal BOS\b"),
-        "definition": "A break of a confirmed internal swing level using a smaller swing scale than the external structure.",
-        "required_evidence": ["internal swing definition and parameters", "confirmed internal pivot", "later close beyond internal pivot"],
-        "false_positive_checks": ["do not confuse internal break with external BOS", "do not infer internal structure from a single wick"],
+        "definition": (
+            "A break of a confirmed internal swing level using a smaller swing scale "
+            "than the external structure."
+        ),
+        "required_evidence": [
+            "internal swing definition and parameters",
+            "confirmed internal pivot",
+            "later close beyond internal pivot",
+        ],
+        "false_positive_checks": [
+            "do not confuse internal break with external BOS",
+            "do not infer internal structure from a single wick",
+        ],
         "engine": "multi_scale_market_structure (internal scale; pending integration)",
     },
     "CHoCH": {
         "name": "Change of Character",
         "aliases": (r"\bCHoCH\b", r"change of character"),
-        "definition": "A confirmed close-based structure break against the previously established structure direction.",
-        "required_evidence": ["prior directional structure", "confirmed opposing swing pivot", "close beyond opposing pivot"],
-        "false_positive_checks": ["no established prior bias", "wick-only break", "unconfirmed pivot"],
+        "definition": (
+            "A confirmed close-based structure break against the previously established "
+            "structure direction."
+        ),
+        "required_evidence": [
+            "prior directional structure",
+            "confirmed opposing swing pivot",
+            "close beyond opposing pivot",
+        ],
+        "false_positive_checks": [
+            "no established prior bias",
+            "wick-only break",
+            "unconfirmed pivot",
+        ],
         "engine": "trading_intelligence.market_structure._detect_structure_breaks",
     },
     "MSS": {
         "name": "Market Structure Shift",
         "aliases": (r"\bMSS\b", r"market structure shift"),
-        "definition": "A trader-defined structural shift; this project treats sweep, directional displacement and a subsequent confirmed opposing structure break as a stronger MSS candidate sequence.",
-        "required_evidence": ["prior structure context", "optional liquidity sweep", "directional displacement", "subsequent confirmed structure break"],
-        "false_positive_checks": ["do not label every CHoCH as MSS", "do not use future candles before their close", "do not infer intent from OHLC alone"],
+        "definition": (
+            "A trader-defined structural shift; this project treats sweep, directional "
+            "displacement and a subsequent confirmed opposing structure break as a "
+            "stronger MSS candidate sequence."
+        ),
+        "required_evidence": [
+            "prior structure context",
+            "optional liquidity sweep",
+            "directional displacement",
+            "subsequent confirmed structure break",
+        ],
+        "false_positive_checks": [
+            "do not label every CHoCH as MSS",
+            "do not use future candles before their close",
+            "do not infer intent from OHLC alone",
+        ],
         "engine": "inducement sequence in trading_intelligence.market_structure",
     },
     "LIQUIDITY_SWEEP": {
         "name": "Liquidity Sweep",
         "aliases": (r"\bliquidity sweep\b", r"\bsweep(?:ed|ing)?\b", r"\bstop hunt\b"),
-        "definition": "Price trades beyond a previously confirmed liquidity pool and closes back across the pool level.",
-        "required_evidence": ["confirmed pool from at least two same-side pivots", "wick beyond pool plus configured buffer", "close back across pool"],
-        "false_positive_checks": ["single unconfirmed high/low", "close remains beyond pool", "pool not confirmed before sweep"],
+        "definition": (
+            "Price trades beyond a previously confirmed liquidity pool and closes back "
+            "across the pool level."
+        ),
+        "required_evidence": [
+            "confirmed pool from at least two same-side pivots",
+            "wick beyond pool plus configured buffer",
+            "close back across pool",
+        ],
+        "false_positive_checks": [
+            "single unconfirmed high/low",
+            "close remains beyond pool",
+            "pool not confirmed before sweep",
+        ],
         "engine": "trading_intelligence.market_structure._detect_liquidity_pools_and_sweeps",
     },
     "FVG": {
         "name": "Fair Value Gap",
         "aliases": (r"\bFVG\b", r"fair value gap", r"imbalance"),
-        "definition": "A three-candle price gap where the first and third candle ranges do not overlap in the directional pattern.",
-        "required_evidence": ["three ordered candles", "directional gap bounds", "middle-candle direction consistent with the candidate"],
-        "false_positive_checks": ["gap below configured minimum size", "incorrect candle ordering", "later mitigation must not be projected backward"],
+        "definition": (
+            "A three-candle price gap where the first and third candle ranges do not "
+            "overlap in the directional pattern."
+        ),
+        "required_evidence": [
+            "three ordered candles",
+            "directional gap bounds",
+            "middle-candle direction consistent with the candidate",
+        ],
+        "false_positive_checks": [
+            "gap below configured minimum size",
+            "incorrect candle ordering",
+            "later mitigation must not be projected backward",
+        ],
         "engine": "trading_intelligence.market_structure._detect_fair_value_gaps",
     },
     "ORDER_BLOCK": {
         "name": "Order Block",
         "aliases": (r"\border block\b", r"\bOB\b"),
-        "definition": "A candidate last opposing candle before a confirmed structure break; the project records its full candle range and later mitigation/invalidation.",
-        "required_evidence": ["confirmed structure break", "last opposing candle before break", "origin candle range"],
-        "false_positive_checks": ["do not label every opposite candle an order block", "track mitigation and invalidation separately"],
+        "definition": (
+            "A candidate last opposing candle before a confirmed structure break; the "
+            "project records its full candle range and later mitigation/invalidation."
+        ),
+        "required_evidence": [
+            "confirmed structure break",
+            "last opposing candle before break",
+            "origin candle range",
+        ],
+        "false_positive_checks": [
+            "do not label every opposite candle an order block",
+            "track mitigation and invalidation separately",
+        ],
         "engine": "trading_intelligence.market_structure._detect_order_blocks",
     },
     "DISPLACEMENT": {
         "name": "Displacement",
         "aliases": (r"\bdisplacement\b", r"\bimpulse move\b"),
-        "definition": "A directional candle with a large range relative to prior-only ATR, a substantial body and a close near its directional extreme.",
-        "required_evidence": ["prior-only ATR baseline", "range/ATR threshold", "body ratio threshold", "close-location threshold"],
-        "false_positive_checks": ["do not use the current candle in its own ATR baseline", "large wick with small body", "weak close location"],
+        "definition": (
+            "A directional candle with a large range relative to prior-only ATR, a "
+            "substantial body and a close near its directional extreme."
+        ),
+        "required_evidence": [
+            "prior-only ATR baseline",
+            "range/ATR threshold",
+            "body ratio threshold",
+            "close-location threshold",
+        ],
+        "false_positive_checks": [
+            "do not use the current candle in its own ATR baseline",
+            "large wick with small body",
+            "weak close location",
+        ],
         "engine": "trading_intelligence.market_structure._detect_displacement_candles",
     },
     "INDUCEMENT": {
         "name": "Inducement Sequence",
         "aliases": (r"\binducement\b", r"\bIDM\b"),
-        "definition": "A candidate sequence linking an opposing-side liquidity sweep to same-direction displacement and a later structure break.",
-        "required_evidence": ["liquidity sweep", "directional displacement after sweep", "later structure break within configured bar limit"],
-        "false_positive_checks": ["wrong sweep side for direction", "events out of order", "missing displacement or structure break"],
+        "definition": (
+            "A candidate sequence linking an opposing-side liquidity sweep to "
+            "same-direction displacement and a later structure break."
+        ),
+        "required_evidence": [
+            "liquidity sweep",
+            "directional displacement after sweep",
+            "later structure break within configured bar limit",
+        ],
+        "false_positive_checks": [
+            "wrong sweep side for direction",
+            "events out of order",
+            "missing displacement or structure break",
+        ],
         "engine": "trading_intelligence.market_structure._detect_inducement_sequences",
     },
     "PREMIUM_DISCOUNT": {
         "name": "Premium / Discount",
         "aliases": (r"\bpremium\b", r"\bdiscount\b", r"\bequilibrium\b"),
-        "definition": "Price location relative to the 50% midpoint of an explicitly selected dealing range.",
-        "required_evidence": ["identified dealing-range high", "identified dealing-range low", "calculated 50% equilibrium"],
-        "false_positive_checks": ["range anchors are ambiguous", "do not use arbitrary chart extremes", "premium/discount is range-relative, not an absolute price"],
+        "definition": (
+            "Price location relative to the 50% midpoint of an explicitly selected "
+            "dealing range."
+        ),
+        "required_evidence": [
+            "identified dealing-range high",
+            "identified dealing-range low",
+            "calculated 50% equilibrium",
+        ],
+        "false_positive_checks": [
+            "range anchors are ambiguous",
+            "do not use arbitrary chart extremes",
+            "premium/discount is range-relative, not an absolute price",
+        ],
         "engine": "range-anchor calculation (requires explicit range selection)",
     },
     "FIBONACCI": {
         "name": "Fibonacci Retracement",
         "aliases": (r"\bfibonacci\b", r"\bfib(?:onacci)?\s*(?:level|retracement)?\b", r"\bOTE\b"),
-        "definition": "A retracement level calculated from two explicitly identified swing anchors and a stated ratio.",
-        "required_evidence": ["visible or explicitly supplied anchor A", "visible or explicitly supplied anchor B", "ratio and direction convention"],
-        "false_positive_checks": ["do not infer anchors from a ratio label alone", "do not assume OTE convention without strategy configuration"],
+        "definition": (
+            "A retracement level calculated from two explicitly identified swing "
+            "anchors and a stated ratio."
+        ),
+        "required_evidence": [
+            "visible or explicitly supplied anchor A",
+            "visible or explicitly supplied anchor B",
+            "ratio and direction convention",
+        ],
+        "false_positive_checks": [
+            "do not infer anchors from a ratio label alone",
+            "do not assume OTE convention without strategy configuration",
+        ],
         "engine": "calibrated price-axis plus explicit swing anchors (requires chart evidence)",
     },
 }

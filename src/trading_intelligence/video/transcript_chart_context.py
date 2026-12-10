@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 _SWEEP_RE = re.compile(r"\b(?:sweep|swept|sweeping|sweep failure|wick sweep|trade sweep)\b", re.I)
+_TS_RE = re.compile(r"\bTS\b", re.I)
 _WICK_RE = re.compile(r"\bwick(?:s)?\b", re.I)
 _LIQUIDITY_RE = re.compile(r"\bliquidity\b", re.I)
 _FIB_RE = re.compile(r"\b(?:fib|fibonacci)\b", re.I)
@@ -49,7 +50,7 @@ def transcript_context_for_frame(
         )
 
     combined = " ".join(item["text"] for item in nearby)
-    has_sweep = bool(_SWEEP_RE.search(combined))
+    has_sweep = bool(_SWEEP_RE.search(combined) or _TS_RE.search(combined))
     has_wick = bool(_WICK_RE.search(combined))
     has_liquidity = bool(_LIQUIDITY_RE.search(combined))
     has_fib = bool(_FIB_RE.search(combined))

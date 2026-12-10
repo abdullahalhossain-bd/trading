@@ -1,3 +1,4 @@
+from fastapi.responses import HTMLResponse
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -192,6 +193,45 @@ def create_video_source(
 @router.get("/videos", response_model=list[VideoRead])
 def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
+
+
+
+@router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
+def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
+    """Serve a lightweight live dashboard for chart-zone analysis progress."""
+    html = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chart Zone Intelligence</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#10151d;color:#e8edf5}
+body{margin:0;padding:24px;max-width:1100px;margin:auto}h1{font-size:26px;margin:0 0 6px}
+.sub{color:#9ba9bb;margin-bottom:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.card{background:#1a2330;border:1px solid #2b394b;border-radius:12px;padding:16px}
+.k{color:#9ba9bb;font-size:12px;text-transform:uppercase;letter-spacing:.06em}.v{font-size:28px;font-weight:700;margin-top:8px}
+.bar{height:9px;background:#2b394b;border-radius:9px;overflow:hidden;margin-top:9px}.fill{height:100%;width:0;background:#52b788}
+.status{padding:12px 14px;background:#1a2330;border-radius:10px;margin:16px 0;color:#c7d2e0}
+small{color:#9ba9bb}.error{color:#ff9b9b}
+</style></head><body><h1>Chart Zone Intelligence</h1>
+<div class="sub">Video #__VIDEO_ID__ · Live processing metrics (refreshes every 2 seconds)</div>
+<div id="status" class="status">Loading progress…</div>
+<div class="grid" id="metrics"></div><script>
+const videoId=__VIDEO_ID__;
+const fields=[
+["Frames inspected locally","frames_inspected_locally"],["Frames with line candidates","frames_with_line_candidates"],
+["Line candidates detected","line_candidate_count"],["Lines sent to AI","lines_sent_to_ai"],
+["Lines not sent to AI","lines_not_sent_to_ai"],["Zones detected / reused","zones_detected"],
+["AI frames requested","ai_frames_sent"],["AI frames completed","ai_frames_completed"],
+["AI frames failed","ai_frames_failed"],["AI frames not sent","ai_frames_not_sent"],
+["Reused from Zone Memory","ai_frames_reused_from_memory"]
+];
+async function refresh(){try{
+ const r=await fetch("/api/v1/videos/"+videoId+"/progress");if(!r.ok)throw new Error("HTTP "+r.status);
+ const d=await r.json(),p=d.pipeline||{},z=p.zone_analysis||{};
+ document.getElementById("status").textContent="Pipeline: "+(p.status||"unknown")+" · Stage: "+(p.stage||"—")+" · Progress: "+(p.progress_percent??0)+"% · Memory: "+(z.zone_memory_enabled?"enabled ("+z.zone_memory_symbol+" / "+z.zone_memory_timeframe+")":"waiting for explicit symbol + timeframe");
+ document.getElementById("metrics").innerHTML=fields.map(([label,key])=>'<div class="card"><div class="k">'+label+'</div><div class="v">'+Number(z[key]||0).toLocaleString()+'</div></div>').join("");
+ }catch(e){document.getElementById("status").innerHTML='<span class="error">Unable to load progress: '+String(e.message)+'</span>'}}
+refresh();setInterval(refresh,2000);
+</script></body></html>""".replace("__VIDEO_ID__", str(video_id))
+    return HTMLResponse(content=html)
 
 
 @router.get("/videos/{video_id}/progress")

@@ -171,10 +171,14 @@ def test_candle_provider_failure_does_not_block_muse_review(monkeypatch) -> None
 
 def test_muse_budget_can_skip_remote_review_without_losing_candle_context(monkeypatch) -> None:
     provider = FakeCandleProvider()
+
+    def unexpected_muse_call(*args, **kwargs):
+        raise AssertionError("Muse must not be called")
+
     monkeypatch.setattr(
         review_module,
         "review_uncertain_chart_frame",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("Muse must not be called")),
+        unexpected_muse_call,
     )
     result = review_frame_evidence(
         image_path="frame.jpg",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -47,6 +48,64 @@ def _memory_snapshot() -> tuple[int | None, float | None]:
     )
 
 
+
+class _PeakMemorySampler:
+    """Sample process RSS and system-available RAM while an inference run executes."""
+
+    def __init__(self, interval_seconds: float = 0.05) -> None:
+        self.interval_seconds = interval_seconds
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self.peak_rss_mb: float | None = None
+        self.minimum_available_ram_mb: int | None = None
+        self.sample_count = 0
+        try:
+            import psutil
+        except ImportError:
+            self._psutil = None
+            self._process = None
+        else:
+            self._psutil = psutil
+            self._process = psutil.Process()
+
+    def _sample(self) -> None:
+        if self._psutil is None or self._process is None:
+            return
+        try:
+            rss_mb = self._process.memory_info().rss / (1024 * 1024)
+            available_mb = int(self._psutil.virtual_memory().available // (1024 * 1024))
+        except (self._psutil.Error, OSError):
+            return
+        self.peak_rss_mb = max(self.peak_rss_mb or 0.0, rss_mb)
+        self.minimum_available_ram_mb = (
+            available_mb
+            if self.minimum_available_ram_mb is None
+            else min(self.minimum_available_ram_mb, available_mb)
+        )
+        self.sample_count += 1
+
+    def _sample_until_stopped(self) -> None:
+        while not self._stop.wait(self.interval_seconds):
+            self._sample()
+
+    def __enter__(self) -> _PeakMemorySampler:
+        self._sample()
+        if self._psutil is not None:
+            self._thread = threading.Thread(
+                target=self._sample_until_stopped,
+                name="indicconformer-memory-sampler",
+                daemon=True,
+            )
+            self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        self._sample()
+
+
 def _extract_sample(
     source: wave.Wave_read, target: Path, start_frame: int, selected_frames: int
 ) -> None:
@@ -76,11 +135,12 @@ def _run_one(
     transcript_output: Path | None,
 ) -> dict[str, Any]:
     available_before, rss_before = _memory_snapshot()
-    started = time.perf_counter()
-    result = transcribe_hindi(
-        audio, cache_dir=cache_dir, window_seconds=window_seconds, num_threads=num_threads
-    )
-    elapsed = time.perf_counter() - started
+    with _PeakMemorySampler() as memory_sampler:
+        started = time.perf_counter()
+        result = transcribe_hindi(
+            audio, cache_dir=cache_dir, window_seconds=window_seconds, num_threads=num_threads
+        )
+        elapsed = time.perf_counter() - started
     available_after, rss_after = _memory_snapshot()
 
     offset_ms = round(start_seconds * 1000)
@@ -101,7 +161,15 @@ def _run_one(
             "available_ram_after_mb": available_after,
             "rss_before_mb": rss_before,
             "rss_after_mb": rss_after,
-            "peak_rss_measured": False,
+            "peak_rss_mb": (
+                round(memory_sampler.peak_rss_mb, 1)
+                if memory_sampler.peak_rss_mb is not None
+                else None
+            ),
+            "minimum_available_ram_mb": memory_sampler.minimum_available_ram_mb,
+            "memory_sample_interval_ms": 50,
+            "memory_sample_count": memory_sampler.sample_count,
+            "peak_rss_measured": memory_sampler.sample_count > 0,
             "reference_evaluation": (
                 evaluate_reference(reference_text, result["transcript_text"])
                 if reference_text is not None

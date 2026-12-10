@@ -265,7 +265,12 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
     with pytest.raises(speech.SpeechRecognitionError, match="simulated worker interruption"):
-        speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+        speech.transcribe_audio(
+            audio_path,
+            checkpoint_dir=checkpoint_dir,
+            language_hints=("en",),
+            language_window_seconds=0,
+        )
     assert (checkpoint_dir / "audio_chunks").is_dir()
     checkpoint_files = list(checkpoint_dir.rglob("chunk_00000.json"))
     assert len(checkpoint_files) == 1
@@ -285,7 +290,12 @@ def test_transcribe_audio_resumes_only_missing_checkpointed_chunks(monkeypatch, 
             return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=RecoveryModel))
-    recovered = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    recovered = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
     assert calls == [chunks[1].name]
     assert len(recovered["segments"]) == 2
 

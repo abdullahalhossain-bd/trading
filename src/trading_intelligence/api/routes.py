@@ -209,6 +209,8 @@ def get_video_processing_progress(video_id: int, session: Session = Depends(get_
         "frames_inspected_locally": 0,
         "frames_with_line_candidates": 0,
         "line_candidate_count": 0,
+        "lines_sent_to_ai": 0,
+        "lines_not_sent_to_ai": 0,
         "zones_detected": 0,
         "ai_frames_sent": 0,
         "ai_frames_completed": 0,

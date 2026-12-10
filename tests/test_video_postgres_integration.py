@@ -71,22 +71,19 @@ def test_postgres_migrations_and_concurrent_atomic_job_claims(monkeypatch):
                         max_concurrent_jobs=2,
                         now=now,
                     )
-                    return job.id if job else None
+                    return (worker_id, job.id) if job else (worker_id, None)
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 claimed = list(pool.map(claim, ["postgres-worker-a", "postgres-worker-b"]))
 
-            claimed_ids = [job_id for job_id in claimed if job_id is not None]
+            claimed_ids = [job_id for _worker_id, job_id in claimed if job_id is not None]
             assert len(claimed_ids) == 2
             assert len(set(claimed_ids)) == 2
             assert set(claimed_ids).issubset(set(job_ids))
 
             with factory() as session:
-                for job_id, worker_id in zip(
-                    claimed_ids,
-                    ["postgres-worker-a", "postgres-worker-b"],
-                    strict=True,
-                ):
+                for worker_id, job_id in claimed:
+                    assert job_id is not None
                     assert complete_video_job(session, job_id, worker_id, now=now)
         finally:
             engine.dispose()

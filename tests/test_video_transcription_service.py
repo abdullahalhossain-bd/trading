@@ -70,6 +70,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
 
     result = transcription.transcribe_video(video.id, session, model_size="base")
 
+    assert callable(captured.pop("progress_callback"))
     assert captured == {
         "model_size": "base",
         "language": None,

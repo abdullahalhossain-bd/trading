@@ -205,7 +205,6 @@ def test_model_cache_is_retained_when_available_memory_is_healthy(monkeypatch):
     speech_runtime.clear_whisper_model_cache()
 
 
-
 @pytest.mark.parametrize(
     ("model_size", "expected_floor"),
     [
@@ -217,9 +216,7 @@ def test_model_cache_is_retained_when_available_memory_is_healthy(monkeypatch):
         ("large-v3-turbo", 3072),
     ],
 )
-def test_model_specific_ram_floor_is_never_lowered_by_configuration(
-    model_size, expected_floor
-):
+def test_model_specific_ram_floor_is_never_lowered_by_configuration(model_size, expected_floor):
     assert speech_runtime.effective_model_ram_floor(model_size, 512) == expected_floor
     assert speech_runtime.effective_model_ram_floor(model_size, 5000) == 5000
 

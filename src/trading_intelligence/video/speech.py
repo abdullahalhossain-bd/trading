@@ -941,10 +941,10 @@ def transcribe_audio(
     from trading_intelligence.video.speech_runtime import (
         acquire_asr_slot,
         clear_whisper_model_cache,
+        effective_model_ram_floor,
         get_whisper_model,
         release_asr_slot,
         release_whisper_model_cache_if_memory_low,
-        effective_model_ram_floor,
     )
 
     min_available_ram_mb = effective_model_ram_floor(model_size, min_available_ram_mb)

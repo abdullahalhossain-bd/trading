@@ -18,7 +18,7 @@ The input must be a 16 kHz, mono, 16-bit PCM WAV file (the same format produced
 by the project's speech audio extraction stage).
 
 ```powershell
-python scripts/benchmark_indicconformer.py ".\data\videos\processed\video_3\audio\speech_16khz_mono.wav" --window-seconds 15 --num-threads 2 --transcript-output ".\indicconformer-hi.txt" --json-output ".\indicconformer-hi.json"
+python scripts/benchmark_indicconformer.py ".\data\videos\processed\video_3\audio\speech_16khz_mono.wav" --window-seconds 30 --num-threads 2 --min-available-ram-mb 512 --transcript-output ".\indicconformer-hi.txt" --json-output ".\indicconformer-hi.json"
 ```
 
 The default INT8 export is a community sherpa-onnx conversion derived from
@@ -34,6 +34,6 @@ Whisper-style confidence values.
   were the same-language hypotheses. Compare Hindi-to-Hindi output.
 - Agreement between two ASR systems is a useful review signal, not proof of
   correctness or a human-verified reference transcript.
-- The backend is currently invoked explicitly through the benchmark script;
+- The backend checks a configurable minimum available-RAM reserve before model setup and each window.\n- The backend is currently invoked explicitly through the benchmark script;
   automatic dual-engine orchestration and consensus selection are a follow-up
   integration phase after local speed, RAM, and transcript-quality evaluation.

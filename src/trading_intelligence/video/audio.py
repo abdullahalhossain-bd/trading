@@ -273,6 +273,66 @@ def extract_audio(
     return output_path
 
 
+def _detect_silence_intervals(
+    audio_path: Path, *, timeout_seconds: int = 3600
+) -> list[dict[str, float]]:
+    """Detect candidate quiet intervals for safer chunk boundaries; never remove audio."""
+    result = _run(
+        [
+            _binary("ffmpeg"),
+            "-nostdin",
+            "-hide_banner",
+            "-i",
+            str(audio_path),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-af",
+            "silencedetect=noise=-40dB:d=0.35",
+            "-f",
+            "null",
+            "-",
+        ],
+        timeout_seconds,
+    )
+    starts = [float(value) for value in re.findall(r"silence_start: ([0-9.]+)", result.stderr)]
+    ends = [float(value) for value in re.findall(r"silence_end: ([0-9.]+)", result.stderr)]
+    intervals = []
+    for index, start in enumerate(starts):
+        if index < len(ends) and ends[index] > start:
+            intervals.append({"start_seconds": start, "end_seconds": ends[index]})
+    return intervals
+
+
+def _plan_chunk_boundaries(
+    duration: float,
+    chunk_seconds: int,
+    silences: list[dict[str, float]],
+    *,
+    search_window_seconds: float = 5.0,
+) -> list[float]:
+    """Move nominal boundaries to nearby silence midpoints without changing timeline."""
+    boundaries = [0.0]
+    nominal = float(chunk_seconds)
+    while nominal < duration:
+        candidates = [
+            (item["start_seconds"] + item["end_seconds"]) / 2
+            for item in silences
+            if item["end_seconds"] > item["start_seconds"]
+            and abs((item["start_seconds"] + item["end_seconds"]) / 2 - nominal)
+            <= search_window_seconds
+        ]
+        chosen = min(candidates, key=lambda value: abs(value - nominal)) if candidates else nominal
+        lower = boundaries[-1] + max(15.0, chunk_seconds * 0.5)
+        upper = duration - min(15.0, chunk_seconds * 0.5)
+        if lower < upper:
+            chosen = min(max(chosen, lower), upper)
+            boundaries.append(chosen)
+        nominal += chunk_seconds
+    boundaries.append(duration)
+    return boundaries
+
+
 def extract_audio_chunks(
     video_path: Path,
     output_dir: Path,
@@ -280,10 +340,17 @@ def extract_audio_chunks(
     chunk_seconds: int = 300,
     timeout_seconds: int = 3600,
     duration_tolerance_seconds: float = 2.0,
+    overlap_seconds: float = 0.5,
+    silence_aware: bool = True,
+    silence_search_window_seconds: float = 5.0,
 ) -> dict[str, Any]:
-    """Extract persistent, independently verifiable WAV chunks; valid chunks resume."""
+    """Extract persistent WAV chunks with optional overlap and silence-aware boundaries."""
     if not 30 <= chunk_seconds <= 1800:
         raise ValueError("chunk_seconds must be between 30 and 1800.")
+    if not 0.0 <= overlap_seconds <= 2.0:
+        raise ValueError("overlap_seconds must be between 0 and 2.")
+    if silence_search_window_seconds < 0:
+        raise ValueError("silence_search_window_seconds must be non-negative.")
     video_path, output_dir = Path(video_path), Path(output_dir)
     metadata = probe_audio_metadata(video_path)
     duration = float(metadata["source_duration_seconds"] or metadata["audio_duration_seconds"])
@@ -294,16 +361,36 @@ def extract_audio_chunks(
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         manifest = {}
+    silence_intervals = (
+        _detect_silence_intervals(video_path, timeout_seconds=timeout_seconds)
+        if silence_aware
+        else []
+    )
+    boundaries = _plan_chunk_boundaries(
+        duration,
+        chunk_seconds,
+        silence_intervals,
+        search_window_seconds=silence_search_window_seconds,
+    )
     compatible = (
         manifest.get("source_sha256") == source_hash
         and manifest.get("chunk_seconds") == chunk_seconds
+        and manifest.get("overlap_seconds") == overlap_seconds
+        and manifest.get("silence_aware") == silence_aware
+        and manifest.get("boundaries") == boundaries
     )
     completed = dict(manifest.get("chunks") or {}) if compatible else {}
     chunks = []
-    count = math.ceil(duration / chunk_seconds)
+    count = len(boundaries) - 1
     for index in range(count):
-        start = index * chunk_seconds
-        expected = min(chunk_seconds, duration - start)
+        core_start = boundaries[index]
+        core_end = boundaries[index + 1]
+        start = max(0.0, core_start - (overlap_seconds / 2 if index else 0.0))
+        end = min(
+            duration,
+            core_end + (overlap_seconds / 2 if index < count - 1 else 0.0),
+        )
+        expected = end - start
         target = output_dir / f"audio_{index:05d}.wav"
         key = str(index)
         previous = completed.get(key) or {}
@@ -312,6 +399,7 @@ def extract_audio_chunks(
             and previous.get("sha256") == _sha256(target)
             and abs(float(previous.get("duration_seconds", 0)) - expected)
             <= max(duration_tolerance_seconds, expected * 0.002)
+            and abs(float(previous.get("start_seconds", -1)) - start) < 0.001
         )
         if not valid:
             target.unlink(missing_ok=True)
@@ -364,7 +452,11 @@ def extract_audio_chunks(
             temporary.replace(target)
             previous = {
                 "start_seconds": start,
+                "end_seconds": end,
+                "core_start_seconds": core_start,
+                "core_end_seconds": core_end,
                 "duration_seconds": info["duration_seconds"],
+                "overlap_seconds": round(expected - (core_end - core_start), 6),
                 "sha256": _sha256(target),
                 "status": "completed",
             }
@@ -375,17 +467,23 @@ def extract_audio_chunks(
                     "source_sha256": source_hash,
                     "source_duration_seconds": duration,
                     "chunk_seconds": chunk_seconds,
+                    "overlap_seconds": overlap_seconds,
+                    "silence_aware": silence_aware,
+                    "boundaries": boundaries,
                     "total_chunks": count,
                     "chunks": completed,
                 },
             )
         chunks.append({"index": index, "path": str(target), **previous})
-    total_extracted = sum(float(item["duration_seconds"]) for item in chunks)
+    covered_core = sum(
+        float(item["core_end_seconds"]) - float(item["core_start_seconds"])
+        for item in chunks
+    )
     tolerance = max(duration_tolerance_seconds, duration * 0.0005)
-    if abs(total_extracted - duration) > tolerance:
+    if abs(covered_core - duration) > tolerance:
         raise AudioProcessingError(
-            "Audio chunks cover "
-            f"{total_extracted:.3f}s but source audio duration is {duration:.3f}s."
+            "Audio chunk core ranges cover "
+            f"{covered_core:.3f}s but source audio duration is {duration:.3f}s."
         )
     return {
         "status": "completed",
@@ -393,6 +491,11 @@ def extract_audio_chunks(
         "source_duration_seconds": duration,
         "total_chunks": count,
         "completed_chunks": len(chunks),
+        "chunk_seconds": chunk_seconds,
+        "overlap_seconds": overlap_seconds,
+        "silence_aware": silence_aware,
+        "silence_interval_count": len(silence_intervals),
+        "boundaries": boundaries,
         "chunks": chunks,
         "manifest_path": str(manifest_path),
     }

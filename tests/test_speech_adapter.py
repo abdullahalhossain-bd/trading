@@ -357,3 +357,44 @@ def test_transcribe_audio_releases_native_model_when_memory_drops(monkeypatch, t
     assert len(result["segments"]) == 1
     assert model_refs[0]() is None
     assert speech_runtime._MODEL is None
+
+
+
+def test_transcribe_audio_maps_overlapped_chunk_to_source_offset(monkeypatch, tmp_path: Path):
+    audio_path = tmp_path / "audio.wav"
+    audio_path.write_bytes(b"stable audio fixture")
+    checkpoint_dir = tmp_path / "checkpoints"
+    chunk_path = tmp_path / "overlap_chunk.wav"
+    chunk_path.write_bytes(b"chunk fixture")
+    (checkpoint_dir / "audio_chunks").mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(
+        audio,
+        "extract_audio_chunks",
+        lambda *args, **kwargs: {
+            "chunks": [{"path": str(chunk_path), "start_seconds": 299.75}]
+        },
+    )
+
+    class FakeSegment:
+        start = 0.5
+        end = 1.0
+        text = "boundary phrase"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def transcribe(self, path, **kwargs):
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="en", language_probability=0.99
+            )
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+
+    result = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+
+    assert result["segments"][0]["start_ms"] == 300250
+    assert result["segments"][0]["end_ms"] == 300750

@@ -165,6 +165,7 @@ def transcribe_video(
             requested_chunk_seconds=settings.speech_chunk_seconds,
             requested_workers=settings.speech_parallel_workers,
             requested_min_available_ram_mb=settings.speech_min_available_ram_mb,
+            model_size=model_size,
         )
         effective_chunk_seconds = int(memory_profile["chunk_seconds"])
         effective_workers = int(memory_profile["parallel_workers"])

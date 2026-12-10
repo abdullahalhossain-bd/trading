@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 
@@ -206,3 +207,47 @@ def test_identical_uploads_reuse_existing_video_and_processing_job(upload_api):
         assert len(jobs) == 1
         assert jobs[0].id == first.json()["metadata_json"]["processing_job_id"]
         assert len(session.scalars(select(AuditLog)).all()) == 2
+
+
+def test_concurrent_identical_uploads_create_only_one_video_and_job(monkeypatch, tmp_path):
+    engine = create_engine(
+        f"sqlite:///{(tmp_path / 'concurrent-upload.db').as_posix()}",
+        connect_args={"check_same_thread": False, "timeout": 15},
+    )
+    Base.metadata.create_all(engine)
+    storage_root = tmp_path / "media"
+    storage = VideoStorage(
+        root=storage_root,
+        max_size_bytes=1024,
+        min_free_space_bytes=0,
+    )
+
+    def override_get_db() -> Generator[Session, None, None]:
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    monkeypatch.setattr(api_routes, "VideoStorage", lambda: storage)
+    monkeypatch.setattr(api_routes, "validate_video_file", lambda _path: _valid_probe())
+    app.dependency_overrides[get_db] = override_get_db
+    payload = b"concurrent-same-content"
+    try:
+        with TestClient(app) as client:
+            def upload(filename: str):
+                return client.post(
+                    "/api/v1/videos/upload",
+                    files={"file": (filename, payload, "video/mp4")},
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                responses = list(pool.map(upload, ["parallel-a.mp4", "parallel-b.mp4"]))
+
+        assert sorted(response.status_code for response in responses) == [200, 201]
+        assert len({response.json()["id"] for response in responses}) == 1
+        with Session(engine) as session:
+            assert len(session.scalars(select(Video)).all()) == 1
+            assert len(session.scalars(select(VideoSource)).all()) == 1
+            assert len(session.scalars(select(VideoProcessingJob)).all()) == 1
+        assert len(list(storage_root.iterdir())) == 1
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()

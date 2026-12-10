@@ -90,6 +90,63 @@ def calibrate_price_axis_robust(
     }
 
 
+def _calibrate_price_axis_pixel_consensus(
+    anchors: list[dict[str, float]],
+    *,
+    pixel_tolerance: float = 3.0,
+    minimum_inlier_ratio: float = 0.5,
+) -> dict[str, Any]:
+    """Find the strongest line consensus using a fixed pixel-space residual budget."""
+    points = [(float(item["pixel_y"]), float(item["price"])) for item in anchors]
+    if len(points) < 3:
+        raise PriceAxisCalibrationError("At least three price anchors are required.")
+    hypotheses = []
+    for first, second in combinations(points, 2):
+        if first[0] == second[0]:
+            continue
+        slope = (second[1] - first[1]) / (second[0] - first[0])
+        if not isfinite(slope) or slope == 0:
+            continue
+        intercept = first[1] - slope * first[0]
+        tolerance = max(abs(slope) * pixel_tolerance, 1e-10)
+        residuals = [abs(slope * x + intercept - y) for x, y in points]
+        inliers = [i for i, error in enumerate(residuals) if error <= tolerance]
+        pixel_errors = [residuals[i] / abs(slope) for i in inliers]
+        if inliers:
+            hypotheses.append((len(inliers), median(pixel_errors), inliers))
+    if not hypotheses:
+        raise PriceAxisCalibrationError("No valid pixel-consensus hypothesis exists.")
+    _, _, inlier_indices = max(hypotheses, key=lambda item: (item[0], -item[1]))
+    inlier_ratio = len(inlier_indices) / len(points)
+    if inlier_ratio < minimum_inlier_ratio or len(inlier_indices) < 3:
+        raise PriceAxisCalibrationError(
+            "Price-axis anchors do not have sufficient pixel-space consensus."
+        )
+    selected = [points[index] for index in inlier_indices]
+    mean_x = sum(point[0] for point in selected) / len(selected)
+    mean_y = sum(point[1] for point in selected) / len(selected)
+    denominator = sum((x - mean_x) ** 2 for x, _ in selected)
+    if denominator <= 0:
+        raise PriceAxisCalibrationError("Price-axis calibration is singular.")
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in selected) / denominator
+    intercept = mean_y - slope * mean_x
+    residuals = [abs(slope * x + intercept - y) for x, y in selected]
+    return {
+        "price_per_pixel": slope,
+        "intercept": intercept,
+        "anchor_count": len(points),
+        "inlier_count": len(selected),
+        "inlier_ratio": round(inlier_ratio, 6),
+        "max_inlier_error": max(residuals),
+        "median_inlier_error": median(residuals),
+        "rejected_anchor_indices": [
+            index for index in range(len(points)) if index not in inlier_indices
+        ],
+        "method": "pair_consensus_pixel_tolerance_v2",
+        "status": "calibrated_needs_visual_review",
+    }
+
+
 def extract_price_axis_calibration(
     words: list[dict[str, Any]],
     *,
@@ -110,6 +167,8 @@ def extract_price_axis_calibration(
         "status": "rejected",
         "reason": "insufficient_right_axis_anchors",
         "anchors": [],
+        "candidate_anchors": [],
+        "conflicting_rows": [],
         "calibration_id": None,
     }
     if image_width <= 0 or image_height <= 0 or not isinstance(words, list):
@@ -170,47 +229,80 @@ def extract_price_axis_calibration(
             grouped[-1].append(candidate)
         else:
             grouped.append([candidate])
-    anchors = [
-        {
-            "pixel_y": median(item["pixel_y"] for item in group),
-            "price": median(item["price"] for item in group),
-            "confidence": median(item["confidence"] for item in group),
-        }
-        for group in grouped
-    ]
-    if len(anchors) < 3:
-        return {**rejected, "reason": "fewer_than_three_distinct_axis_labels"}
-
+    anchors: list[dict[str, float]] = []
+    conflicting_rows: list[dict[str, Any]] = []
+    for group in grouped:
+        distinct_prices = {round(item["price"], 10) for item in group}
+        if len(distinct_prices) > 1:
+            ranked = sorted(group, key=lambda item: item["confidence"], reverse=True)
+            confidence_gap = ranked[0]["confidence"] - ranked[1]["confidence"]
+            if confidence_gap < 0.15:
+                conflicting_rows.append(
+                    {
+                        "pixel_y": round(median(item["pixel_y"] for item in group), 2),
+                        "prices": sorted(distinct_prices),
+                        "confidence_gap": round(confidence_gap, 4),
+                        "raw_texts": [str(item.get("raw_text", "")) for item in group],
+                    }
+                )
+                continue
+            chosen = ranked[0]
+            anchors.append(
+                {
+                    "pixel_y": chosen["pixel_y"],
+                    "price": chosen["price"],
+                    "confidence": chosen["confidence"],
+                }
+            )
+        else:
+            anchors.append(
+                {
+                    "pixel_y": median(item["pixel_y"] for item in group),
+                    "price": median(item["price"] for item in group),
+                    "confidence": median(item["confidence"] for item in group),
+                }
+            )
     anchors.sort(key=lambda item: item["pixel_y"])
+    candidate_anchors = [dict(item) for item in anchors]
+    if len(anchors) < 3:
+        return {
+            **rejected,
+            "reason": "fewer_than_three_distinct_axis_labels",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
+
     if len({round(item["price"], 10) for item in anchors}) < 3:
-        return {**rejected, "reason": "fewer_than_three_distinct_prices"}
+        return {
+            **rejected,
+            "reason": "fewer_than_three_distinct_prices",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
     if any(
         anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"] < image_height * 0.02
         for index in range(len(anchors) - 1)
     ):
-        return {**rejected, "reason": "axis_labels_too_close"}
-    price_span = max(item["price"] for item in anchors) - min(item["price"] for item in anchors)
+        return {
+            **rejected,
+            "reason": "axis_labels_too_close",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
+    price_span = max(item["price"] for item in anchors) - min(
+        item["price"] for item in anchors
+    )
     if price_span <= 0:
-        return {**rejected, "reason": "zero_price_span"}
-    # Estimate local price-per-pixel from adjacent right-axis labels, then allow
-    # roughly three pixels of OCR/gridline placement error. A range-based
-    # tolerance is unsafe because it scales too loosely on wide price ranges.
-    adjacent_slopes = [
-        abs(
-            (anchors[index + 1]["price"] - anchors[index]["price"])
-            / (anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"])
-        )
-        for index in range(len(anchors) - 1)
-        if anchors[index + 1]["pixel_y"] > anchors[index]["pixel_y"]
-        and anchors[index + 1]["price"] != anchors[index]["price"]
-    ]
-    if not adjacent_slopes:
-        return {**rejected, "reason": "degenerate_axis_spacing"}
-    tolerance = max(median(adjacent_slopes) * 3.0, 1e-10)
+        return {
+            **rejected,
+            "reason": "zero_price_span",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
     try:
-        fit = calibrate_price_axis_robust(
+        fit = _calibrate_price_axis_pixel_consensus(
             anchors,
-            inlier_tolerance=tolerance,
+            pixel_tolerance=3.0,
             minimum_inlier_ratio=0.5,
         )
     except PriceAxisCalibrationError as exc:
@@ -218,6 +310,8 @@ def extract_price_axis_calibration(
             **rejected,
             "reason": "robust_fit_rejected",
             "detail": str(exc),
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
         }
 
     inlier_anchors = [
@@ -231,13 +325,23 @@ def extract_price_axis_calibration(
         for index in range(len(inlier_anchors) - 1)
     ]
     if not (all(delta > 0 for delta in inlier_deltas) or all(delta < 0 for delta in inlier_deltas)):
-        return {**rejected, "reason": "non_monotonic_inlier_axis"}
+        return {
+            **rejected,
+            "reason": "non_monotonic_inlier_axis",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
     vertical_coverage = (
         max(anchor["pixel_y"] for anchor in inlier_anchors)
         - min(anchor["pixel_y"] for anchor in inlier_anchors)
     ) / image_height
     if vertical_coverage < 0.20:
-        return {**rejected, "reason": "insufficient_vertical_axis_coverage"}
+        return {
+            **rejected,
+            "reason": "insufficient_vertical_axis_coverage",
+            "candidate_anchors": candidate_anchors,
+            "conflicting_rows": conflicting_rows,
+        }
 
     normalized = [
         {
@@ -260,6 +364,7 @@ def extract_price_axis_calibration(
         "calibration_id": calibration_id,
         "method": fit["method"],
         "price_axis_anchors": normalized,
+        "conflicting_rows": conflicting_rows,
         "roi": {
             "x_min": 0.84,
             "x_max": 1.0,
@@ -279,6 +384,7 @@ def extract_price_axis_calibration(
             "rejected_anchor_indices": fit["rejected_anchor_indices"],
             "mean_ocr_confidence": round(median(item["confidence"] for item in inlier_anchors), 4),
             "vertical_coverage": round(vertical_coverage, 5),
+            "conflicting_row_count": len(conflicting_rows),
         },
         "interpretation_status": "unverified_ocr_calibration",
     }

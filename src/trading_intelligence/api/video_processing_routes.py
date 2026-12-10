@@ -23,9 +23,7 @@ def _job_payload(job: VideoProcessingJob | None) -> dict | None:
         "attempts": job.attempts,
         "max_attempts": job.max_attempts,
         "available_at": job.available_at.isoformat(),
-        "lease_expires_at": (
-            job.lease_expires_at.isoformat() if job.lease_expires_at else None
-        ),
+        "lease_expires_at": (job.lease_expires_at.isoformat() if job.lease_expires_at else None),
         "last_error": job.last_error,
         "result": job.result_json or {},
         "created_at": job.created_at.isoformat(),
@@ -35,9 +33,7 @@ def _job_payload(job: VideoProcessingJob | None) -> dict | None:
 
 
 @router.post("/{video_id}/process", status_code=202)
-def start_video_processing(
-    video_id: int, session: Session = Depends(get_db)
-) -> dict:
+def start_video_processing(video_id: int, session: Session = Depends(get_db)) -> dict:
     """Persist a processing job; a separate worker process executes it."""
     video = session.get(Video, video_id)
     if video is None:

@@ -262,6 +262,17 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
                 (item.get("zone_detection") or {}).get("candidates") or []
             )
         ]
+        probable_gridlines = [
+            {
+                "frame_index": item.get("frame_index"),
+                "timestamp_ms": item.get("timestamp_ms"),
+                **candidate,
+            }
+            for item in ocr_items
+            for candidate in (
+                (item.get("zone_detection") or {}).get("probable_gridlines") or []
+            )
+        ]
         zone_summary = {
             "schema_version": "video_zone_candidates_v1",
             "video_id": video_id,
@@ -269,13 +280,16 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "frames_analyzed": len(ocr_items),
             "candidate_count": len(zone_candidates),
             "candidates": zone_candidates,
+            "probable_gridline_count": len(probable_gridlines),
+            "probable_gridlines": probable_gridlines,
             "detection_failures": zone_detection_failures[:100],
             "interpretation_status": "unverified_cv_candidates",
-            "note": "Candidates may be chart gridlines; they are not verified support/resistance zones.",
+            "note": "Candidates may include irregular gridlines or UI separators; regularly spaced runs are separated as probable gridlines. Neither list contains verified support/resistance zones.",
         }
         zone_summary_path = output_dir / "zone_detection.json"
         write_json_atomic(zone_summary_path, zone_summary)
         report["chart_evidence"]["horizontal_level_candidate_count"] = len(zone_candidates)
+        report["chart_evidence"]["probable_gridline_pattern_count"] = len(probable_gridlines)
         report["chart_evidence"]["zone_detection_status"] = "research_only_unverified"
         report_path = output_dir / "strategy_research.json"
         write_json_atomic(report_path, report)
@@ -290,6 +304,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "strategy_research_path": report_path.relative_to(storage.root).as_posix(),
             "zone_detection_path": zone_summary_path.relative_to(storage.root).as_posix(),
             "zone_candidate_count": len(zone_candidates),
+            "probable_gridline_count": len(probable_gridlines),
             "zone_detection_failure_count": len(zone_detection_failures),
             "completed_at": datetime.now(UTC).isoformat(),
         }
@@ -306,6 +321,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "path": recovery["zone_detection_path"],
             "frames_analyzed": len(ocr_items),
             "candidate_count": len(zone_candidates),
+            "probable_gridline_count": len(probable_gridlines),
         }
         current_metadata["strategy_research"] = {
             "status": "research_only",

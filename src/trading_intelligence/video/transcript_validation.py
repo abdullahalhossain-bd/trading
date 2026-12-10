@@ -54,9 +54,7 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
         text = " ".join(str(segment.get("text") or "").casefold().split())
         empty += not bool(text)
         previous_text = (
-            " ".join(str(segments[index - 1].get("text") or "").casefold().split())
-            if index
-            else ""
+            " ".join(str(segments[index - 1].get("text") or "").casefold().split()) if index else ""
         )
         if index and text and text == previous_text:
             repeated += 1
@@ -80,3 +78,4 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
         "low_confidence_review_count": int(low_confidence),
         "confidence_is_not_accuracy": True,
     }
+}

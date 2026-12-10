@@ -32,6 +32,7 @@ def review_frame_evidence(
     muse_api_key: str | None = None,
     muse_model: str | None = None,
     frame_pts_mapping_status: str | None = None,
+    allow_muse_review: bool = True,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
     timing = resolve_frame_market_time(
@@ -52,17 +53,24 @@ def review_frame_evidence(
         frame_time = datetime.fromisoformat(timing["frame_time_utc"])
         start = frame_time - timedelta(seconds=timeframe_seconds)
         end = frame_time + timedelta(seconds=timeframe_seconds)
-        candles = candle_provider.fetch_candles(
-            symbol=symbol,
-            start_utc=start.astimezone(timezone.utc),
-            end_utc=end.astimezone(timezone.utc),
-            timeframe=timeframe,
-        )
-        candle_match = match_historical_candle(
-            candles,
-            frame_time_utc=timing["frame_time_utc"],
-            timeframe_seconds=timeframe_seconds,
-        )
+        try:
+            candles = candle_provider.fetch_candles(
+                symbol=symbol,
+                start_utc=start.astimezone(timezone.utc),
+                end_utc=end.astimezone(timezone.utc),
+                timeframe=timeframe,
+            )
+            candle_match = match_historical_candle(
+                candles,
+                frame_time_utc=timing["frame_time_utc"],
+                timeframe_seconds=timeframe_seconds,
+            )
+        except Exception as exc:
+            candle_match = {
+                "status": "failed",
+                "reason": str(exc)[:300],
+                "source": "historical_candle_provider",
+            }
     enriched_candidates = compare_axis_candidates_to_candle(ocr_candidates, candle_match)
     uncertain = bool(rejection_reason) or any(
         item.get("market_context") == "outside_candle_range" for item in enriched_candidates
@@ -76,8 +84,12 @@ def review_frame_evidence(
             api_key=muse_api_key,
             model=muse_model,
         )
-        if uncertain
-        else {"status": "not_needed", "reason": "no_uncertainty_triggered"}
+        if uncertain and allow_muse_review
+        else (
+            {"status": "skipped", "reason": "review_budget_exhausted"}
+            if uncertain
+            else {"status": "not_needed", "reason": "no_uncertainty_triggered"}
+        )
     )
     return {
         "status": "research_only",

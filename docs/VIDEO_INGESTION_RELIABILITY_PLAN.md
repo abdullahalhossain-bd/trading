@@ -118,3 +118,10 @@ operator-tested backup/restore procedure.
 - Phase 4 implementation is on branch feat/video-ingestion-phase4-resource-safety (CI: 395 tests passed).
 - Phase 5 implementation is on branch feat/video-ingestion-phase5-e2e-acceptance (CI: 401 passed, 0 skipped; FFmpeg/FFprobe-backed upload-to-worker E2E and corrupt-media tests ran).
 - No claim of 100% backend/video-ingestion completion is made by this plan.
+
+
+### Additional integration gates
+- PostgreSQL 16 CI service runs the Alembic head migration and concurrent worker-claim integration test; SQLite-only tests are not treated as proof of PostgreSQL locking behavior.
+- Real-media acceptance covers MP4, MKV, MOV, silent MP4, variable-frame-rate MP4, corrupt MP4, API-client restart between enqueue and worker execution, and durable final observation-ledger creation.
+- CI installs FFmpeg/FFprobe explicitly; a missing binary must not silently skip these media tests in the hosted CI job.
+- Production multi-host contention, actual OS-process kill/restart against a persistent deployment volume, large real-world long-form videos, and hardware-specific CPU/RAM/disk limits remain deployment acceptance tasks; CI fixtures do not prove those production properties.

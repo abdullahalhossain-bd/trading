@@ -80,6 +80,7 @@ from trading_intelligence.video.opencv import (
 )
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import (
+    InsufficientStorageError,
     UnsupportedVideoTypeError,
     VideoStorage,
     VideoStorageError,
@@ -592,6 +593,9 @@ def upload_video(
     except VideoTooLargeError as exc:
         session.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except InsufficientStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except VideoStorageError as exc:
         session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -34,6 +34,7 @@ from trading_intelligence.video.stage_checkpoints import (
     complete_stage,
     fail_stage,
     fingerprint_for,
+    write_json_atomic,
 )
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.transcription import transcribe_video
@@ -552,23 +553,17 @@ def _process_multimodal_chunk(
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
     output_dir.mkdir(parents=True, exist_ok=True)
     zone_path = output_dir / f"chunk_{chunk_index:04d}.json"
-    temporary_zone_path = zone_path.with_suffix(".json.tmp")
-    temporary_zone_path.write_text(
-        json.dumps(
-            {
-                "video_id": video_id,
-                "chunk_index": chunk_index,
-                "start_frame": start_frame,
-                "end_frame": end_frame,
-                "frames": zone_frames,
-                "summary": zone_summary,
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
+    write_json_atomic(
+        zone_path,
+        {
+            "video_id": video_id,
+            "chunk_index": chunk_index,
+            "start_frame": start_frame,
+            "end_frame": end_frame,
+            "frames": zone_frames,
+            "summary": zone_summary,
+        },
     )
-    temporary_zone_path.replace(zone_path)
 
     result = {
         "status": ("completed" if visual_status == "completed" and not errors else "partial"),
@@ -1063,8 +1058,6 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             )
             output_dir = storage.root / "processed" / f"video_{video_id}"
             path = output_dir / "observation_ledger.json"
-            from trading_intelligence.video.stage_checkpoints import write_json_atomic
-
             write_json_atomic(path, ledger)
             ledger_result = {
                 "path": path.relative_to(storage.root).as_posix(),

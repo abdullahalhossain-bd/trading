@@ -17,7 +17,8 @@ from trading_intelligence.video.audio import AudioProcessingError, extract_audio
 from trading_intelligence.video.language_detection import analyze_script_quality
 from trading_intelligence.video.transcript_formatting import format_timestamped_transcript
 from trading_intelligence.video.transcript_refinement import refine_segments
-from trading_intelligence.video.transcript_validation import diagnose_segments\nfrom trading_intelligence.video.speech import (
+from trading_intelligence.video.transcript_validation import diagnose_segments
+from trading_intelligence.video.speech import (
     ASR_PIPELINE_VERSION,
     DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
     DEFAULT_LANGUAGE_SWITCH_THRESHOLD,

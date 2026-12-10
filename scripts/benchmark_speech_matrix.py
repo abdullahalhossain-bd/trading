@@ -4,8 +4,8 @@ import argparse
 import itertools
 import json
 import platform
-import threading
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -27,29 +27,31 @@ class MemorySampler:
         self.minimum_available_bytes = psutil.virtual_memory().available
         self.thread = threading.Thread(target=self._sample, daemon=True)
 
+    def _sample_once(self):
+        try:
+            self.peak_rss_bytes = max(
+                self.peak_rss_bytes, self.process.memory_info().rss
+            )
+            self.minimum_available_bytes = min(
+                self.minimum_available_bytes, psutil.virtual_memory().available
+            )
+        except psutil.Error:
+            pass
+
     def _sample(self):
-        while True:
-            try:
-                self.peak_rss_bytes = max(
-                    self.peak_rss_bytes, self.process.memory_info().rss
-                )
-                self.minimum_available_bytes = min(
-                    self.minimum_available_bytes, psutil.virtual_memory().available
-                )
-            except psutil.Error:
-                pass
-            if self.stop_event.wait(self.interval_seconds):
-                return
+        while not self.stop_event.is_set():
+            self._sample_once()
+            self.stop_event.wait(self.interval_seconds)
 
     def __enter__(self):
-        self._sample()
+        self._sample_once()
         self.thread.start()
         return self
 
     def __exit__(self, *_args):
         self.stop_event.set()
         self.thread.join(timeout=2)
-        self._sample()
+        self._sample_once()
 
 
 def parse_values(value: str, cast):
@@ -109,15 +111,15 @@ def main() -> int:
             started = time.perf_counter()
             with MemorySampler(process) as memory_sampler:
                 result = transcribe_audio(
-                audio_path,
-                model_size=args.model,
-                language=None if args.language.lower() == "auto" else args.language,
-                device="cpu",
-                compute_type="int8",
-                chunk_seconds=chunk,
-                beam_size=beam,
-                cpu_threads=thread_count,
-                parallel_workers=worker_count,
+                    audio_path,
+                    model_size=args.model,
+                    language=None if args.language.lower() == "auto" else args.language,
+                    device="cpu",
+                    compute_type="int8",
+                    chunk_seconds=chunk,
+                    beam_size=beam,
+                    cpu_threads=thread_count,
+                    parallel_workers=worker_count,
                     vad_filter=vad == "on",
                 )
             elapsed = time.perf_counter() - started

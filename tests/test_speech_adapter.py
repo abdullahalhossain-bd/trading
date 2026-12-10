@@ -285,3 +285,31 @@ def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, t
         )
 
     assert calls == [chunks[0].name]
+
+
+
+def test_transcribe_audio_classifies_mkl_allocation_failure_as_memory_pressure(
+    monkeypatch, tmp_path: Path
+):
+    from trading_intelligence.video import speech_runtime
+
+    class FailingModel:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("mkl_malloc: failed to allocate memory")
+
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+    )
+    monkeypatch.setattr(
+        speech, "_split_audio", lambda *args: [tmp_path / "chunk_00000.wav"]
+    )
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FailingModel))
+
+    with pytest.raises(speech.InsufficientMemoryError, match="could not allocate"):
+        speech.transcribe_audio(tmp_path / "audio.wav", parallel_workers=1)
+
+    # The host-wide lock must be released even when model initialization fails.
+    speech_runtime.acquire_asr_slot(timeout_seconds=1)
+    speech_runtime.release_asr_slot()

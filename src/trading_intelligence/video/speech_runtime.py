@@ -130,9 +130,7 @@ def get_whisper_model(
         try:
             ensure_available_ram(min_available_ram_mb)
         except InsufficientMemoryError as exc:
-            raise InsufficientMemoryError(
-                f"ASR admission denied: {exc}"
-            ) from exc
+            raise InsufficientMemoryError(f"ASR admission denied: {exc}") from exc
         if _MODEL is not None and _MODEL[0] == key:
             return _MODEL[1]
         _MODEL = None

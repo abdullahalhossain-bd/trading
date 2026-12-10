@@ -1,3 +1,4 @@
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
@@ -53,7 +54,7 @@ def _create_video(session: Session, name: str = "sample") -> Video:
         title=name,
         status="stored",
         storage_uri=f"local-video://{name}.mp4",
-        sha256="a" * 64,
+        sha256=hashlib.sha256(name.encode()).hexdigest(),
         metadata_json={},
     )
     session.add(video)

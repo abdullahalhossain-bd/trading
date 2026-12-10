@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from scripts import benchmark_speech
 from trading_intelligence.video import speech
 

@@ -146,7 +146,10 @@ def complete_stage(
     storage_root: Path,
     artifact_paths: list[Path],
     result_json: dict[str, Any] | None = None,
+    status: str = "completed",
 ) -> VideoProcessingStage:
+    if status not in {"completed", "partial"}:
+        raise ValueError("Completed stage status must be completed or partial.")
     records = collect_artifact_records(storage_root, artifact_paths)
     stage = session.scalar(
         select(VideoProcessingStage).where(
@@ -156,7 +159,7 @@ def complete_stage(
     )
     if stage is None or stage.status != "running":
         raise ValueError(f"Stage {stage_name} was not started for job {job_id}.")
-    stage.status = "completed"
+    stage.status = status
     stage.input_fingerprint = input_fingerprint
     stage.output_artifacts = records
     stage.result_json = result_json or {}

@@ -402,7 +402,8 @@ def transcribe_audio(
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         clear_whisper_model_cache()
         message = str(exc)
-        if any(token in message.casefold() for token in ("mkl_malloc", "out of memory", "bad_alloc")):
+        memory_error_tokens = ("mkl_malloc", "out of memory", "bad_alloc")
+        if any(token in message.casefold() for token in memory_error_tokens):
             raise InsufficientMemoryError(
                 "The ASR runtime could not allocate enough memory. Close memory-heavy "
                 "applications, keep one ASR worker, and retry."

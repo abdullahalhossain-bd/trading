@@ -256,3 +256,30 @@ def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
         path, symbol="XAUUSD", timeframe="1h", geometry=geometry,
         price_scale_signature="calibration-v1",
     ) is None
+
+
+
+def test_zone_memory_never_reuses_without_price_axis_calibration(tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
+
+    geometry = {
+        "segments": [
+            {"x1": 0.1, "y1": 0.4, "x2": 0.9, "y2": 0.4, "angle_degrees": 0.0},
+            {"x1": 0.1, "y1": 0.7, "x2": 0.9, "y2": 0.7, "angle_degrees": 0.0},
+        ]
+    }
+    interpretation = {"zones": [{"kind": "support", "confidence": 0.95}]}
+    path = tmp_path / "registry.json"
+
+    assert not remember_zones(
+        path,
+        symbol="EURUSD",
+        timeframe="5m",
+        geometry=geometry,
+        interpretation=interpretation,
+        video_id=1,
+        frame_index=1,
+    )
+    assert lookup_known_zones(
+        path, symbol="EURUSD", timeframe="5m", geometry=geometry
+    ) is None

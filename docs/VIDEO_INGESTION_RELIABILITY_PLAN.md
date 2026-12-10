@@ -133,3 +133,9 @@ operator-tested backup/restore procedure.
 - Prefect — persisted task results, per-stage retries, run history, and resuming downstream work from successful stages: https://www.prefect.io/solutions/durable-execution
 
 These projects are architectural references only. This repository keeps its own SQLAlchemy/Alembic-backed job and stage tables; no runtime dependency on Dramatiq or Prefect was introduced. PostgreSQL-specific locking is tested separately from SQLite unit tests.
+
+
+### PostgreSQL worker contention stress gate
+- The PostgreSQL integration test now starts eight independent worker sessions against eight queued jobs while the global capacity is four.
+- It asserts exactly four distinct jobs are leased concurrently, exactly four worker slots and running jobs are active, then completes that wave and verifies the released slots admit the remaining four jobs exactly once.
+- This is a deterministic concurrency regression test, not a substitute for multi-host soak testing or a production process-kill test.

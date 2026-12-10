@@ -119,6 +119,8 @@ def find_orphaned_storage(
             if video_id in video_ids or video_id in active_video_ids:
                 continue
             try:
+                if directory.stat().st_mtime > cutoff:
+                    continue
                 file_paths = [item for item in directory.rglob("*") if item.is_file()]
                 if any(item.stat().st_mtime > cutoff for item in file_paths):
                     continue

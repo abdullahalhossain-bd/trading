@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from scripts import benchmark_speech
 from trading_intelligence.video import speech
 
@@ -45,7 +46,7 @@ def test_explicit_language_skips_detection_and_uses_language_prompt(tmp_path):
             raise AssertionError("explicit language must not trigger auto-detection")
 
     language, prompt = benchmark_speech._resolve_language_and_prompt(
-        FakeModel(), Path(tmp_path) / "sample.wav", "ur", "trading"
+        FakeModel(), tmp_path / "sample.wav", "ur", "trading"
     )
 
     assert language == "ur"

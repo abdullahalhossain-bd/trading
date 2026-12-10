@@ -44,13 +44,13 @@ SUPPORTED_MODELS = {
 WEAK_MODELS_FOR_NON_ENGLISH = {"tiny", "base", "small"}
 
 # Bump whenever ASR behaviour changes so stale checkpoints are never reused.
-ASR_PIPELINE_VERSION = "asr-v3"
-DEFAULT_CHUNK_SECONDS = 300
+ASR_PIPELINE_VERSION = "asr-v4-low-memory"
+DEFAULT_CHUNK_SECONDS = 60
 DEFAULT_PARALLEL_WORKERS = 1
 # Languages the recognizer is allowed to choose from when none is forced.
 # Restricting the set stops Hindi speech from being labelled Urdu (and similar confusions).
 # Pass an empty tuple to disable the restriction (full Whisper auto-detect).
-DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("hi", "en")
+DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("bn", "hi", "ur", "en")
 DEFAULT_DETECTION_SAMPLE_CHUNKS = 6
 DEFAULT_CHUNK_OVERRIDE_THRESHOLD = 0.85
 # Adaptive mode: language is re-detected every N seconds (cut at quiet points) and
@@ -562,7 +562,7 @@ def _transcribe_chunk(
     beam_size: int,
     vad_filter: bool = True,
     prompt_mode: str = "trading",
-    min_available_ram_mb: int = 1536,
+    min_available_ram_mb: int = 512,
     chunk_start_seconds: float | None = None,
     file_language: str | None = None,
     file_language_probability: float = 0.0,

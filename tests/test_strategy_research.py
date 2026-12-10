@@ -1,3 +1,6 @@
+import pytest
+
+from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.strategy_research import (
     analyze_multi_timeframe_structure,
     extract_strategy_hypotheses,
@@ -86,8 +89,6 @@ def test_strategy_hypothesis_requires_ordered_opposing_side_sequence():
 
 
 def test_video_strategy_report_stays_research_only_without_verified_market_evidence():
-    from trading_intelligence.video.strategy_research import build_strategy_research_report
-
     ledger = {
         "schema_version": "video_observation_ledger_v1",
         "records": [
@@ -124,9 +125,6 @@ def test_video_strategy_report_stays_research_only_without_verified_market_evide
 
 
 def test_video_strategy_report_rejects_invalid_input():
-    import pytest
-    from trading_intelligence.video.strategy_research import build_strategy_research_report
-
     with pytest.raises(ValueError):
         build_strategy_research_report({}, video_id=3)
     with pytest.raises(ValueError):

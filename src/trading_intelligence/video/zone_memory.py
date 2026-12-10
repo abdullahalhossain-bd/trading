@@ -129,22 +129,29 @@ def lookup_known_zones(
         return None
     if not isinstance(timeframe, str) or not timeframe.strip():
         return None
-    signature = _geometry_signature(geometry)
-    if signature is None:
+    if _valid_segments(geometry) is None:
         return None
-    key = _identity(symbol, timeframe, signature)
     with _LOCK:
         registry = _read_registry(path)
         # Older records lack verifiable geometry snapshots and are deliberately ignored.
         if registry.get("version") != _MEMORY_VERSION:
             return None
-        entry = registry["entries"].get(key)
-    if not isinstance(entry, dict) or not isinstance(entry.get("zones"), list):
+        entries = registry["entries"]
+    matches = []
+    for key, entry in entries.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("zones"), list):
+            continue
+        if entry.get("symbol") != symbol.strip().upper():
+            continue
+        if entry.get("timeframe") != timeframe.strip().lower():
+            continue
+        if _geometry_matches(entry.get("geometry_segments"), geometry):
+            matches.append((key, entry))
+    # Ambiguous matches are not safe to reuse.
+    if len(matches) != 1:
         return None
-    if not _geometry_matches(entry.get("geometry_segments"), geometry):
-        return None
+    key, entry = matches[0]
     return {**entry, "memory_key": key, "memory_match": "verified_near_geometry"}
-
 
 def remember_zones(
     path: Path,

@@ -22,7 +22,7 @@ Remote Muse calls are capped by `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` (defaul
 - MetaTrader 5 terminal: installed, open, logged in, and connected to the broker. The optional Python `MetaTrader5` package must be installed on Windows.
 - Chart symbol and timeframe: preferably set explicitly in video metadata (the existing `market_context.symbol` and `market_context.timeframe` fields). OCR fallback is accepted only when exactly one symbol and one timeframe are detected.
 - Exchange timezone: set `market_context.exchange_timezone` or top-level `exchange_timezone`. UTC is used as a neutral display fallback; naive timestamps are rejected rather than assigned an assumed timezone.
-- Recording start: populate `Video.recorded_at` with a timezone-aware ISO timestamp. Otherwise the upload-time proxy is used only provisionally.
+- Recording start: prefer `market_context.recording_started_at` or top-level `recording_started_at` as an ISO-8601 timestamp with an explicit offset. A timezone-aware `Video.recorded_at` is also accepted. Otherwise the upload-time proxy is used only provisionally.
 - Frame PTS: the frame timeline must have `mapping_status=mapped` for exact frame-to-candle time alignment. CFR-estimated or unmapped frame times remain provisional.
 
 ## Important limits

@@ -33,7 +33,7 @@ def analyze_frame_market_structure(
 
     closed: list[dict[str, Any]] = []
     excluded_unclosed = 0
-    for index, candle in enumerate(candles):
+    for candle in candles:
         if not isinstance(candle, dict):
             continue
         raw_time = candle.get("open_time", candle.get("timestamp"))

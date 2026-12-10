@@ -19,7 +19,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     class FakeModel:
         def __init__(self, model_size, device, compute_type, **kwargs):
             assert (model_size, device, compute_type) == ("base", "cpu", "int8")
-            assert kwargs == {"cpu_threads": 6, "num_workers": 1}
+            assert kwargs == {"cpu_threads": 6, "num_workers": 2}
 
         def transcribe(self, audio_path, **kwargs):
             assert kwargs["vad_filter"] is True
@@ -44,6 +44,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][1]["language"] == "hi"
     assert result["segments"][1]["chunk_index"] == 1
     assert len(result["chunk_languages"]) == 2
+    assert result["parallel_workers"] == 2
 
 
 def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:
@@ -117,3 +118,9 @@ def test_transcribe_audio_rejects_unsafe_beam_size(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="cpu_threads"):
         speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)
+
+
+
+def test_transcribe_audio_rejects_unsafe_parallel_worker_count(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="parallel_workers"):
+        speech.transcribe_audio(tmp_path / "audio.wav", parallel_workers=5)

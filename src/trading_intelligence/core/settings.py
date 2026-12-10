@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
+    openrouter_muse_model: str = "meta/muse-ember-1.1:free"
 
     @property
     def is_development(self) -> bool:

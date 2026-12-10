@@ -95,7 +95,7 @@ def extract_price_axis_calibration(
     *,
     image_width: int,
     image_height: int,
-    min_confidence: float = 0.75,
+    min_confidence: float = 0.45,
 ) -> dict[str, Any]:
     """Extract right-axis numeric labels from OCR boxes and robustly fit the scale.
 
@@ -211,7 +211,7 @@ def extract_price_axis_calibration(
         fit = calibrate_price_axis_robust(
             anchors,
             inlier_tolerance=tolerance,
-            minimum_inlier_ratio=0.75,
+            minimum_inlier_ratio=0.5,
         )
     except PriceAxisCalibrationError as exc:
         return {
@@ -232,6 +232,13 @@ def extract_price_axis_calibration(
     ]
     if not (all(delta > 0 for delta in inlier_deltas) or all(delta < 0 for delta in inlier_deltas)):
         return {**rejected, "reason": "non_monotonic_inlier_axis"}
+    vertical_coverage = (
+        max(anchor["pixel_y"] for anchor in inlier_anchors)
+        - min(anchor["pixel_y"] for anchor in inlier_anchors)
+    ) / image_height
+    if vertical_coverage < 0.20:
+        return {**rejected, "reason": "insufficient_vertical_axis_coverage"}
+
     normalized = [
         {
             "pixel_y": round(anchor["pixel_y"] / image_height, 5),
@@ -271,6 +278,7 @@ def extract_price_axis_calibration(
             "median_inlier_error": fit["median_inlier_error"],
             "rejected_anchor_indices": fit["rejected_anchor_indices"],
             "mean_ocr_confidence": round(median(item["confidence"] for item in inlier_anchors), 4),
+            "vertical_coverage": round(vertical_coverage, 5),
         },
         "interpretation_status": "unverified_ocr_calibration",
     }

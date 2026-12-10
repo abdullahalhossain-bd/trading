@@ -114,9 +114,7 @@ class _AudioChunkPaths(list[Path]):
 
     def __init__(self, records: list[dict[str, Any]]) -> None:
         super().__init__(Path(item["path"]) for item in records)
-        self.start_seconds = [
-            float(item.get("start_seconds", 0.0)) for item in records
-        ]
+        self.start_seconds = [float(item.get("start_seconds", 0.0)) for item in records]
 
 
 # --------------------------------------------------------------------------- #
@@ -167,7 +165,9 @@ def _decode_audio(path: Path) -> Any:
     try:
         return decode_audio(str(path), sampling_rate=_DETECTION_SAMPLE_RATE)
     except Exception as exc:  # PyAV raises many exception types for bad media
-        raise SpeechRecognitionError(f"Could not decode audio for language detection: {exc}") from exc
+        raise SpeechRecognitionError(
+            f"Could not decode audio for language detection: {exc}"
+        ) from exc
 
 
 def _loudest_windows(audio: Any, count: int) -> list[Any]:
@@ -478,7 +478,9 @@ def _transcribe_chunk_adaptive(
             window_probs.append({})
             continue
         ensure_available_ram(min_available_ram_mb)
-        window_probs.append(_restrict_and_normalize(_window_probabilities(model, windows[0]), hints))
+        window_probs.append(
+            _restrict_and_normalize(_window_probabilities(model, windows[0]), hints)
+        )
     initial = file_language or (hints[0] if hints else None)
     languages, probabilities = _assign_window_languages(
         window_probs, initial_language=initial, switch_threshold=switch_threshold
@@ -651,13 +653,41 @@ def _detect_audio_silence(audio_path: Path) -> tuple[float | None, list[dict[str
     if ffmpeg is None or ffprobe is None:
         return None, []
     try:
-        probe = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path)],
-            check=False, capture_output=True, text=True, timeout=30)
+        probe = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(audio_path),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         duration = float(probe.stdout.strip()) if probe.returncode == 0 else None
-        result = subprocess.run([ffmpeg, "-nostdin", "-hide_banner", "-i", str(audio_path),
-            "-af", "silencedetect=noise=-40dB:d=2", "-f", "null", "-"],
-            check=False, capture_output=True, text=True, timeout=3600)
+        result = subprocess.run(
+            [
+                ffmpeg,
+                "-nostdin",
+                "-hide_banner",
+                "-i",
+                str(audio_path),
+                "-af",
+                "silencedetect=noise=-40dB:d=2",
+                "-f",
+                "null",
+                "-",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=3600,
+        )
     except (OSError, ValueError, subprocess.SubprocessError):
         return None, []
     if result.returncode != 0:
@@ -672,13 +702,17 @@ def _detect_audio_silence(audio_path: Path) -> tuple[float | None, list[dict[str
     return duration, intervals
 
 
-def _speech_coverage_diagnostics(segments: list[dict[str, Any]], duration: float | None,
-                                 silences: list[dict[str, float]]) -> dict[str, Any]:
+def _speech_coverage_diagnostics(
+    segments: list[dict[str, Any]], duration: float | None, silences: list[dict[str, float]]
+) -> dict[str, Any]:
     """Flag long transcript gaps not substantially explained by detected silence."""
     if not duration or duration <= 0:
         return {"available": False, "unexplained_gap_count": 0, "unexplained_gaps": []}
-    valid = [x for x in segments if isinstance(x.get("start_ms"), (int, float))
-             and isinstance(x.get("end_ms"), (int, float))]
+    valid = [
+        x
+        for x in segments
+        if isinstance(x.get("start_ms"), (int, float)) and isinstance(x.get("end_ms"), (int, float))
+    ]
     valid.sort(key=lambda x: x["start_ms"])
     gaps, cursor = [], 0.0
     for item in valid:
@@ -692,16 +726,28 @@ def _speech_coverage_diagnostics(segments: list[dict[str, Any]], duration: float
     unexplained = []
     for start, end in gaps:
         span = end - start
-        silent = sum(max(0.0, min(end, x["end_seconds"]) - max(start, x["start_seconds"]))
-                     for x in silences)
+        silent = sum(
+            max(0.0, min(end, x["end_seconds"]) - max(start, x["start_seconds"])) for x in silences
+        )
         ratio = silent / span
         if ratio < 0.5:
-            unexplained.append({"start_seconds": round(start, 3), "end_seconds": round(end, 3),
-                "duration_seconds": round(span, 3), "detected_silence_ratio": round(ratio, 3)})
-    return {"available": True, "long_gap_threshold_seconds": 20,
+            unexplained.append(
+                {
+                    "start_seconds": round(start, 3),
+                    "end_seconds": round(end, 3),
+                    "duration_seconds": round(span, 3),
+                    "detected_silence_ratio": round(ratio, 3),
+                }
+            )
+    return {
+        "available": True,
+        "long_gap_threshold_seconds": 20,
         "silence_threshold": "-40dB for at least 2 seconds",
-        "unexplained_gap_count": len(unexplained), "unexplained_gaps": unexplained,
-        "review_required": bool(unexplained), "policy": "flag_only_never_auto_fill_or_delete"}
+        "unexplained_gap_count": len(unexplained),
+        "unexplained_gaps": unexplained,
+        "review_required": bool(unexplained),
+        "policy": "flag_only_never_auto_fill_or_delete",
+    }
 
 
 def _merge_overlapping_segments(
@@ -1060,10 +1106,13 @@ def transcribe_audio(
                         while len(futures) < parallel_workers:
                             try:
                                 work_item = next(pending_items)
-                                chunk_index, (
-                                    chunk_path,
-                                    checkpoint_path,
-                                    chunk_start_seconds,
+                                (
+                                    chunk_index,
+                                    (
+                                        chunk_path,
+                                        checkpoint_path,
+                                        chunk_start_seconds,
+                                    ),
                                 ) = work_item
                             except StopIteration:
                                 return
@@ -1136,9 +1185,7 @@ def transcribe_audio(
             language_probability = sum(
                 item["language_probability"] for item in language_observations
             ) / len(language_observations)
-            detected_language = explicit_language or _dominant_language(
-                chunk_results, len(chunks)
-            )
+            detected_language = explicit_language or _dominant_language(chunk_results, len(chunks))
             language_switch_count = sum(
                 int(chunk_results[i].get("language_switches", 0)) for i in range(len(chunks))
             )

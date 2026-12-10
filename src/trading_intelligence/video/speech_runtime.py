@@ -117,7 +117,9 @@ def ensure_available_ram(min_available_ram_mb: int) -> int:
     return available_mb
 
 
-def low_memory_profile(*, requested_chunk_seconds: int, requested_workers: int) -> dict[str, int | bool]:
+def low_memory_profile(
+    *, requested_chunk_seconds: int, requested_workers: int
+) -> dict[str, int | bool]:
     """Choose conservative ASR settings from current host-available memory."""
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
     if available_mb < 1024:

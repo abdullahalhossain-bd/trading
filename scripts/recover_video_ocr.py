@@ -25,6 +25,7 @@ from trading_intelligence.video.sampling import select_chart_ocr_frame_indices
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
+from trading_intelligence.video.zone_candidates import detect_horizontal_zone_candidates
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -148,6 +149,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
 
     ocr_observations = []
     failures = []
+    zone_detection_failures = []
     for frame_index in selected:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
         if not frame_path.is_file():
@@ -155,6 +157,11 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             continue
         try:
             result = analyze_chart_frame(frame_path)
+            try:
+                result[\"zone_detection\"] = detect_horizontal_zone_candidates(frame_path)
+            except Exception as zone_exc:
+                result[\"zone_detection\"] = {\"status\": \"failed\", \"candidate_count\": 0, \"candidates\": []}
+                zone_detection_failures.append({\"frame_index\": frame_index, \"error\": str(zone_exc)[:500]})
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
                 "timestamp_basis": "constant_rate_playback_estimate",
@@ -244,6 +251,32 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             video_id=video_id,
             video_metadata=current_metadata,
         )
+        zone_candidates = [
+            {
+                "frame_index": item.get("frame_index"),
+                "timestamp_ms": item.get("timestamp_ms"),
+                **candidate,
+            }
+            for item in ocr_items
+            for candidate in (
+                (item.get("zone_detection") or {}).get("candidates") or []
+            )
+        ]
+        zone_summary = {
+            "schema_version": "video_zone_candidates_v1",
+            "video_id": video_id,
+            "status": "research_only",
+            "frames_analyzed": len(ocr_items),
+            "candidate_count": len(zone_candidates),
+            "candidates": zone_candidates,
+            "detection_failures": zone_detection_failures[:100],
+            "interpretation_status": "unverified_cv_candidates",
+            "note": "Candidates may be chart gridlines; they are not verified support/resistance zones.",
+        }
+        zone_summary_path = output_dir / "zone_detection.json"
+        write_json_atomic(zone_summary_path, zone_summary)
+        report["chart_evidence"]["horizontal_level_candidate_count"] = len(zone_candidates)
+        report["chart_evidence"]["zone_detection_status"] = "research_only_unverified"
         report_path = output_dir / "strategy_research.json"
         write_json_atomic(report_path, report)
 
@@ -255,6 +288,9 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "ocr_failures": failures[:100],
             "observation_ledger_path": ledger_path.relative_to(storage.root).as_posix(),
             "strategy_research_path": report_path.relative_to(storage.root).as_posix(),
+            "zone_detection_path": zone_summary_path.relative_to(storage.root).as_posix(),
+            "zone_candidate_count": len(zone_candidates),
+            "zone_detection_failure_count": len(zone_detection_failures),
             "completed_at": datetime.now(UTC).isoformat(),
         }
         current_metadata["ocr_recovery"] = recovery
@@ -264,6 +300,12 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
             "observation_count": ledger["observation_count"],
             "counts_by_modality": ledger["counts_by_modality"],
             "market_time_mapping": "not_established",
+        }
+        current_metadata["zone_detection"] = {
+            "status": "research_only_unverified",
+            "path": recovery["zone_detection_path"],
+            "frames_analyzed": len(ocr_items),
+            "candidate_count": len(zone_candidates),
         }
         current_metadata["strategy_research"] = {
             "status": "research_only",

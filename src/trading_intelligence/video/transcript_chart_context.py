@@ -13,7 +13,7 @@ _SWEEP_RE = re.compile(r"\b(?:sweep|swept|sweeping|sweep failure|wick sweep|trad
 _WICK_RE = re.compile(r"\bwick(?:s)?\b", re.I)
 _LIQUIDITY_RE = re.compile(r"\bliquidity\b", re.I)
 _FIB_RE = re.compile(r"\b(?:fib|fibonacci)\b", re.I)
-_FIB_LEVEL_RE = re.compile(r"(?<!\d)(?:0\.0|0\.6|1\.0|60\s*%)(?!\d)", re.I)
+_FIB_LEVEL_RE = re.compile(r"(?<!\d)(?:0(?:\.0)?|0\.6|1\.0|60\s*(?:%|percent))(?!\d)", re.I)
 
 
 def transcript_context_for_frame(

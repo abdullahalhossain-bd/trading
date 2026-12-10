@@ -117,8 +117,18 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     return result
 
 
-def analyze_frame_zones(\n    frame_path: Path, *, model: str, api_key: str, symbol: str = "",\n    timeframe: str = "", memory_path: Path | None = None, video_id: int = 0,\n    frame_index: int = 0,\n) -> dict[str, Any]:
-    """Inspect one frame locally, then request semantic interpretation when configured."""
+def analyze_frame_zones(
+    frame_path: Path,
+    *,
+    model: str,
+    api_key: str,
+    symbol: str = "",
+    timeframe: str = "",
+    memory_path: Path | None = None,
+    video_id: int = 0,
+    frame_index: int = 0,
+) -> dict[str, Any]:
+    """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
     geometry = detect_line_candidates(frame_path)
     result: dict[str, Any] = {
         "frame": frame_path.name,
@@ -129,6 +139,26 @@ def analyze_frame_zones(\n    frame_path: Path, *, model: str, api_key: str, sym
         "chart_context": "",
         "uncertain_items": [],
     }
+    if memory_path is not None and symbol and timeframe:
+        known = lookup_known_zones(
+            memory_path,
+            symbol=symbol,
+            timeframe=timeframe,
+            geometry=geometry,
+        )
+        if known is not None:
+            result.update(
+                {
+                    "ai_status": "reused_from_memory",
+                    "zones": known["zones"],
+                    "chart_context": known.get("chart_context", ""),
+                    "uncertain_items": known.get("uncertain_items", []),
+                    "memory_key": known["memory_key"],
+                    "memory_match": known["memory_match"],
+                    "ai_skip_reason": "reused_known_zone_memory",
+                }
+            )
+            return result
     if geometry["candidate_count"] < 2:
         result["ai_skip_reason"] = "insufficient_line_candidates"
         return result
@@ -139,6 +169,16 @@ def analyze_frame_zones(\n    frame_path: Path, *, model: str, api_key: str, sym
         interpretation = _openrouter_interpret(frame_path, model, api_key)
         result.update(interpretation)
         result["ai_status"] = "sent_and_completed"
+        if memory_path is not None and symbol and timeframe:
+            result["memory_saved"] = remember_zones(
+                memory_path,
+                symbol=symbol,
+                timeframe=timeframe,
+                geometry=geometry,
+                interpretation=result,
+                video_id=video_id,
+                frame_index=frame_index,
+            )
     except Exception as exc:
         result["ai_status"] = "sent_but_failed"
         result["ai_error"] = str(exc)[:400]

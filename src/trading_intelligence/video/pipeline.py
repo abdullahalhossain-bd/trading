@@ -393,7 +393,15 @@ def _process_multimodal_chunk(
                     "symbol": symbol,
                     "timeframe": timeframe,
                     "price_scale_signature": scale_signature,
-                    "zone_model": get_settings().openrouter_zone_model,
+                    "zone_ai_backend": get_settings().video_muse_backend,
+                    "zone_model": (
+                        get_settings().ollama_vision_model
+                        if get_settings().video_muse_backend.lower() == "ollama"
+                        else get_settings().openrouter_zone_model
+                    ),
+                    "ollama_base_url": get_settings().ollama_base_url,
+                    "zone_ai_timeout_seconds": get_settings().video_muse_timeout_seconds,
+                    "zone_ai_budget": get_settings().video_muse_review_max_frames_per_chunk,
                     "chunk_seconds": get_settings().speech_chunk_seconds,
                 },
             )
@@ -1253,6 +1261,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     if settings.video_muse_backend.lower() == "ollama"
                     else settings.openrouter_muse_model,
                     "vision_review_budget": settings.video_muse_review_max_frames_per_chunk,
+                    "ollama_base_url": settings.ollama_base_url,
+                    "vision_timeout_seconds": settings.video_muse_timeout_seconds,
                     "market_structure_version": "smc-internal-external-v1",
                     "market_structure_lookback_bars": 200,
                     "symbol": zone_symbol,

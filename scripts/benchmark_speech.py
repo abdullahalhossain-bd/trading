@@ -9,7 +9,6 @@ import wave
 from pathlib import Path
 from typing import Any
 
-
 MODEL_CHOICES = ("tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo")
 
 

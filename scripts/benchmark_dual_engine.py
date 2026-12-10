@@ -60,7 +60,9 @@ class ResourceSampler:
                     pass
                 self._stop.wait(self.interval_seconds)
 
-        self._thread = threading.Thread(target=sample, name="asr-resource-sampler", daemon=True)
+        self._thread = threading.Thread(
+            target=sample, name="asr-resource-sampler", daemon=True
+        )
         self._thread.start()
         return self
 
@@ -83,7 +85,9 @@ def _reference_metrics(reference_path: Path | None, hypothesis: str) -> dict[str
     }
 
 
-def _write_transcript(path: Path | None, segments: list[dict[str, Any]], offset_seconds: float) -> None:
+def _write_transcript(
+    path: Path | None, segments: list[dict[str, Any]], offset_seconds: float
+) -> None:
     if path is None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -193,7 +197,9 @@ def main() -> int:
 
         whisper_segments = whisper.get("segments") or []
         indic_segments = indic.get("segments") or []
-        whisper_text = " ".join(str(item.get("text") or "").strip() for item in whisper_segments)
+        whisper_text = " ".join(
+            str(item.get("text") or "").strip() for item in whisper_segments
+        )
         indic_text = str(indic.get("transcript_text") or "")
         _write_transcript(args.whisper_output, whisper_segments, args.start_seconds)
         _write_transcript(args.indic_output, indic_segments, args.start_seconds)
@@ -211,8 +217,12 @@ def main() -> int:
                 "language_detected": whisper.get("language"),
                 "languages_detected": whisper.get("languages_detected", []),
                 "transcript_char_count": len(whisper_text),
-                "reference_evaluation": _reference_metrics(args.reference_transcript, whisper_text),
-                "transcript_output": str(args.whisper_output) if args.whisper_output else None,
+                "reference_evaluation": _reference_metrics(
+                    args.reference_transcript, whisper_text
+                ),
+                "transcript_output": (
+                    str(args.whisper_output) if args.whisper_output else None
+                ),
                 "performance": whisper.get("performance", {}),
             },
             "indicconformer": {
@@ -224,17 +234,26 @@ def main() -> int:
                 "candidate_region_count": len(indic.get("candidate_regions", [])),
                 "segment_count": len(indic_segments),
                 "transcript_char_count": len(indic_text),
-                "reference_evaluation": _reference_metrics(args.indic_reference_transcript, indic_text),
-                "transcript_output": str(args.indic_output) if args.indic_output else None,
+                "reference_evaluation": _reference_metrics(
+                    args.indic_reference_transcript, indic_text
+                ),
+                "transcript_output": (
+                    str(args.indic_output) if args.indic_output else None
+                ),
                 "timestamp_precision": indic.get("timestamp_precision"),
             },
             "total_elapsed_seconds": round(total_elapsed, 3),
             "end_to_end_elapsed_seconds": round(extraction_seconds + total_elapsed, 3),
-            "real_time_factor": round(total_elapsed / audio_seconds, 4) if audio_seconds else None,
-            "speed_multiplier": round(audio_seconds / total_elapsed, 3) if total_elapsed else None,
+            "real_time_factor": (
+                round(total_elapsed / audio_seconds, 4) if audio_seconds else None
+            ),
+            "speed_multiplier": (
+                round(audio_seconds / total_elapsed, 3) if total_elapsed else None
+            ),
             "end_to_end_real_time_factor": (
                 round((extraction_seconds + total_elapsed) / audio_seconds, 4)
-                if audio_seconds else None
+                if audio_seconds
+                else None
             ),
             "available_ram_before_mb": round(available_before_mb, 1),
             "minimum_available_ram_mb": (
@@ -242,7 +261,11 @@ def main() -> int:
                 if resources.minimum_available_ram_mb is not None else None
             ),
             "rss_before_mb": round(rss_before_mb, 1),
-            "peak_rss_mb": round(resources.peak_rss_mb, 1) if resources.peak_rss_mb is not None else None,
+            "peak_rss_mb": (
+                round(resources.peak_rss_mb, 1)
+                if resources.peak_rss_mb is not None
+                else None
+            ),
             "resource_sample_count": resources.samples,
             "resource_sample_interval_ms": 100,
             "asr_warnings": whisper.get("asr_warnings", []),

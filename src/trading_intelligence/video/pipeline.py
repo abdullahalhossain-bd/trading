@@ -783,7 +783,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             source_path = storage.resolve_uri(video.storage_uri)
             _progress(session, video_id, "processing", "probe", completed)
 
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
             "probe",
             {"video_sha256": video.sha256},
         )
@@ -805,7 +805,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             sampling_plan = plan_frame_sampling(video.duration_ms)
             _progress(session, video_id, "processing", "extract_frames", completed)
 
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
             "extract_frames",
             {
                 "video_sha256": video.sha256,
@@ -849,7 +849,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             transcription_language = video.language
             _progress(session, video_id, "processing", "transcribe", completed)
 
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
             "transcribe",
             {
                 "video_sha256": video.sha256,
@@ -892,7 +892,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             transcript_records = collect_artifact_records(storage.root, [transcript_path])
             _progress(session, video_id, "processing", "analyze_transcript", completed)
 
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
+        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
             "analyze_transcript",
             {
                 "transcript_sha256": transcript_records[0]["sha256"],

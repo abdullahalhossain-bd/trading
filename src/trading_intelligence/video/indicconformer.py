@@ -27,7 +27,9 @@ def _resolve_num_threads(num_threads: int | None, available_ram_mb: int | None =
     """Resolve automatic threading conservatively from currently available host RAM."""
     if num_threads is not None:
         if not 1 <= num_threads <= 4:
-            raise ValueError("num_threads must be between 1 and 4, or None for automatic selection.")
+            raise ValueError(
+                "num_threads must be between 1 and 4, or None for automatic selection."
+            )
         return num_threads
     if available_ram_mb is None:
         import psutil

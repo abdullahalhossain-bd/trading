@@ -67,7 +67,10 @@ def run_hindi_candidate_pass(
             IndicConformerUnavailableError,
         )
 
-        if isinstance(exc, (IndicConformerInsufficientMemoryError, IndicConformerUnavailableError)):
+        if isinstance(
+            exc,
+            (IndicConformerInsufficientMemoryError, IndicConformerUnavailableError, MemoryError),
+        ):
             return {
                 "status": "unavailable",
                 "reason": str(exc),

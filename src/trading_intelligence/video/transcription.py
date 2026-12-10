@@ -34,7 +34,6 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     session.commit()
 
 
-
 def _validate_transcript(result: dict, audio_duration: float) -> dict:
     """Attach deterministic timestamp and transcript-quality diagnostics."""
     segments = result.get("segments") or []
@@ -74,8 +73,16 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         warnings.append("overlapping_segments")
     if duplicates:
         warnings.append("consecutive_duplicate_segments")
-    logprobs = [float(s["avg_logprob"]) for s in segments if isinstance(s.get("avg_logprob"), (int, float))]
-    no_speech = [float(s["no_speech_prob"]) for s in segments if isinstance(s.get("no_speech_prob"), (int, float))]
+    logprobs = [
+        float(segment["avg_logprob"])
+        for segment in segments
+        if isinstance(segment.get("avg_logprob"), (int, float))
+    ]
+    no_speech = [
+        float(segment["no_speech_prob"])
+        for segment in segments
+        if isinstance(segment.get("no_speech_prob"), (int, float))
+    ]
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
@@ -83,7 +90,9 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
         "mean_avg_logprob": round(sum(logprobs) / len(logprobs), 4) if logprobs else None,
-        "mean_no_speech_probability": round(sum(no_speech) / len(no_speech), 4) if no_speech else None,
+        "mean_no_speech_probability": (
+            round(sum(no_speech) / len(no_speech), 4) if no_speech else None
+        ),
         "warnings": warnings,
     }
     result["quality"] = quality
@@ -131,7 +140,6 @@ def transcribe_video(
             parallel_workers=settings.speech_parallel_workers,
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
-        result = _validate_transcript(result, audio_duration)
         result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

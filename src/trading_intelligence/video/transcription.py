@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import math
+import wave
+
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -49,6 +53,13 @@ def transcribe_video(
         source_path = storage.resolve_uri(video.storage_uri)
         output_dir = storage.root / "processed" / f"video_{video.id}" / "audio"
         audio_path = extract_audio(source_path, output_dir / "speech_16khz_mono.wav")
+        with wave.open(str(audio_path), "rb") as audio_file:
+            audio_duration = audio_file.getnframes() / audio_file.getframerate()
+        audio_metadata_path = audio_path.with_suffix(".metadata.json")
+        try:
+            audio_metadata = json.loads(audio_metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            audio_metadata = None
         settings = get_settings()
         result = transcribe_audio(
             audio_path,
@@ -63,6 +74,7 @@ def transcribe_video(
             parallel_workers=settings.speech_parallel_workers,
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
+        result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except SpeechRecognitionUnavailableError as exc:

@@ -43,6 +43,18 @@ def test_transcribe_audio_supports_no_prompt_and_returns_quality_flags(monkeypat
                 language="en", language_probability=0.91
             )
 
+    import numpy as np
+
+    monkeypatch.setattr(
+        speech,
+        "_decode_audio",
+        lambda _path: np.ones(30 * 16000, dtype=np.float32),
+    )
+    monkeypatch.setattr(
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"en": 1.0},
+    )
     monkeypatch.setattr(
         speech_runtime.psutil,
         "virtual_memory",

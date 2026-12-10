@@ -1,45 +1,30 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
 import shutil
 import subprocess
+import wave
 from pathlib import Path
+from typing import Any
 
 
 class AudioProcessingError(RuntimeError):
     """Raised when FFmpeg cannot extract usable audio."""
 
 
-def extract_audio(
-    video_path: Path,
-    output_path: Path,
-    *,
-    timeout_seconds: int = 3600,
-) -> Path:
-    """Extract the first audio stream as mono 16 kHz PCM WAV."""
-    binary = shutil.which("ffmpeg")
+def _binary(name: str) -> str:
+    binary = shutil.which(name)
     if binary is None:
         raise AudioProcessingError(
-            "ffmpeg was not found on PATH. Install FFmpeg and restart the terminal."
+            f"{name} was not found on PATH. Install FFmpeg and restart the terminal."
         )
+    return binary
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    command = [
-        binary,
-        "-nostdin",
-        "-v",
-        "error",
-        "-i",
-        str(video_path),
-        "-map",
-        "0:a:0",
-        "-vn",
-        "-ac",
-        "1",
-        "-ar",
-        "16000",
-        "-c:a",
-        "pcm_s16le",
-        "-y",
-        str(output_path),
-    ]
+
+def _run(command: list[str], timeout_seconds: int) -> subprocess.CompletedProcess[str]:
     try:
         result = subprocess.run(
             command,
@@ -49,12 +34,285 @@ def extract_audio(
             timeout=timeout_seconds,
         )
     except subprocess.TimeoutExpired as exc:
-        raise AudioProcessingError("FFmpeg audio extraction timed out.") from exc
-
+        raise AudioProcessingError(f"FFmpeg operation timed out after {timeout_seconds}s.") from exc
     if result.returncode != 0:
+        message = result.stderr.strip() or "FFmpeg media operation failed."
+        raise AudioProcessingError(message[-4000:])
+    return result
+
+
+def probe_audio_metadata(video_path: Path, *, timeout_seconds: int = 60) -> dict[str, Any]:
+    """Return source/container duration and original audio-stream metadata."""
+    path = Path(video_path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    result = _run(
+        [
+            _binary("ffprobe"), "-v", "error", "-show_format", "-show_streams",
+            "-of", "json", str(path),
+        ],
+        timeout_seconds,
+    )
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise AudioProcessingError("FFprobe returned invalid JSON.") from exc
+
+    streams = payload.get("streams") or []
+    audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
+    if not audio_streams:
+        raise AudioProcessingError("The source video has no audio stream.")
+
+    def number(value: Any) -> float | None:
+        try:
+            parsed = float(value)
+            return parsed if math.isfinite(parsed) and parsed > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    format_info = payload.get("format") or {}
+    source_duration = number(format_info.get("duration"))
+    stream_metadata = []
+    for stream in audio_streams:
+        stream_metadata.append(
+            {
+                "index": stream.get("index"),
+                "codec_name": stream.get("codec_name"),
+                "codec_long_name": stream.get("codec_long_name"),
+                "sample_rate": stream.get("sample_rate"),
+                "channels": stream.get("channels"),
+                "channel_layout": stream.get("channel_layout"),
+                "sample_fmt": stream.get("sample_fmt"),
+                "bit_rate": stream.get("bit_rate"),
+                "duration": stream.get("duration"),
+                "language": (stream.get("tags") or {}).get("language"),
+                "title": (stream.get("tags") or {}).get("title"),
+                "disposition": stream.get("disposition"),
+            }
+        )
+    audio_duration = max(
+        (number(stream.get("duration")) or source_duration or 0.0 for stream in audio_streams),
+        default=0.0,
+    )
+    if audio_duration <= 0:
+        raise AudioProcessingError("FFprobe could not determine a valid audio duration.")
+    return {
+        "source": str(path),
+        "container": format_info.get("format_name"),
+        "source_duration_seconds": source_duration,
+        "audio_duration_seconds": audio_duration,
+        "audio_stream_count": len(audio_streams),
+        "audio_streams": stream_metadata,
+        "selected_audio_stream_index": audio_streams[0].get("index"),
+    }
+
+
+def _wav_info(path: Path) -> dict[str, Any]:
+    try:
+        with wave.open(str(path), "rb") as wav:
+            frames = wav.getnframes()
+            rate = wav.getframerate()
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+    except (wave.Error, OSError) as exc:
+        raise AudioProcessingError(f"Extracted audio is not a readable PCM WAV: {exc}") from exc
+    if frames <= 0 or rate <= 0:
+        raise AudioProcessingError("FFmpeg produced an empty or invalid WAV stream.")
+    return {
+        "duration_seconds": frames / rate,
+        "sample_rate_hz": rate,
+        "channels": channels,
+        "sample_width_bytes": width,
+        "frames": frames,
+    }
+
+
+def _detect_silence(path: Path, *, timeout_seconds: int) -> dict[str, Any]:
+    result = _run(
+        [
+            _binary("ffmpeg"), "-nostdin", "-hide_banner", "-i", str(path),
+            "-vn", "-af", "volumedetect", "-f", "null", "-",
+        ],
+        timeout_seconds,
+    )
+    output = result.stderr
+    match = re.search(r"mean_volume:\\s*(-?inf|[-+]?\\d+(?:\\.\\d+)?)\\s*dB", output)
+    peak = re.search(r"max_volume:\\s*(-?inf|[-+]?\\d+(?:\\.\\d+)?)\\s*dB", output)
+    mean_value = match.group(1) if match else None
+    peak_value = peak.group(1) if peak else None
+    if mean_value in {"-inf", None} or peak_value == "-inf":
+        raise AudioProcessingError("Extracted audio is silent (no measurable audio energy).")
+    return {"mean_volume_db": mean_value, "max_volume_db": peak_value}
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def extract_audio(
+    video_path: Path,
+    output_path: Path,
+    *,
+    timeout_seconds: int = 3600,
+    expected_duration_seconds: float | None = None,
+    duration_tolerance_seconds: float = 2.0,
+    metadata_path: Path | None = None,
+) -> Path:
+    """Extract one verified 16 kHz mono PCM WAV and persist source audio metadata.
+
+    FFmpeg decodes the selected source stream directly into the final ASR format;
+    it never creates an intermediate lossy audio file. Original codec/stream metadata
+    is retained in a sidecar JSON document.
+    """
+    video_path, output_path = Path(video_path), Path(output_path)
+    metadata = probe_audio_metadata(video_path, timeout_seconds=min(timeout_seconds, 120))
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_name(output_path.stem + ".partial.wav")
+    temporary_path.unlink(missing_ok=True)
+    try:
+        _run(
+            [
+                _binary("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-i", str(video_path), "-map", "0:a:0", "-vn", "-sn", "-dn",
+                "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
+                "-f", "wav", "-y", str(temporary_path),
+            ],
+            timeout_seconds,
+        )
+        wav_info = _wav_info(temporary_path)
+        expected = expected_duration_seconds or metadata["audio_duration_seconds"]
+        difference = abs(wav_info["duration_seconds"] - expected)
+        tolerance = max(duration_tolerance_seconds, expected * 0.002)
+        if difference > tolerance:
+            raise AudioProcessingError(
+                "Extracted audio duration mismatch: "
+                f"expected {expected:.3f}s, got {wav_info['duration_seconds']:.3f}s "
+                f"(tolerance {tolerance:.3f}s)."
+            )
+        volume = _detect_silence(temporary_path, timeout_seconds=timeout_seconds)
+        temporary_path.replace(output_path)
+        metadata.update(
+            {
+                "extracted": wav_info,
+                "duration_difference_seconds": round(difference, 6),
+                "silence_check": volume,
+                "output_sha256": _sha256(output_path),
+                "output_path": str(output_path),
+                "output_codec": "pcm_s16le",
+                "output_sample_rate_hz": 16000,
+                "output_channels": 1,
+            }
+        )
+        sidecar = metadata_path or output_path.with_suffix(".metadata.json")
+        _write_json_atomic(sidecar, metadata)
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
         output_path.unlink(missing_ok=True)
-        message = result.stderr.strip() or "FFmpeg audio extraction failed."
-        raise AudioProcessingError(message)
-    if not output_path.is_file() or output_path.stat().st_size == 0:
-        raise AudioProcessingError("FFmpeg produced an empty audio file.")
+        raise
     return output_path
+
+
+def extract_audio_chunks(
+    video_path: Path,
+    output_dir: Path,
+    *,
+    chunk_seconds: int = 300,
+    timeout_seconds: int = 3600,
+    duration_tolerance_seconds: float = 2.0,
+) -> dict[str, Any]:
+    """Extract persistent, independently verifiable WAV chunks; valid chunks resume."""
+    if not 30 <= chunk_seconds <= 1800:
+        raise ValueError("chunk_seconds must be between 30 and 1800.")
+    video_path, output_dir = Path(video_path), Path(output_dir)
+    metadata = probe_audio_metadata(video_path)
+    duration = float(metadata["audio_duration_seconds"])
+    source_hash = _sha256(video_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = output_dir / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        manifest = {}
+    compatible = manifest.get("source_sha256") == source_hash and manifest.get(
+        "chunk_seconds"
+    ) == chunk_seconds
+    completed = dict(manifest.get("chunks") or {}) if compatible else {}
+    chunks = []
+    count = math.ceil(duration / chunk_seconds)
+    for index in range(count):
+        start = index * chunk_seconds
+        expected = min(chunk_seconds, duration - start)
+        target = output_dir / f"audio_{index:05d}.wav"
+        key = str(index)
+        previous = completed.get(key) or {}
+        valid = (
+            target.is_file()
+            and previous.get("sha256") == _sha256(target)
+            and abs(float(previous.get("duration_seconds", 0)) - expected)
+            <= max(duration_tolerance_seconds, expected * 0.002)
+        )
+        if not valid:
+            target.unlink(missing_ok=True)
+            temporary = target.with_name(target.stem + ".partial.wav")
+            temporary.unlink(missing_ok=True)
+            _run(
+                [
+                    _binary("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-i", str(video_path), "-ss", str(start), "-t", str(expected),
+                    "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
+                    "-c:a", "pcm_s16le", "-f", "wav", "-y", str(temporary),
+                ],
+                timeout_seconds,
+            )
+            info = _wav_info(temporary)
+            if abs(info["duration_seconds"] - expected) > max(
+                duration_tolerance_seconds, expected * 0.002
+            ):
+                temporary.unlink(missing_ok=True)
+                raise AudioProcessingError(f"Audio chunk {index} duration mismatch.")
+            _detect_silence(temporary, timeout_seconds=timeout_seconds)
+            temporary.replace(target)
+            previous = {
+                "start_seconds": start,
+                "duration_seconds": info["duration_seconds"],
+                "sha256": _sha256(target),
+                "status": "completed",
+            }
+            completed[key] = previous
+            _write_json_atomic(
+                manifest_path,
+                {
+                    "source_sha256": source_hash,
+                    "source_duration_seconds": duration,
+                    "chunk_seconds": chunk_seconds,
+                    "total_chunks": count,
+                    "chunks": completed,
+                },
+            )
+        chunks.append({"index": index, "path": str(target), **previous})
+    total_extracted = sum(float(item["duration_seconds"]) for item in chunks)
+    tolerance = max(duration_tolerance_seconds, duration * 0.002)
+    if abs(total_extracted - duration) > tolerance:
+        raise AudioProcessingError(
+            f"Audio chunks cover {total_extracted:.3f}s but source audio duration is {duration:.3f}s."
+        )
+    return {
+        "status": "completed",
+        "source_sha256": source_hash,
+        "source_duration_seconds": duration,
+        "total_chunks": count,
+        "completed_chunks": len(chunks),
+        "chunks": chunks,
+        "manifest_path": str(manifest_path),
+    }

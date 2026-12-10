@@ -74,6 +74,8 @@ def test_dual_engine_passes_only_detected_hindi_regions(tmp_path: Path) -> None:
     assert captured["num_threads"] is None
     assert result["status"] == "completed"
     assert result["segments"][0]["engine"] == "indic-test"
+    assert result["alignment_summary"]["matched_windows"] == 1
+    assert result["alignment_summary"]["automatic_merges"] == 0
 
 
 def test_dual_engine_reports_memory_guard_without_failing_whisper() -> None:

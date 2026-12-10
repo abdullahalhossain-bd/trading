@@ -76,7 +76,6 @@ def test_build_report_is_diagnostic_only_and_groups_rejection_samples() -> None:
     assert "Zone Memory reuse" in report["warning"]
 
 
-
 def test_diagnostics_expose_conflicting_ocr_values_on_one_axis_row() -> None:
     result = diagnose_record(
         _record(

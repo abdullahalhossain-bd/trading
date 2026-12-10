@@ -182,13 +182,8 @@ def transcribe_audio(
         raise ValueError("cpu_threads must be between 1 and 8.")
     if not 1 <= parallel_workers <= 12:
         raise ValueError("parallel_workers must be between 1 and 12.")
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as exc:
-        raise SpeechRecognitionUnavailableError(
-            'Speech dependencies are missing. Install with: pip install -e ".[speech]"'
-        ) from exc
-
+    if not _ASR_ADMISSION.acquire(timeout=60):
+        raise SpeechRecognitionError("ASR admission timed out waiting for the bounded worker slot.")
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
             chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
@@ -242,12 +237,13 @@ def transcribe_audio(
                 )
 
             if pending:
-                model = WhisperModel(
+                model = _get_model(
                     model_size,
                     device=device,
                     compute_type=compute_type,
                     cpu_threads=cpu_threads,
-                    num_workers=parallel_workers,
+                    parallel_workers=parallel_workers,
+                    min_available_ram_mb=min_available_ram_mb,
                 )
                 with ThreadPoolExecutor(max_workers=parallel_workers) as executor:
                     futures = {
@@ -259,6 +255,7 @@ def transcribe_audio(
                             chunk_seconds,
                             language=language,
                             beam_size=beam_size,
+                            vad_filter=vad_filter,
                         ): (chunk_index, checkpoint_path)
                         for chunk_index, (chunk_path, checkpoint_path) in pending.items()
                     }
@@ -308,6 +305,8 @@ def transcribe_audio(
                 all_segments.extend(result["segments"])
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
+    finally:
+        _ASR_ADMISSION.release()
 
     return {
         "language": detected_language or "unknown",
@@ -315,5 +314,6 @@ def transcribe_audio(
         "chunk_languages": language_observations,
         "recognition_guidance": "trading_terminology_prompt_v1",
         "parallel_workers": parallel_workers,
+        "vad_filter": vad_filter,
         "segments": all_segments,
     }

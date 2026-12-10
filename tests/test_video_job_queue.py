@@ -82,6 +82,7 @@ def test_claim_lease_heartbeat_and_expired_lease_recovery():
         with Session(engine) as session:
             video = _create_video(session)
             job, _ = enqueue_video_processing(session, video.id)
+            job.available_at = now - timedelta(seconds=1)
             session.commit()
             job_id = job.id
 
@@ -154,6 +155,7 @@ def test_retry_delay_and_terminal_failure_after_max_attempts():
         with Session(engine) as session:
             video = _create_video(session)
             job, _ = enqueue_video_processing(session, video.id, max_attempts=1)
+            job.available_at = now - timedelta(seconds=1)
             session.commit()
             job_id = job.id
 
@@ -217,7 +219,9 @@ def test_concurrent_workers_cannot_claim_the_same_job(tmp_path):
     try:
         with Session(engine) as session:
             video = _create_video(session)
-            enqueue_video_processing(session, video.id)
+            job, _ = enqueue_video_processing(session, video.id)
+            now = datetime.now(UTC)
+            job.available_at = now - timedelta(seconds=1)
             session.commit()
 
         barrier = Barrier(3)
@@ -229,7 +233,7 @@ def test_concurrent_workers_cannot_claim_the_same_job(tmp_path):
                     session,
                     worker_id,
                     lease_seconds=60,
-                    now=datetime(2026, 12, 10, 6, 0, tzinfo=UTC),
+                    now=now,
                 )
                 return job.id if job else None
 

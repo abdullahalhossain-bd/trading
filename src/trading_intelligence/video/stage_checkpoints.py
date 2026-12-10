@@ -16,8 +16,6 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 
 
-
-
 def write_json_atomic(path: Path, payload: Any) -> None:
     """Durably write JSON beside its destination, then atomically replace it."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,6 +40,7 @@ def write_json_atomic(path: Path, payload: Any) -> None:
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
 
 def fingerprint_for(stage_name: str, inputs: dict[str, Any]) -> str:
     payload = json.dumps(

@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     speech_parallel_workers: int = Field(default=2, ge=1, le=12)
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
     video_parallel_workers: int = Field(default=2, ge=1, le=12)
+    openrouter_api_key: str = ""
+    openrouter_zone_model: str = "meta/muse-ember-1.1:free"
 
     @property
     def is_development(self) -> bool:

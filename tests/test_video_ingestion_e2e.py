@@ -452,7 +452,7 @@ def test_real_mkv_mov_silent_and_variable_frame_rate_media_are_validated(
                 probe = response.json()["metadata_json"]["media_probe"]
                 assert probe["has_audio"] is has_audio
                 assert probe["duration_ms"] > 0
-                assert probe["fps"] > 0
+                assert probe["video"]["fps"] > 0
                 results.append(response.json())
 
         assert len({item["id"] for item in results}) == 4

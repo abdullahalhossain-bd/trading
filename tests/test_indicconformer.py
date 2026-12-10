@@ -1,9 +1,14 @@
 from argparse import ArgumentTypeError
 from pathlib import Path
+import time
 
 import pytest
 
-from scripts.benchmark_indicconformer import evaluate_reference, parse_thread_sweep
+from scripts.benchmark_indicconformer import (
+    _PeakMemorySampler,
+    evaluate_reference,
+    parse_thread_sweep,
+)
 from trading_intelligence.video.indicconformer import transcribe_hindi
 
 
@@ -40,3 +45,15 @@ def test_reference_evaluation_uses_human_reference() -> None:
     assert metrics["wer"] == 0
     assert metrics["cer"] == 0
     assert metrics["reference_type"] == "user_supplied_human_reviewed_transcript"
+
+
+
+def test_peak_memory_sampler_records_process_and_system_memory() -> None:
+    with _PeakMemorySampler(interval_seconds=0.01) as sampler:
+        time.sleep(0.03)
+
+    assert sampler.sample_count >= 2
+    assert sampler.peak_rss_mb is not None
+    assert sampler.peak_rss_mb > 0
+    assert sampler.minimum_available_ram_mb is not None
+    assert sampler.minimum_available_ram_mb > 0

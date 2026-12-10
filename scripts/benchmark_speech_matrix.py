@@ -102,7 +102,9 @@ def main() -> int:
     results = []
     with tempfile.TemporaryDirectory(prefix="tip_asr_matrix_") as temp_dir:
         audio_path = Path(temp_dir) / "benchmark_16khz_mono.wav"
+        extraction_started = time.perf_counter()
         extract_audio(args.video_or_audio, audio_path)
+        audio_extraction_seconds = time.perf_counter() - extraction_started
         for chunk, beam, thread_count, worker_count, vad in itertools.product(
             chunk_sizes, beam_sizes, cpu_threads, workers, vad_modes
         ):
@@ -139,6 +141,7 @@ def main() -> int:
                 "parallel_workers": worker_count,
                 "vad": vad,
                 "audio_seconds": round(audio_seconds, 3),
+                "audio_extraction_seconds": round(audio_extraction_seconds, 3),
                 "elapsed_seconds": round(elapsed, 3),
                 "model_load_seconds": result.get("performance", {}).get("model_load_seconds"),
                 "inference_seconds": result.get("performance", {}).get("inference_seconds"),
@@ -173,6 +176,7 @@ def main() -> int:
             "cpu_logical_count": psutil.cpu_count(logical=True),
             "total_ram_mb": round(psutil.virtual_memory().total / (1024 * 1024), 1),
         },
+        "audio_extraction_seconds": round(audio_extraction_seconds, 3),
         "configurations_tested": len(results),
         "results": sorted(results, key=lambda item: item["rtf"]),
         "selection_note": (

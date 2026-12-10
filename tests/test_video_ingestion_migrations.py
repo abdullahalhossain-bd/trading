@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, inspect, select
+from sqlalchemy import create_engine, inspect, text
 
 from trading_intelligence.core.settings import get_settings
 
@@ -37,7 +37,7 @@ def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(monkey
             }.issubset(stage_columns)
             with engine.connect() as connection:
                 slots = connection.execute(
-                    select(inspect(engine).get_columns("video_worker_slots")[0]["name"])
+                    text("SELECT slot_number FROM video_worker_slots ORDER BY slot_number")
                 ).all()
             assert len(slots) == 4
         finally:

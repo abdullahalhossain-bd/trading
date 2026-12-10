@@ -96,8 +96,11 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
                 .where(
                     VideoEvent.video_id == video_id,
                     VideoEvent.event_type.in_(
-                        ["visual_change_candidate", "scene_change_candidate",
-                         "chart_viewport_shift_candidate"]
+                        [
+                            "visual_change_candidate",
+                            "scene_change_candidate",
+                            "chart_viewport_shift_candidate",
+                        ]
                     ),
                 )
                 .order_by(VideoEvent.timestamp_ms)
@@ -205,8 +208,11 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
                 .where(
                     VideoEvent.video_id == video_id,
                     VideoEvent.event_type.in_(
-                        ["visual_change_candidate", "scene_change_candidate",
-                         "chart_viewport_shift_candidate"]
+                        [
+                            "visual_change_candidate",
+                            "scene_change_candidate",
+                            "chart_viewport_shift_candidate",
+                        ]
                     ),
                 )
                 .order_by(VideoEvent.timestamp_ms)
@@ -264,9 +270,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
                 **candidate,
             }
             for item in ocr_items
-            for candidate in (
-                (item.get("zone_detection") or {}).get("candidates") or []
-            )
+            for candidate in ((item.get("zone_detection") or {}).get("candidates") or [])
         ]
         probable_gridlines = [
             {
@@ -275,9 +279,7 @@ def recover_video_ocr(video_id: int, *, max_frames: int = 800, dry_run: bool = F
                 **candidate,
             }
             for item in ocr_items
-            for candidate in (
-                (item.get("zone_detection") or {}).get("probable_gridlines") or []
-            )
+            for candidate in ((item.get("zone_detection") or {}).get("probable_gridlines") or [])
         ]
         zone_summary = {
             "schema_version": "video_zone_candidates_v1",
@@ -358,11 +360,13 @@ def main() -> None:
     parser.add_argument("--max-frames", type=int, default=800)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(
-        recover_video_ocr(args.video_id, max_frames=args.max_frames, dry_run=args.dry_run),
-        ensure_ascii=False,
-        indent=2,
-    ))
+    print(
+        json.dumps(
+            recover_video_ocr(args.video_id, max_frames=args.max_frames, dry_run=args.dry_run),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -93,9 +93,7 @@ def build_strategy_research_report(
             "passed"
             if visually_verified_calibration_frames
             else (
-                "review_required"
-                if calibrated_frames
-                else "blocked_missing_calibrated_price_axis"
+                "review_required" if calibrated_frames else "blocked_missing_calibrated_price_axis"
             )
         ),
         "strategy_rule_validation": (
@@ -126,9 +124,7 @@ def build_strategy_research_report(
         "evidence_counts": dict(sorted(modality_counts.items())),
         "transcript_analysis": {
             "segment_count": transcript_analysis["segment_count"],
-            "review_required_segment_count": transcript_analysis[
-                "review_required_segment_count"
-            ],
+            "review_required_segment_count": transcript_analysis["review_required_segment_count"],
             "terminology_counts": transcript_analysis["terminology_counts"],
             "trade_event_candidates": transcript_analysis["trade_event_candidates"],
             "candidate_count": transcript_analysis["trade_event_candidate_count"],

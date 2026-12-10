@@ -120,7 +120,6 @@ def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
         speech.transcribe_audio(tmp_path / "audio.wav", cpu_threads=0)
 
 
-
 def test_transcribe_audio_rejects_unsafe_parallel_worker_count(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="parallel_workers"):
         speech.transcribe_audio(tmp_path / "audio.wav", parallel_workers=13)

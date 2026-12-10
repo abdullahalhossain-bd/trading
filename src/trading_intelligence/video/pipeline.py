@@ -480,6 +480,7 @@ def _process_multimodal_chunk(
                     _market_timestamp_iso(source_metadata.get("release_timestamp"))
                     or _market_timestamp_iso(source_metadata.get("timestamp"))
                     or _market_timestamp_iso(source_metadata.get("published_at"))
+                    or _market_timestamp_iso(market_video.source.created_at)
                     or _market_timestamp_iso(market_video.created_at)
                 ),
                 "exchange_timezone": (

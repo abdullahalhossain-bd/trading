@@ -879,6 +879,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "beam_size": settings.speech_beam_size,
                 "cpu_threads": settings.speech_cpu_threads,
                 "parallel_workers": settings.speech_parallel_workers,
+                "vad_filter": settings.speech_vad_filter,
+                "min_available_ram_mb": settings.speech_min_available_ram_mb,
                 "chunk_seconds": settings.speech_chunk_seconds,
             },
         )

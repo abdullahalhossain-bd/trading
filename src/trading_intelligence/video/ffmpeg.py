@@ -124,7 +124,7 @@ def extract_frames(
         raise ValueError("fps must be between 0.01 and 2.0.")
     if not 1 <= max_frames <= 5000:
         raise ValueError("max_frames must be between 1 and 5000.")
-    if timeout_seconds < 1:
+    if timeout_seconds is not None and timeout_seconds < 1:
         raise ValueError("timeout_seconds must be positive.")
     if not 1 <= chunk_frames <= 1000:
         raise ValueError("chunk_frames must be between 1 and 1000.")
@@ -132,6 +132,8 @@ def extract_frames(
     settings = get_settings()
     timeout = settings.video_ffmpeg_timeout_seconds if timeout_seconds is None else timeout_seconds
     thread_count = settings.video_ffmpeg_threads if threads is None else threads
+    if timeout < 1:
+        raise ValueError("timeout_seconds must be positive.")
     if thread_count < 1 or thread_count > 16:
         raise ValueError("threads must be between 1 and 16.")
 

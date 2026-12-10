@@ -20,6 +20,17 @@ from trading_intelligence.video.speech import (
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 
 
+def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> None:
+    """Persist chunk-level progress so API clients can poll it while ASR runs."""
+    metadata = dict(video.metadata_json or {})
+    transcription = dict(metadata.get("transcription") or {})
+    transcription["chunk_progress"] = progress
+    metadata["transcription"] = transcription
+    video.metadata_json = metadata
+    session.commit()
+
+
+
 def transcribe_video(
     video_id: int,
     session: Session,
@@ -51,6 +62,7 @@ def transcribe_video(
             beam_size=settings.speech_beam_size,
             cpu_threads=settings.speech_cpu_threads,
             parallel_workers=settings.speech_parallel_workers,
+            progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

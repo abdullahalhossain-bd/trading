@@ -120,13 +120,14 @@ def _transcribe_chunk(
     *,
     language: str | None,
     beam_size: int,
+    vad_filter: bool = True,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
     segments_iter, info = model.transcribe(
         str(chunk_path),
         language=language,
         beam_size=beam_size,
-        vad_filter=True,
+        vad_filter=vad_filter,
         word_timestamps=False,
         initial_prompt=TRADING_TERMINOLOGY_PROMPT,
         condition_on_previous_text=False,
@@ -165,6 +166,8 @@ def transcribe_audio(
     cpu_threads: int = 6,
     parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    vad_filter: bool = True,
+    min_available_ram_mb: int = 768,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
 
@@ -182,8 +185,11 @@ def transcribe_audio(
         raise ValueError("cpu_threads must be between 1 and 8.")
     if not 1 <= parallel_workers <= 12:
         raise ValueError("parallel_workers must be between 1 and 12.")
-    if not _ASR_ADMISSION.acquire(timeout=60):
-        raise SpeechRecognitionError("ASR admission timed out waiting for the bounded worker slot.")
+    if min_available_ram_mb < 256:
+        raise ValueError("min_available_ram_mb must be at least 256.")
+    from trading_intelligence.video.speech_runtime import acquire_asr_slot, get_whisper_model, release_asr_slot
+
+    acquire_asr_slot()
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
             chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
@@ -200,6 +206,7 @@ def transcribe_audio(
                         "chunk_seconds": chunk_seconds,
                         "beam_size": beam_size,
                         "cpu_threads": cpu_threads,
+                        "vad_filter": vad_filter,
                         "prompt_version": "trading_terminology_prompt_v1",
                     },
                     sort_keys=True,
@@ -237,7 +244,7 @@ def transcribe_audio(
                 )
 
             if pending:
-                model = _get_model(
+                model = get_whisper_model(
                     model_size,
                     device=device,
                     compute_type=compute_type,
@@ -306,7 +313,7 @@ def transcribe_audio(
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
-        _ASR_ADMISSION.release()
+        release_asr_slot()
 
     return {
         "language": detected_language or "unknown",

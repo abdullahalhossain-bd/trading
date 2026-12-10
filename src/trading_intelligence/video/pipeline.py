@@ -417,6 +417,7 @@ def _run_multimodal_chunks(
         "scene_change_candidate",
         "chart_viewport_shift_candidate",
         "chart_ocr_observation",
+        "chart_zone_observation",
     )
     factory = get_session_factory()
     with factory() as session:

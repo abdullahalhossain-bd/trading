@@ -133,6 +133,7 @@ def analyze_frame_zones(
     memory_path: Path | None = None,
     video_id: int = 0,
     frame_index: int = 0,
+    price_scale_signature: str = "",
 ) -> dict[str, Any]:
     """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
     geometry = detect_line_candidates(frame_path)
@@ -151,6 +152,7 @@ def analyze_frame_zones(
             symbol=symbol,
             timeframe=timeframe,
             geometry=geometry,
+            price_scale_signature=price_scale_signature,
         )
         if known is not None:
             result.update(
@@ -184,6 +186,7 @@ def analyze_frame_zones(
                 interpretation=result,
                 video_id=video_id,
                 frame_index=frame_index,
+                price_scale_signature=price_scale_signature,
             )
     except Exception as exc:
         result["ai_status"] = "sent_but_failed"

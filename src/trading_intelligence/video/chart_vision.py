@@ -35,7 +35,11 @@ def _configure_tesseract(pytesseract: Any) -> str:
     candidates = [
         os.getenv("TESSERACT_CMD"),
         shutil.which("tesseract"),
-        str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"),
+        str(
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            / "Tesseract-OCR"
+            / "tesseract.exe"
+        ),
         str(
             Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
             / "Tesseract-OCR"
@@ -43,7 +47,11 @@ def _configure_tesseract(pytesseract: Any) -> str:
         ),
     ]
     executable = next(
-        (str(Path(candidate)) for candidate in candidates if candidate and Path(candidate).is_file()),
+        (
+            str(Path(candidate))
+            for candidate in candidates
+            if candidate and Path(candidate).is_file()
+        ),
         None,
     )
     if executable is None:

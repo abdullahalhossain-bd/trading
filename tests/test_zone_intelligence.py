@@ -11,7 +11,7 @@ def test_zone_analysis_keeps_local_geometry_when_api_key_is_missing(monkeypatch,
     )
 
     result = zone_intelligence.analyze_frame_zones(
-        frame, model="meta/muse-ember-1.1:free", api_key=""
+        frame, model="meta/muse-ember-1.1:free", api_key="", backend="openrouter"
     )
 
     assert result["geometry"]["candidate_count"] == 4
@@ -39,7 +39,7 @@ def test_zone_analysis_records_structured_ai_zones(monkeypatch, tmp_path) -> Non
     )
 
     result = zone_intelligence.analyze_frame_zones(
-        frame, model="meta/muse-ember-1.1:free", api_key="test-key"
+        frame, model="meta/muse-ember-1.1:free", api_key="test-key", backend="openrouter"
     )
 
     assert result["ai_status"] == "sent_and_completed"
@@ -365,3 +365,69 @@ def test_zone_memory_never_reuses_without_price_axis_calibration(tmp_path) -> No
         frame_index=1,
     )
     assert lookup_known_zones(path, symbol="EURUSD", timeframe="5m", geometry=geometry) is None
+
+
+def test_zone_analysis_uses_local_ollama_without_api_key(monkeypatch, tmp_path) -> None:
+    frame = tmp_path / "frame_000002.jpg"
+    frame.write_bytes(b"image")
+    expected = {
+        "zones": [{"kind": "resistance", "name": "Resistance", "confidence": 0.88}],
+        "chart_context": "Price rejected a visible horizontal level.",
+        "uncertain_items": [],
+    }
+    calls = {}
+    monkeypatch.setattr(
+        zone_intelligence,
+        "detect_line_candidates",
+        lambda _path: {"candidate_count": 3, "segments": []},
+    )
+    monkeypatch.setattr(
+        zone_intelligence,
+        "_ollama_interpret",
+        lambda path, model, base_url, timeout: (
+            calls.update(
+                path=path, model=model, base_url=base_url, timeout=timeout
+            )
+            or expected
+        ),
+    )
+
+    result = zone_intelligence.analyze_frame_zones(
+        frame,
+        model="qwen3-vl:8b",
+        api_key="",
+        ollama_base_url="https://example.trycloudflare.com",
+        timeout_seconds=37,
+    )
+
+    assert result["ai_status"] == "sent_and_completed"
+    assert result["ai_provider"] == "ollama"
+    assert result["zones"] == expected["zones"]
+    assert calls == {
+        "path": frame,
+        "model": "qwen3-vl:8b",
+        "base_url": "https://example.trycloudflare.com",
+        "timeout": 37,
+    }
+
+
+def test_zone_analysis_respects_ai_review_budget(monkeypatch, tmp_path) -> None:
+    frame = tmp_path / "frame_000003.jpg"
+    frame.write_bytes(b"image")
+    monkeypatch.setattr(
+        zone_intelligence,
+        "detect_line_candidates",
+        lambda _path: {"candidate_count": 3, "segments": []},
+    )
+    monkeypatch.setattr(
+        zone_intelligence,
+        "_ollama_interpret",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("AI budget must be enforced")),
+    )
+
+    result = zone_intelligence.analyze_frame_zones(
+        frame, model="qwen3-vl:8b", api_key="", allow_ai=False
+    )
+
+    assert result["ai_status"] == "not_sent"
+    assert result["ai_skip_reason"] == "ai_review_budget_exhausted"

@@ -61,9 +61,7 @@ def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
             setattr(existing, field, getattr(event, field))
         return existing
 
-    existing = session.scalar(
-        select(VideoEvent).where(VideoEvent.idempotency_key == key)
-    )
+    existing = session.scalar(select(VideoEvent).where(VideoEvent.idempotency_key == key))
     if existing is not None:
         return update_existing(existing)
 
@@ -73,9 +71,7 @@ def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
             session.flush()
         return event
     except IntegrityError:
-        existing = session.scalar(
-            select(VideoEvent).where(VideoEvent.idempotency_key == key)
-        )
+        existing = session.scalar(select(VideoEvent).where(VideoEvent.idempotency_key == key))
         if existing is None:
             raise
         return update_existing(existing)
@@ -937,9 +933,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
             frame_count = int((extraction or {}).get("frame_count") or 0)
             fps = float((extraction or {}).get("fps") or 1.0)
-            frame_dir = (
-                storage.root / str((extraction or {}).get("output_dir") or "")
-            ).resolve()
+            frame_dir = (storage.root / str((extraction or {}).get("output_dir") or "")).resolve()
             if not frame_count or not frame_dir.is_dir():
                 raise ValueError("Frame extraction produced no usable frames.")
             frame_records = collect_artifact_records(storage.root, [frame_dir])

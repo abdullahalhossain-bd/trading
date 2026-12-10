@@ -226,7 +226,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                             )
                         ).all()
                     )
-                    == 6
+                    == 7
                 )
     finally:
         app.dependency_overrides.clear()

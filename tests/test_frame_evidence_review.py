@@ -1,3 +1,4 @@
+from datetime import datetime
 from pathlib import Path
 
 from trading_intelligence.video import frame_evidence_review as review_module
@@ -115,8 +116,8 @@ def test_mt5_provider_normalizes_timestamp_and_volume() -> None:
     provider = MetaTrader5HistoricalCandleProvider(adapter=adapter)
     rows = provider.fetch_candles(
         symbol="XAUUSD",
-        start_utc=__import__("datetime").datetime.fromisoformat("2026-12-10T10:00:00+00:00"),
-        end_utc=__import__("datetime").datetime.fromisoformat("2026-12-10T10:05:00+00:00"),
+        start_utc=datetime.fromisoformat("2026-12-10T10:00:00+00:00"),
+        end_utc=datetime.fromisoformat("2026-12-10T10:05:00+00:00"),
         timeframe="M5",
     )
 

@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from trading_intelligence.core.settings import get_settings
@@ -626,6 +626,22 @@ def _run_multimodal_chunks(
         return []
     factory = get_session_factory()
     with factory() as session:
+        # Remove legacy pre-checkpoint events once; all new events have deterministic keys.
+        session.execute(
+            delete(VideoEvent).where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.idempotency_key.is_(None),
+                VideoEvent.event_type.in_(
+                    {
+                        "visual_change_candidate",
+                        "scene_change_candidate",
+                        "chart_viewport_shift_candidate",
+                        "chart_ocr_observation",
+                        "chart_zone_observation",
+                    }
+                ),
+            )
+        )
         video = session.get(Video, video_id)
         if video is not None:
             metadata = dict(video.metadata_json or {})

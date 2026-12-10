@@ -77,10 +77,13 @@ def build_strategy_research_report(
 
     transcript_analysis = analyze_transcript(speech_segments)
     metadata = dict(video_metadata or {})
+    alignment_window = metadata.get("knowledge_alignment_window_ms", 5000)
+    if type(alignment_window) is not int:
+        alignment_window = 5000
     trading_knowledge = build_knowledge_context(
         speech_segments,
         visual_records,
-        alignment_window_ms=int(metadata.get("knowledge_alignment_window_ms", 5000)),
+        alignment_window_ms=alignment_window,
     )
     market_time = metadata.get("market_time_mapping") or {}
     market_time_verified = (

@@ -317,13 +317,9 @@ def test_configured_two_worker_slots_allow_two_distinct_jobs(tmp_path):
             expected_ids = {first_job.id, second_job.id}
 
         with Session(engine) as session:
-            first = claim_next_video_job(
-                session, "worker-a", max_concurrent_jobs=2, now=now
-            )
+            first = claim_next_video_job(session, "worker-a", max_concurrent_jobs=2, now=now)
         with Session(engine) as session:
-            second = claim_next_video_job(
-                session, "worker-b", max_concurrent_jobs=2, now=now
-            )
+            second = claim_next_video_job(session, "worker-b", max_concurrent_jobs=2, now=now)
 
         assert first is not None and second is not None
         assert {first.id, second.id} == expected_ids

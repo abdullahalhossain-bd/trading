@@ -16,6 +16,7 @@ from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProce
 from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.storage import (
+    InsufficientStorageError,
     UnsupportedVideoTypeError,
     VideoStorage,
     VideoStorageError,
@@ -161,6 +162,9 @@ def import_youtube_video(
     except VideoTooLargeError as exc:
         session.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except InsufficientStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
     except VideoStorageError as exc:
         session.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc

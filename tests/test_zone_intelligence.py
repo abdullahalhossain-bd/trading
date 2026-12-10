@@ -74,15 +74,18 @@ def test_zone_memory_reuses_only_matching_symbol_timeframe_and_geometry(tmp_path
         interpretation=interpretation, video_id=1, frame_index=10,
     )
     reused = lookup_known_zones(
-        memory_path, symbol="EURUSD", timeframe="5m", geometry=geometry
+        memory_path, symbol="EURUSD", timeframe="5m", geometry=geometry,
+        price_scale_signature="calibration-v1",
     )
     assert reused is not None
     assert reused["zones"] == interpretation["zones"]
     assert lookup_known_zones(
-        memory_path, symbol="GBPUSD", timeframe="5m", geometry=geometry
+        memory_path, symbol="GBPUSD", timeframe="5m", geometry=geometry,
+        price_scale_signature="calibration-v1",
     ) is None
     assert lookup_known_zones(
-        memory_path, symbol="EURUSD", timeframe="15m", geometry=geometry
+        memory_path, symbol="EURUSD", timeframe="15m", geometry=geometry,
+        price_scale_signature="calibration-v1",
     ) is None
 
 
@@ -165,10 +168,18 @@ def test_zone_memory_reuses_small_endpoint_jitter_but_not_different_geometry(tmp
         ]
     }
     reused = lookup_known_zones(
-        path, symbol="EURUSD", timeframe="5m", geometry=slightly_shifted
+        path, symbol="EURUSD", timeframe="5m", geometry=slightly_shifted,
+        price_scale_signature="calibration-v1",
     )
     assert reused is not None
     assert reused["memory_match"] == "verified_near_geometry"
+    assert lookup_known_zones(
+        path,
+        symbol="EURUSD",
+        timeframe="5m",
+        geometry=slightly_shifted,
+        price_scale_signature="different-calibration",
+    ) is None
 
     materially_different = {
         "segments": [
@@ -177,7 +188,8 @@ def test_zone_memory_reuses_small_endpoint_jitter_but_not_different_geometry(tmp
         ]
     }
     assert lookup_known_zones(
-        path, symbol="EURUSD", timeframe="5m", geometry=materially_different
+        path, symbol="EURUSD", timeframe="5m", geometry=materially_different,
+        price_scale_signature="calibration-v1",
     ) is None
 
 
@@ -202,13 +214,16 @@ def test_zone_memory_fails_closed_for_missing_extra_or_ambiguous_lines(tmp_path)
         {"x1": 0.2, "y1": 0.5, "x2": 0.8, "y2": 0.5, "angle_degrees": 0.0}
     ]}
     assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry=missing_line
+        path, symbol="BTCUSD", timeframe="15m", geometry=missing_line,
+        price_scale_signature="calibration-v1",
     ) is None
     assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry=extra_line
+        path, symbol="BTCUSD", timeframe="15m", geometry=extra_line,
+        price_scale_signature="calibration-v1",
     ) is None
     assert lookup_known_zones(
-        path, symbol="BTCUSD", timeframe="15m", geometry={"segments": []}
+        path, symbol="BTCUSD", timeframe="15m", geometry={"segments": []},
+        price_scale_signature="calibration-v1",
     ) is None
 
 
@@ -238,5 +253,6 @@ def test_zone_memory_requires_unique_geometry_match(tmp_path) -> None:
     path.write_text(json.dumps(registry), encoding="utf-8")
 
     assert lookup_known_zones(
-        path, symbol="XAUUSD", timeframe="1h", geometry=geometry
+        path, symbol="XAUUSD", timeframe="1h", geometry=geometry,
+        price_scale_signature="calibration-v1",
     ) is None

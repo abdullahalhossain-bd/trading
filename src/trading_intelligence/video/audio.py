@@ -204,9 +204,9 @@ def extract_audio(
             or wav_info["sample_width_bytes"] != 2
         ):
             raise AudioProcessingError("Extracted WAV must be 16 kHz mono 16-bit PCM.")
-        expected = expected_duration_seconds or metadata["audio_duration_seconds"]
+        expected = expected_duration_seconds or metadata["source_duration_seconds"] or metadata["audio_duration_seconds"]
         difference = abs(wav_info["duration_seconds"] - expected)
-        tolerance = max(duration_tolerance_seconds, expected * 0.002)
+        tolerance = max(duration_tolerance_seconds, expected * 0.0005)
         if difference > tolerance:
             raise AudioProcessingError(
                 "Extracted audio duration mismatch: "
@@ -248,7 +248,7 @@ def extract_audio_chunks(
         raise ValueError("chunk_seconds must be between 30 and 1800.")
     video_path, output_dir = Path(video_path), Path(output_dir)
     metadata = probe_audio_metadata(video_path)
-    duration = float(metadata["audio_duration_seconds"])
+    duration = float(metadata["source_duration_seconds"] or metadata["audio_duration_seconds"])
     source_hash = _sha256(video_path)
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = output_dir / "manifest.json"
@@ -320,7 +320,7 @@ def extract_audio_chunks(
             )
         chunks.append({"index": index, "path": str(target), **previous})
     total_extracted = sum(float(item["duration_seconds"]) for item in chunks)
-    tolerance = max(duration_tolerance_seconds, duration * 0.002)
+    tolerance = max(duration_tolerance_seconds, duration * 0.0005)
     if abs(total_extracted - duration) > tolerance:
         raise AudioProcessingError(
             "Audio chunks cover "

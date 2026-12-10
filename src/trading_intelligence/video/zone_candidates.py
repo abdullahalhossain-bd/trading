@@ -3,6 +3,7 @@
 This is a computer-vision proposal stage, not semantic support/resistance
 classification. Candidates remain unverified and must never authorize trading.
 """
+
 from __future__ import annotations
 
 import math
@@ -34,17 +35,13 @@ def _split_probable_gridline_runs(
             for pos in range(index, run_end)
         ]
         mean_spacing = sum(spacings) / len(spacings)
-        if (
-            min_spacing <= mean_spacing <= max_spacing
-            and (max(spacings) - min(spacings)) <= max(2.0, mean_spacing * 0.12)
+        if min_spacing <= mean_spacing <= max_spacing and (max(spacings) - min(spacings)) <= max(
+            2.0, mean_spacing * 0.12
         ):
             flagged.update(range(index, run_end + 1))
             # Extend while the next interval remains consistent with this run.
             while run_end + 1 < len(ordered):
-                next_spacing = (
-                    ordered[run_end + 1]["center_y_px"]
-                    - ordered[run_end]["center_y_px"]
-                )
+                next_spacing = ordered[run_end + 1]["center_y_px"] - ordered[run_end]["center_y_px"]
                 run_spacings = [
                     ordered[pos + 1]["center_y_px"] - ordered[pos]["center_y_px"]
                     for pos in range(index, run_end)
@@ -106,9 +103,7 @@ def detect_horizontal_zone_candidates(
     try:
         import cv2
     except ImportError as exc:
-        raise RuntimeError(
-            "Install OpenCV to run chart zone candidate detection."
-        ) from exc
+        raise RuntimeError("Install OpenCV to run chart zone candidate detection.") from exc
 
     image = cv2.imread(str(frame_path), cv2.IMREAD_GRAYSCALE)
     if image is None:
@@ -163,9 +158,11 @@ def detect_horizontal_zone_candidates(
     groups: list[list[dict[str, float]]] = []
     tolerance = max(3.0, height * cluster_fraction)
     for line in horizontal:
-        if groups and abs(
-            line["y"] - sum(value["y"] for value in groups[-1]) / len(groups[-1])
-        ) <= tolerance:
+        if (
+            groups
+            and abs(line["y"] - sum(value["y"] for value in groups[-1]) / len(groups[-1]))
+            <= tolerance
+        ):
             groups[-1].append(line)
         else:
             groups.append([line])
@@ -189,9 +186,7 @@ def detect_horizontal_zone_candidates(
         ink_coverage_ratio = covered_length / max(1.0, span)
         coverage_ratio = span / max(1, x1 - x0)
         min_contiguous_length = (x1 - x0) * min_line_fraction
-        longest_contiguous_run = max(
-            (end - start for start, end in merged), default=0.0
-        )
+        longest_contiguous_run = max((end - start for start, end in merged), default=0.0)
         # Dotted/crosshair lines can produce many short Hough fragments whose
         # combined span looks long. Require at least one genuinely long,
         # contiguous run before promoting a group to a price-level candidate.
@@ -203,9 +198,7 @@ def detect_horizontal_zone_candidates(
             dashed_like_group_count += 1
             continue
         confidence = min(0.65, 0.25 + 0.2 * min(len(group), 3) + 0.2 * coverage_ratio)
-        continuity_ratio = _longest_dark_run_ratio(
-            image, center_y=round(y), x0=x0, x1=x1
-        )
+        continuity_ratio = _longest_dark_run_ratio(image, center_y=round(y), x0=x0, x1=x1)
         candidate = {
             "candidate_id": len(candidates) + len(probable_overlays) + 1,
             "kind": "horizontal_price_level_candidate",
@@ -234,9 +227,7 @@ def detect_horizontal_zone_candidates(
         else:
             candidates.append(candidate)
 
-    candidates, probable_gridlines = _split_probable_gridline_runs(
-        candidates, image_height=height
-    )
+    candidates, probable_gridlines = _split_probable_gridline_runs(candidates, image_height=height)
     return {
         "status": "candidates_found" if candidates else "no_candidates",
         "candidate_count": len(candidates),
@@ -264,15 +255,9 @@ def detect_horizontal_zone_candidates(
                 "Regular spacing is only a gridline heuristic; true price levels "
                 "may also be regular."
             ),
-            (
-                "Irregular gridlines and UI separators may still be detected "
-                "as candidates."
-            ),
+            ("Irregular gridlines and UI separators may still be detected as candidates."),
             "This detector does not classify support, resistance, supply, or demand.",
-            (
-                "No price value is assigned without independently verified "
-                "axis calibration."
-            ),
+            ("No price value is assigned without independently verified axis calibration."),
             (
                 "Candidates and probable gridlines require human visual review "
                 "and market-data corroboration."

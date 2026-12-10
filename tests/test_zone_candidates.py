@@ -10,8 +10,7 @@ def _fake_cv2(monkeypatch, lines, *, shape=(240, 240), dashed_pixels=False):
     x0, x1 = int(shape[1] * 0.03), int(shape[1] * 0.94)
     if lines is not None:
         row_positions = {
-            int(round((entry[0][1] + entry[0][3]) / 2)) + int(shape[0] * 0.10)
-            for entry in lines
+            int(round((entry[0][1] + entry[0][3]) / 2)) + int(shape[0] * 0.10) for entry in lines
         }
         for row_y in row_positions:
             if dashed_pixels:
@@ -29,9 +28,7 @@ def _fake_cv2(monkeypatch, lines, *, shape=(240, 240), dashed_pixels=False):
     monkeypatch.setitem(__import__("sys").modules, "cv2", fake_cv2)
 
 
-def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(
-    monkeypatch, tmp_path
-):
+def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(monkeypatch, tmp_path):
     lines = np.array(
         [
             [[10, 50, 180, 50]],
@@ -50,15 +47,11 @@ def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(
     assert result["probable_gridline_count"] == 0
     assert result["probable_overlay_count"] == 0
     assert result["interpretation_status"] == "unverified_cv_candidates"
-    assert all(
-        item["status"] == "requires_visual_review" for item in result["candidates"]
-    )
+    assert all(item["status"] == "requires_visual_review" for item in result["candidates"])
     assert all(item["confidence"] <= 0.65 for item in result["candidates"])
 
 
-def test_regularly_spaced_levels_are_flagged_not_silently_discarded(
-    monkeypatch, tmp_path
-):
+def test_regularly_spaced_levels_are_flagged_not_silently_discarded(monkeypatch, tmp_path):
     # Four levels separated by 35 px in the 240 px frame.
     lines = np.array(
         [
@@ -85,9 +78,7 @@ def test_regularly_spaced_levels_are_flagged_not_silently_discarded(
     )
 
 
-def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(
-    monkeypatch, tmp_path
-):
+def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(monkeypatch, tmp_path):
     _fake_cv2(monkeypatch, None)
 
     result = detect_horizontal_zone_candidates(tmp_path / "frame.jpg")
@@ -98,9 +89,7 @@ def test_detect_horizontal_zone_candidates_returns_empty_for_gridless_frame(
     assert result["status"] == "no_candidates"
 
 
-def test_sparse_dashed_horizontal_runs_are_not_promoted_to_candidates(
-    monkeypatch, tmp_path
-):
+def test_sparse_dashed_horizontal_runs_are_not_promoted_to_candidates(monkeypatch, tmp_path):
     lines = np.array(
         [
             [[10, 50, 25, 50]],
@@ -120,9 +109,7 @@ def test_sparse_dashed_horizontal_runs_are_not_promoted_to_candidates(
     assert result["dashed_like_group_count"] == 1
 
 
-def test_low_continuity_horizontal_overlay_is_kept_out_of_zone_candidates(
-    monkeypatch, tmp_path
-):
+def test_low_continuity_horizontal_overlay_is_kept_out_of_zone_candidates(monkeypatch, tmp_path):
     lines = np.array(
         [
             [[10, 50, 180, 50]],
@@ -137,7 +124,6 @@ def test_low_continuity_horizontal_overlay_is_kept_out_of_zone_candidates(
     assert result["candidate_count"] == 0
     assert result["probable_overlay_count"] == 1
     assert (
-        result["probable_overlays"][0]["status"]
-        == "probable_overlay_or_gridline_requires_review"
+        result["probable_overlays"][0]["status"] == "probable_overlay_or_gridline_requires_review"
     )
     assert result["probable_overlays"][0]["pixel_continuity_ratio"] < 0.30

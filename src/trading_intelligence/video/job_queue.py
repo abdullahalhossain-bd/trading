@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.mixins import utc_now
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.video_worker_slot import VideoWorkerSlot
 
 PIPELINE_VERSION = "video-pipeline-v1"
 
@@ -111,6 +112,7 @@ def claim_next_video_job(
     worker_id: str,
     *,
     lease_seconds: int = 300,
+    max_concurrent_jobs: int | None = None,
     now: datetime | None = None,
 ) -> VideoProcessingJob | None:
     """Atomically claim one queued or expired-lease job across worker processes."""
@@ -119,6 +121,47 @@ def claim_next_video_job(
     if lease_seconds < 5:
         raise ValueError("lease_seconds must be at least 5.")
     current = now or datetime.now(UTC)
+    max_slots = max_concurrent_jobs or get_settings().video_job_max_concurrent
+    if not 1 <= max_slots <= 4:
+        raise ValueError("max_concurrent_jobs must be between 1 and 4.")
+
+    try:
+        with session.begin_nested():
+            for slot_number in range(1, max_slots + 1):
+                if session.get(VideoWorkerSlot, slot_number) is None:
+                    session.add(VideoWorkerSlot(slot_number=slot_number))
+            session.flush()
+    except IntegrityError:
+        pass
+
+    slot_eligible = or_(
+        VideoWorkerSlot.lease_owner.is_(None),
+        and_(
+            VideoWorkerSlot.lease_expires_at.is_not(None),
+            VideoWorkerSlot.lease_expires_at <= current,
+        ),
+    )
+    candidate_slot = (
+        select(VideoWorkerSlot.slot_number)
+        .where(VideoWorkerSlot.slot_number <= max_slots, slot_eligible)
+        .order_by(VideoWorkerSlot.slot_number)
+        .limit(1)
+        .scalar_subquery()
+    )
+    slot_number = session.execute(
+        update(VideoWorkerSlot)
+        .where(VideoWorkerSlot.slot_number == candidate_slot, slot_eligible)
+        .values(
+            lease_owner=worker_id,
+            lease_expires_at=current + timedelta(seconds=lease_seconds),
+            heartbeat_at=current,
+        )
+        .returning(VideoWorkerSlot.slot_number)
+    ).scalar_one_or_none()
+    if slot_number is None:
+        session.rollback()
+        return None
+
     eligible = _eligible_job_clause(current)
     candidate_id = (
         select(VideoProcessingJob.id)
@@ -150,8 +193,16 @@ def claim_next_video_job(
         .returning(VideoProcessingJob.id)
     )
     job_id = session.execute(statement).scalar_one_or_none()
+    if job_id is None:
+        session.execute(
+            update(VideoWorkerSlot)
+            .where(VideoWorkerSlot.slot_number == slot_number, VideoWorkerSlot.lease_owner == worker_id)
+            .values(lease_owner=None, lease_expires_at=None, heartbeat_at=None)
+        )
+        session.commit()
+        return None
     session.commit()
-    return session.get(VideoProcessingJob, job_id) if job_id is not None else None
+    return session.get(VideoProcessingJob, job_id)
 
 
 def heartbeat_video_job(
@@ -175,8 +226,16 @@ def heartbeat_video_job(
             lease_expires_at=current + timedelta(seconds=lease_seconds),
         )
     )
+    slot_result = session.execute(
+        update(VideoWorkerSlot)
+        .where(VideoWorkerSlot.lease_owner == worker_id)
+        .values(
+            heartbeat_at=current,
+            lease_expires_at=current + timedelta(seconds=lease_seconds),
+        )
+    )
     session.commit()
-    return result.rowcount == 1
+    return result.rowcount == 1 and slot_result.rowcount == 1
 
 
 def retry_delay_seconds(
@@ -220,6 +279,12 @@ def complete_video_job(
             result_json=result_json or {},
         )
     )
+    if result.rowcount == 1:
+        session.execute(
+            update(VideoWorkerSlot)
+            .where(VideoWorkerSlot.lease_owner == worker_id)
+            .values(lease_owner=None, lease_expires_at=None, heartbeat_at=None)
+        )
     session.commit()
     return result.rowcount == 1
 
@@ -261,5 +326,10 @@ def fail_video_job(
         job.finished_at = None
     else:
         job.finished_at = current
+    session.execute(
+        update(VideoWorkerSlot)
+        .where(VideoWorkerSlot.lease_owner == worker_id)
+        .values(lease_owner=None, lease_expires_at=None, heartbeat_at=None)
+    )
     session.commit()
     return job.status

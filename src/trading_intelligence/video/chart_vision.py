@@ -25,9 +25,9 @@ _SYMBOLS = {
     "USOIL": "USOIL",
     "WTI": "USOIL",
 }
-_SYMBOL_PATTERN = re.compile(r"\\b(" + "|".join(_SYMBOLS) + r")\\b", re.IGNORECASE)
-_TIMEFRAME_PATTERN = re.compile(r"\\b(M1|M5|M15|M30|H1|H4|D1|W1)\\b", re.IGNORECASE)
-_PRICE_PATTERN = re.compile(r"(?<![A-Z])\\d{1,6}[.,]\\d{1,5}(?!\\d)")
+_SYMBOL_PATTERN = re.compile(r"\b(" + "|".join(_SYMBOLS) + r")\b", re.IGNORECASE)
+_TIMEFRAME_PATTERN = re.compile(r"\b(M1|M5|M15|M30|H1|H4|D1|W1)\b", re.IGNORECASE)
+_PRICE_PATTERN = re.compile(r"(?<![A-Z])\d{1,6}[.,]\d{1,5}(?!\d)")
 
 
 def _configure_tesseract(pytesseract: Any) -> str:
@@ -35,9 +35,9 @@ def _configure_tesseract(pytesseract: Any) -> str:
     candidates = [
         os.getenv("TESSERACT_CMD"),
         shutil.which("tesseract"),
-        str(Path(os.environ.get("ProgramFiles", r"C:\\Program Files")) / "Tesseract-OCR" / "tesseract.exe"),
+        str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tesseract-OCR" / "tesseract.exe"),
         str(
-            Path(os.environ.get("ProgramFiles(x86)", r"C:\\Program Files (x86)"))
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
             / "Tesseract-OCR"
             / "tesseract.exe"
         ),
@@ -81,17 +81,17 @@ def _extract_chart_fields(text: str) -> dict[str, Any]:
             prices.append(numeric)
 
     labels = {
-        "buy": bool(re.search(r"\\bBUY\\b", normalized)),
-        "sell": bool(re.search(r"\\bSELL\\b", normalized)),
-        "entry": bool(re.search(r"\\bENTRY\\b", normalized)),
-        "stop_loss": bool(re.search(r"\\b(SL|STOP\\s*LOSS)\\b", normalized)),
-        "take_profit": bool(re.search(r"\\b(TP|TAKE\\s*PROFIT)\\b", normalized)),
-        "break_even": bool(re.search(r"\\b(BE|BREAK\\s*EVEN)\\b", normalized)),
+        "buy": bool(re.search(r"\bBUY\b", normalized)),
+        "sell": bool(re.search(r"\bSELL\b", normalized)),
+        "entry": bool(re.search(r"\bENTRY\b", normalized)),
+        "stop_loss": bool(re.search(r"\b(SL|STOP\s*LOSS)\b", normalized)),
+        "take_profit": bool(re.search(r"\b(TP|TAKE\s*PROFIT)\b", normalized)),
+        "break_even": bool(re.search(r"\b(BE|BREAK\s*EVEN)\b", normalized)),
     }
     indicators = [
         name
         for name in ("RSI", "MACD", "EMA", "SMA", "VWAP", "BOLLINGER", "ATR", "STOCH")
-        if re.search(rf"\\b{name}\\b", normalized)
+        if re.search(rf"\b{name}\b", normalized)
     ]
     return {
         "symbols": symbols,

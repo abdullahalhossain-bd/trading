@@ -745,6 +745,8 @@ def _process_multimodal_chunk(
                         map_normalized_y_to_price(frame_calibration, value)
                         for value in y_values
                     ]
+                    zone["price_axis_candidates"] = mapped
+                    zone["price_axis_mapping_status"] = "requires_visual_review"
                     mapped_zones.append(
                         {
                             "zone_name": zone.get("name"),

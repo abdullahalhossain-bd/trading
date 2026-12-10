@@ -20,3 +20,9 @@ def test_refine_segments_keeps_raw_text_and_adds_display_text() -> None:
     result = refine_segments(segments, trading_terms=True)
     assert result[0]["text"] == "गोल्ड बुलिश है"
     assert result[0]["display_text"] == "gold bullish है"
+
+def test_normalize_variants_observed_in_indicconformer_output() -> None:
+    source = "स्केलपिंग और स्ट्रक्शन मापिंग में फके मूव"
+    assert normalize_trading_terms(source) == (
+        "scalping और structure mapping में fake move"
+    )

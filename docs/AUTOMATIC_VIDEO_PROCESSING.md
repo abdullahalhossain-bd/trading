@@ -41,6 +41,41 @@ job/outbox and a separate worker process.
 
 See VIDEO_INGESTION_RELIABILITY_PLAN.md for the complete five-phase acceptance plan.
 
+## Resource and storage safety
+
+The worker uses a database-backed slot table to enforce a global maximum number
+of active video jobs across worker processes. The default is one active job.
+Configure `VIDEO_JOB_MAX_CONCURRENT` between 1 and 4. The worker also restricts
+its CPU affinity to the configured logical CPU set and FFmpeg frame extraction
+uses a bounded thread count and timeout.
+
+A cross-platform RSS guard monitors the worker and its child processes. If the
+combined resident memory exceeds `VIDEO_JOB_MAX_RAM_MB`, it terminates the worker;
+the job lease is deliberately left to expire so another worker can recover it.
+This is a polling guard, not a substitute for an operating-system/container hard
+memory limit. For production deployments, also set the service/container memory
+and CPU quotas.
+
+Uploads check free disk space before writing and before each streamed chunk.
+YouTube downloads check the disk reserve before download starts. Processing
+checks the original source SHA-256 before using it and checks the disk reserve
+before starting. Missing/corrupt originals are terminal failures; temporary
+disk pressure is retryable. FFmpeg extraction is bounded by
+`VIDEO_FFMPEG_THREADS` and `VIDEO_FFMPEG_TIMEOUT_SECONDS`.
+
+Storage cleanup is dry-run by default:
+
+    python -m trading_intelligence.video.storage_maintenance --older-than-hours 24
+
+Apply only after reviewing the report:
+
+    python -m trading_intelligence.video.storage_maintenance --older-than-hours 24 --apply
+
+Unreferenced original videos are reported but are not deleted unless the
+operator explicitly adds `--include-unreferenced-sources`. Existing videos'
+processing directories and directories belonging to jobs with an active lease
+are preserved.
+
 ## Explicit downstream gates
 
 The URL-only worker does **not** yet have enough information to run the

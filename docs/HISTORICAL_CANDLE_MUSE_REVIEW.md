@@ -11,10 +11,13 @@ For OCR frames whose price-axis calibration is rejected or still requires visual
 5. Sends the actual frame image, OCR right-axis candidates, rejection reason, and candle context to the configured OpenRouter vision model (Muse by default) when the frame is ambiguous.
 6. Stores the review result inside the OCR observation payload. Candle and Muse results never overwrite OCR prices, create ground truth, authorize calibration, or permit Zone Memory reuse.
 
+Remote Muse calls are capped by `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` (default 5), sampled deterministically across the OCR-selected frames. Set it to 0 to disable remote Muse review. Candle lookup still runs for eligible frames; a candle-provider outage is recorded and does not block Muse review.
+
 ## Configuration and prerequisites
 
 - `OPENROUTER_API_KEY`: existing OpenRouter secret setting. Keep the real key in local `.env`; never commit it.
 - `OPENROUTER_ZONE_MODEL`: existing model setting; defaults to `meta/muse-ember-1.1:free`. The same configured model is used for ambiguous-frame review.
+- `VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK`: maximum remote Muse calls per multimodal chunk (default 5; 0 disables remote review).
 - MetaTrader 5 terminal: installed, open, logged in, and connected to the broker. The optional Python `MetaTrader5` package must be installed on Windows.
 - Chart symbol and timeframe: preferably set explicitly in video metadata (the existing `market_context.symbol` and `market_context.timeframe` fields). OCR fallback is accepted only when exactly one symbol and one timeframe are detected.
 - Exchange timezone: set `market_context.exchange_timezone` or top-level `exchange_timezone`. UTC is used as a neutral display fallback; naive timestamps are rejected rather than assigned an assumed timezone.

@@ -183,13 +183,6 @@ def extract_price_axis_calibration(
         for index in range(len(anchors) - 1)
     ):
         return {**rejected, "reason": "axis_labels_too_close"}
-    deltas = [
-        anchors[index + 1]["price"] - anchors[index]["price"]
-        for index in range(len(anchors) - 1)
-    ]
-    if not (all(delta > 0 for delta in deltas) or all(delta < 0 for delta in deltas)):
-        return {**rejected, "reason": "non_monotonic_axis_labels"}
-
     price_span = max(item["price"] for item in anchors) - min(
         item["price"] for item in anchors
     )
@@ -215,6 +208,16 @@ def extract_price_axis_calibration(
         for index, anchor in enumerate(anchors)
         if index not in fit["rejected_anchor_indices"]
     ]
+    inlier_anchors.sort(key=lambda item: item["pixel_y"])
+    inlier_deltas = [
+        inlier_anchors[index + 1]["price"] - inlier_anchors[index]["price"]
+        for index in range(len(inlier_anchors) - 1)
+    ]
+    if not (
+        all(delta > 0 for delta in inlier_deltas)
+        or all(delta < 0 for delta in inlier_deltas)
+    ):
+        return {**rejected, "reason": "non_monotonic_inlier_axis"}
     normalized = [
         {
             "pixel_y": round(anchor["pixel_y"] / image_height, 5),

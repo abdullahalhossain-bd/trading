@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     speech_parallel_workers: int = Field(default=2, ge=1, le=12)
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
     video_parallel_workers: int = Field(default=2, ge=1, le=12)
+    video_job_lease_seconds: int = Field(default=300, ge=5, le=3600)
+    video_job_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
+    video_job_max_attempts: int = Field(default=3, ge=1, le=10)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
 

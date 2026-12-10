@@ -56,7 +56,9 @@ def test_detect_horizontal_zone_candidates_groups_repeated_horizontal_lines(
     assert all(item["confidence"] <= 0.65 for item in result["candidates"])
 
 
-def test_regularly_spaced_levels_are_flagged_not_silently_discarded(monkeypatch, tmp_path):
+def test_regularly_spaced_levels_are_flagged_not_silently_discarded(
+    monkeypatch, tmp_path
+):
     # Four levels separated by 35 px in the 240 px frame.
     lines = np.array(
         [

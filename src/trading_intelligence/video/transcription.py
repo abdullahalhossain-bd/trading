@@ -31,7 +31,6 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     session.commit()
 
 
-
 def transcribe_video(
     video_id: int,
     session: Session,

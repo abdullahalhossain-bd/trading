@@ -15,7 +15,6 @@ def test_automatic_video_pipeline_declares_ordered_media_stages_and_gates() -> N
     assert len(STAGES) == len(set(STAGES))
 
 
-
 def test_one_hour_video_is_partitioned_into_twelve_five_minute_chunks() -> None:
     from trading_intelligence.video.pipeline import _build_chunk_ranges
 

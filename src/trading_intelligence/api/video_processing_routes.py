@@ -8,11 +8,14 @@ from trading_intelligence.database.models.video import Video
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video.job_queue import enqueue_video_processing
+from trading_intelligence.video.stage_checkpoints import get_stage_snapshot
 
 router = APIRouter(prefix="/api/v1/videos", tags=["video-processing"])
 
 
-def _job_payload(job: VideoProcessingJob | None) -> dict | None:
+def _job_payload(
+    job: VideoProcessingJob | None, session: Session | None = None
+) -> dict | None:
     if job is None:
         return None
     return {
@@ -26,6 +29,7 @@ def _job_payload(job: VideoProcessingJob | None) -> dict | None:
         "lease_expires_at": (job.lease_expires_at.isoformat() if job.lease_expires_at else None),
         "last_error": job.last_error,
         "result": job.result_json or {},
+        "stages": get_stage_snapshot(session, job.id) if session is not None else [],
         "created_at": job.created_at.isoformat(),
         "updated_at": job.updated_at.isoformat(),
         "finished_at": job.finished_at.isoformat() if job.finished_at else None,
@@ -75,7 +79,7 @@ def get_video_processing_status(video_id: int, session: Session = Depends(get_db
         "video_id": video_id,
         "video_status": video.status,
         "processing": state,
-        "job": _job_payload(job),
+        "job": _job_payload(job, session),
         "observation_ledger": metadata.get("observation_ledger"),
     }
 
@@ -85,4 +89,4 @@ def get_video_job_status(job_id: int, session: Session = Depends(get_db)) -> dic
     job = session.get(VideoProcessingJob, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Video processing job not found.")
-    return _job_payload(job) or {}
+    return _job_payload(job, session) or {}

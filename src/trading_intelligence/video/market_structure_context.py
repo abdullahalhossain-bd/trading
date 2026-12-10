@@ -14,6 +14,7 @@ def analyze_frame_market_structure(
     frame_time_utc: str,
     timeframe_seconds: int,
     dealing_range: dict[str, Any] | None = None,
+    fibonacci_anchors: dict[str, Any] | None = None,
     lookback_bars: int = 200,
     market_time_exact: bool = False,
 ) -> dict[str, Any]:
@@ -65,6 +66,7 @@ def analyze_frame_market_structure(
             "as_of_timestamp": as_of.isoformat(),
             "closed_candle_count": len(closed),
             "excluded_unclosed_count": excluded_unclosed,
+            "market_time_exact": market_time_exact,
             "required_minimum": 7,
             "interpretation_status": "research_only",
         }
@@ -128,6 +130,51 @@ def analyze_frame_market_structure(
                     "source": dealing_range.get("source", "video_market_metadata"),
                 }
 
+    fibonacci_context: dict[str, Any] = {
+        "status": "not_calculated",
+        "reason": "two_explicit_swing_anchors_required",
+    }
+    if isinstance(fibonacci_anchors, dict):
+        try:
+            anchor_a = float(fibonacci_anchors["anchor_a_price"])
+            anchor_b = float(fibonacci_anchors["anchor_b_price"])
+            ratios = fibonacci_anchors.get("ratios", [0.0, 0.5, 0.618, 0.705, 0.786, 1.0])
+            ratio_values = [float(value) for value in ratios]
+        except (KeyError, TypeError, ValueError):
+            fibonacci_context = {"status": "invalid_explicit_fibonacci_anchors"}
+        else:
+            if (
+                not ratio_values
+                or not all(
+                    value == value and abs(value) != float("inf") and 0 <= value <= 1
+                    for value in ratio_values
+                )
+                or anchor_a == anchor_b
+                or not all(
+                    value == value and abs(value) != float("inf")
+                    for value in (anchor_a, anchor_b)
+                )
+            ):
+                fibonacci_context = {"status": "invalid_explicit_fibonacci_anchors"}
+            else:
+                fibonacci_context = {
+                    "status": "calculated_from_explicit_anchors",
+                    "anchor_a_price": anchor_a,
+                    "anchor_b_price": anchor_b,
+                    "direction_convention": fibonacci_anchors.get(
+                        "direction_convention", "anchor_a_to_anchor_b"
+                    ),
+                    "levels": [
+                        {
+                            "ratio": ratio,
+                            "price": anchor_a + (anchor_b - anchor_a) * ratio,
+                        }
+                        for ratio in ratio_values
+                    ],
+                    "source": fibonacci_anchors.get("source", "video_market_metadata"),
+                    "requires_visual_review": True,
+                }
+
     return {
         "status": "analyzed",
         "as_of_timestamp": as_of.isoformat(),
@@ -159,6 +206,7 @@ def analyze_frame_market_structure(
             "MSS_candidates": mss_candidates,
         },
         "premium_discount": range_context,
+        "fibonacci": fibonacci_context,
         "knowledge_references": [
             "BOS",
             "I_BOS",

@@ -86,8 +86,6 @@ def main() -> int:
     result["elapsed_seconds"] = round(elapsed, 3)
     result["real_time_factor"] = round(elapsed / duration, 4) if duration else None
     result["speed_multiplier"] = round(duration / elapsed, 2) if elapsed else None
-    result["real_time_factor"] = round(elapsed / duration, 4) if duration else None
-    result["speed_multiplier"] = round(duration / elapsed, 2) if elapsed else None
 
     if args.transcript_output:
         args.transcript_output.write_text(result["transcript_text"] + "\n", encoding="utf-8")

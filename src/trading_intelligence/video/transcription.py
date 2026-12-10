@@ -24,6 +24,7 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
     """Persist chunk-level progress so API clients can poll it while ASR runs."""
     metadata = dict(video.metadata_json or {})
     transcription = dict(metadata.get("transcription") or {})
+    transcription["status"] = "processing"
     transcription["chunk_progress"] = progress
     metadata["transcription"] = transcription
     video.metadata_json = metadata

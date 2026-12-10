@@ -27,6 +27,7 @@ from trading_intelligence.video.sampling import (
     select_chart_ocr_frame_indices,
 )
 from trading_intelligence.video.storage import VideoStorage
+from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 from trading_intelligence.video.transcription import transcribe_video
 
 logger = logging.getLogger(__name__)
@@ -262,6 +263,112 @@ def _process_multimodal_chunk(
                 }
             )
 
+    # Inspect every extracted frame locally; reserve a deterministic sample
+    # for the remote vision model to control latency and API usage.
+    settings = get_settings()
+    chunk_frame_indices = list(range(start_frame, end_frame + 1))
+    ai_budget = 5
+    ai_frame_indices = set()
+    if chunk_frame_indices and settings.openrouter_api_key:
+        sample_count = min(ai_budget, len(chunk_frame_indices))
+        ai_frame_indices = {
+            chunk_frame_indices[round(i * (len(chunk_frame_indices) - 1) / max(sample_count - 1, 1))]
+            for i in range(sample_count)
+        }
+    zone_frames: list[dict[str, Any]] = []
+    zone_ai_sent = 0
+    zone_ai_completed = 0
+    zone_ai_failed = 0
+    zone_ai_not_sent = 0
+    zone_count = 0
+    line_candidate_count = 0
+    zone_events: list[VideoEvent] = []
+    for frame_index in chunk_frame_indices:
+        frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
+        try:
+            zone_result = analyze_frame_zones(
+                frame_path,
+                model=settings.openrouter_zone_model,
+                api_key=(
+                    settings.openrouter_api_key
+                    if frame_index in ai_frame_indices
+                    else ""
+                ),
+            )
+            zone_result["chunk_index"] = chunk_index
+            timestamp = load_frame_timestamp(frame_dir, frame_index) or {
+                "timestamp_ms": round((frame_index - 1) * 1000 / fps),
+                "timestamp_basis": "constant_rate_playback_estimate",
+                "pts_mapping_status": "not_available",
+                "pts_mapping_delta_ms": None,
+            }
+            zone_result.update(timestamp)
+            zone_frames.append(zone_result)
+            line_candidate_count += int(
+                (zone_result.get("geometry") or {}).get("candidate_count", 0)
+            )
+            zone_ai_sent += zone_result["ai_status"] != "not_sent"
+            zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
+            zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
+            zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
+            for zone in zone_result.get("zones", []):
+                zone_count += 1
+                zone_events.append(
+                    VideoEvent(
+                        video_id=video_id,
+                        event_type="chart_zone_observation",
+                        timestamp_ms=timestamp["timestamp_ms"],
+                        description=str(zone.get("name") or zone.get("kind") or "Chart zone")[:1000],
+                        payload={
+                            "frame_index": frame_index,
+                            "chunk_index": chunk_index,
+                            "zone": zone,
+                            "ai_model": settings.openrouter_zone_model,
+                            "source": "openrouter_vision",
+                            "interpretation_status": "unverified_ai_observation",
+                            **timestamp,
+                        },
+                        confidence=zone.get("confidence"),
+                    )
+                )
+        except Exception as exc:
+            errors.append(
+                {"modality": "chart_zone_geometry", "frame_index": frame_index,
+                 "error": str(exc)[:400]}
+            )
+    if zone_events:
+        with factory() as session:
+            session.add_all(zone_events)
+            session.commit()
+    zone_summary = {
+        "frames_inspected_locally": len(zone_frames),
+        "frames_with_line_candidates": sum(
+            int((item.get("geometry") or {}).get("candidate_count", 0) > 0)
+            for item in zone_frames
+        ),
+        "line_candidate_count": line_candidate_count,
+        "zones_detected": zone_count,
+        "ai_frames_sent": zone_ai_sent,
+        "ai_frames_completed": zone_ai_completed,
+        "ai_frames_failed": zone_ai_failed,
+        "ai_frames_not_sent": zone_ai_not_sent,
+        "ai_model": settings.openrouter_zone_model,
+    }
+    output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    zone_path = output_dir / f"chunk_{chunk_index:04d}.json"
+    temporary_zone_path = zone_path.with_suffix(".json.tmp")
+    temporary_zone_path.write_text(
+        json.dumps(
+            {"video_id": video_id, "chunk_index": chunk_index,
+             "start_frame": start_frame, "end_frame": end_frame,
+             "frames": zone_frames, "summary": zone_summary},
+            ensure_ascii=False, indent=2,
+        ),
+        encoding="utf-8",
+    )
+    temporary_zone_path.replace(zone_path)
+
     result = {
         "status": (
             "completed" if visual_status == "completed" and not errors else "partial"
@@ -273,6 +380,8 @@ def _process_multimodal_chunk(
         "visual_events": len(visual_events),
         "ocr_frames_selected": len(selected_indices),
         "ocr_frames_completed": completed_ocr,
+        "zone_analysis": zone_summary,
+        "zone_analysis_path": zone_path.relative_to(VideoStorage().root).as_posix(),
         "errors": errors[:20],
     }
     _persist_chunk_state(video_id, chunk_index, total_chunks, result)

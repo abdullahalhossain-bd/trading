@@ -62,3 +62,68 @@ def test_whisper_model_rejects_low_available_memory(monkeypatch):
             min_available_ram_mb=768,
         )
     assert calls == []
+
+
+
+def _child_attempt_asr_slot(result_queue):
+    try:
+        speech_runtime.acquire_asr_slot(timeout_seconds=0.3)
+    except speech_runtime.SpeechRecognitionError:
+        result_queue.put("blocked")
+    else:
+        speech_runtime.release_asr_slot()
+        result_queue.put("acquired")
+
+
+def test_asr_slot_is_shared_across_processes():
+    import multiprocessing
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    speech_runtime.acquire_asr_slot(timeout_seconds=1)
+    process = context.Process(target=_child_attempt_asr_slot, args=(result_queue,))
+    try:
+        process.start()
+        assert result_queue.get(timeout=5) == "blocked"
+        process.join(timeout=5)
+        assert process.exitcode == 0
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(timeout=5)
+        speech_runtime.release_asr_slot()
+
+
+def test_cached_model_still_obeys_current_memory_floor(monkeypatch):
+    calls = []
+
+    class FakeWhisperModel:
+        def __init__(self, *args, **kwargs):
+            calls.append((args, kwargs))
+
+    fake_module = ModuleType("faster_whisper")
+    fake_module.WhisperModel = FakeWhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_module)
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=4 * 1024 * 1024 * 1024),
+    )
+    speech_runtime.clear_whisper_model_cache()
+    kwargs = {
+        "device": "cpu",
+        "compute_type": "int8",
+        "cpu_threads": 4,
+        "parallel_workers": 1,
+        "min_available_ram_mb": 1536,
+    }
+    speech_runtime.get_whisper_model("base", **kwargs)
+    monkeypatch.setattr(
+        speech_runtime.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(available=512 * 1024 * 1024),
+    )
+    with pytest.raises(speech_runtime.SpeechRecognitionError, match="admission denied"):
+        speech_runtime.get_whisper_model("base", **kwargs)
+    assert len(calls) == 1
+    speech_runtime.clear_whisper_model_cache()

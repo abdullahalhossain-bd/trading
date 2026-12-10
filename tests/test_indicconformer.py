@@ -63,7 +63,9 @@ def test_peak_memory_sampler_records_process_and_system_memory() -> None:
     assert sampler.minimum_available_ram_mb > 0
 
 
-@pytest.mark.parametrize(("available_ram_mb", "expected"), [(1792, 3), (2048, 3), (1280, 2), (1679, 2)])
+@pytest.mark.parametrize(
+    ("available_ram_mb", "expected"), [(1792, 3), (2048, 3), (1280, 2), (1679, 2)]
+)
 def test_auto_thread_selection_respects_ram_thresholds(
     available_ram_mb: int, expected: int
 ) -> None:

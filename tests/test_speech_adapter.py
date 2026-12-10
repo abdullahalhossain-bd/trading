@@ -68,6 +68,8 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
         model_size="base",
         chunk_seconds=300,
         parallel_workers=2,
+        language_hints=("hi",),
+        language_window_seconds=0,
     )
 
     assert result["language"] == "hi"
@@ -121,7 +123,12 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
             return iter([FakeSegment()]), SimpleNamespace(language="en", language_probability=0.99)
 
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
-    first = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    first = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
     assert len(calls) == 2
     assert len(first["segments"]) == 2
 
@@ -132,7 +139,12 @@ def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) 
     monkeypatch.setitem(
         sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=forbidden_whisper)
     )
-    resumed = speech.transcribe_audio(audio_path, checkpoint_dir=checkpoint_dir)
+    resumed = speech.transcribe_audio(
+        audio_path,
+        checkpoint_dir=checkpoint_dir,
+        language_hints=("en",),
+        language_window_seconds=0,
+    )
 
     assert resumed["segments"] == first["segments"]
     assert resumed["chunk_languages"] == first["chunk_languages"]
@@ -305,6 +317,8 @@ def test_transcribe_audio_does_not_queue_all_chunks_after_failure(monkeypatch, t
             tmp_path / "audio.wav",
             chunk_seconds=300,
             parallel_workers=1,
+            language_hints=("en",),
+            language_window_seconds=0,
         )
 
     assert calls == [chunks[0].name]

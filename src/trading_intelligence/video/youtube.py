@@ -101,6 +101,13 @@ def download_youtube_video(
 
     if not isinstance(info, dict) or info.get("_type") == "playlist":
         raise YouTubeDownloadError("A single YouTube video is required; playlists are disabled.")
+    if info.get("is_live") is True or info.get("live_status") == "is_live":
+        raise YouTubeDownloadError(
+            "The YouTube stream is currently live. Real-time stream capture is not supported; "
+            "import the replay after the stream ends."
+        )
+    if info.get("is_upcoming") is True or info.get("live_status") == "is_upcoming":
+        raise YouTubeDownloadError("The YouTube stream has not started yet; try again after it ends.")
 
     candidates = [
         path

@@ -327,6 +327,11 @@ def _process_multimodal_chunk(
                     if frame_index in ai_frame_indices
                     else ""
                 ),
+                symbol=zone_symbol,
+                timeframe=zone_timeframe,
+                memory_path=zone_memory_path,
+                video_id=video_id,
+                frame_index=frame_index,
             )
             zone_result["chunk_index"] = chunk_index
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
@@ -340,14 +345,16 @@ def _process_multimodal_chunk(
             line_candidate_count += int(
                 (zone_result.get("geometry") or {}).get("candidate_count", 0)
             )
-            zone_ai_sent += zone_result["ai_status"] != "not_sent"
+            zone_ai_sent += zone_result["ai_status"] in {
+                "sent_and_completed", "sent_but_failed"
+            }
             zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
             zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
             zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
             frame_line_count = int(
                 (zone_result.get("geometry") or {}).get("candidate_count", 0)
             )
-            if zone_result["ai_status"] != "not_sent":
+            if zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}:
                 lines_sent_to_ai += frame_line_count
             else:
                 lines_not_sent_to_ai += frame_line_count
@@ -405,6 +412,12 @@ def _process_multimodal_chunk(
         "ai_frames_completed": zone_ai_completed,
         "ai_frames_failed": zone_ai_failed,
         "ai_frames_not_sent": zone_ai_not_sent,
+        "ai_frames_reused_from_memory": sum(
+            item.get("ai_status") == "reused_from_memory" for item in zone_frames
+        ),
+        "zone_memory_symbol": zone_symbol or None,
+        "zone_memory_timeframe": zone_timeframe or None,
+        "zone_memory_enabled": bool(zone_symbol and zone_timeframe),
         "ai_model": settings.openrouter_zone_model,
     }
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"

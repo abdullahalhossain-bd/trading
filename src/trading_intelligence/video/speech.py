@@ -3,6 +3,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -121,9 +122,13 @@ def _transcribe_chunk(
     language: str | None,
     beam_size: int,
     vad_filter: bool = True,
+    min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
     def run(candidate_language: str | None):
+        from trading_intelligence.video.speech_runtime import ensure_available_ram
+
+        ensure_available_ram(min_available_ram_mb)
         iterator, detected = model.transcribe(
             str(chunk_path),
             language=candidate_language,
@@ -209,6 +214,9 @@ def transcribe_audio(
         release_asr_slot,
     )
 
+    started_at = time.perf_counter()
+    model_load_seconds = 0.0
+    inference_seconds = 0.0
     acquire_asr_slot()
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
@@ -279,6 +287,7 @@ def transcribe_audio(
                 )
 
             if pending:
+                model_load_started = time.perf_counter()
                 model = get_whisper_model(
                     model_size,
                     device=device,
@@ -287,6 +296,8 @@ def transcribe_audio(
                     parallel_workers=parallel_workers,
                     min_available_ram_mb=min_available_ram_mb,
                 )
+                model_load_seconds = time.perf_counter() - model_load_started
+                inference_started = time.perf_counter()
                 with ThreadPoolExecutor(max_workers=parallel_workers) as executor:
                     futures = {
                         executor.submit(
@@ -298,6 +309,7 @@ def transcribe_audio(
                             language=language,
                             beam_size=beam_size,
                             vad_filter=vad_filter,
+                            min_available_ram_mb=min_available_ram_mb,
                         ): (chunk_index, checkpoint_path)
                         for chunk_index, (chunk_path, checkpoint_path) in pending.items()
                     }
@@ -328,6 +340,7 @@ def transcribe_audio(
                                     ),
                                 }
                             )
+                inference_seconds = time.perf_counter() - inference_started
 
             all_segments: list[dict[str, Any]] = []
             language_observations: list[dict[str, Any]] = []
@@ -366,6 +379,11 @@ def transcribe_audio(
         "recognition_guidance": "trading_terminology_prompt_v1",
         "parallel_workers": parallel_workers,
         "vad_filter": vad_filter,
+        "performance": {
+            "model_load_seconds": round(model_load_seconds, 3),
+            "inference_seconds": round(inference_seconds, 3),
+            "total_seconds": round(time.perf_counter() - started_at, 3),
+        },
         "language_fallback_count": sum(
             1 for item in language_observations if item["language_fallback"]
         ),

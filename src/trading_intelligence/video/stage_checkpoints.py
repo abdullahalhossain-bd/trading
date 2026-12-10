@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,6 +15,33 @@ from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 
+
+
+
+def write_json_atomic(path: Path, payload: Any) -> None:
+    """Durably write JSON beside its destination, then atomically replace it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=path.parent,
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        if hasattr(os, "O_DIRECTORY"):
+            directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
 
 def fingerprint_for(stage_name: str, inputs: dict[str, Any]) -> str:
     payload = json.dumps(

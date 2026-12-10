@@ -119,7 +119,20 @@ The worker claims jobs atomically, renews its lease while the pipeline runs, and
 retries transient failures with bounded exponential backoff. A worker killed
 without releasing its job leaves a lease that expires; another worker can then
 claim the job. Permanent missing-source/permission errors become terminal
-failures. Job state is available from:
+failures.
+
+Each pipeline stage now has a durable checkpoint tied to its job and an input
+fingerprint. Completed stages are reused only when every recorded output file
+still exists and its size and SHA-256 match. A changed upstream artifact or
+processing setting invalidates the corresponding downstream fingerprint.
+Frame/audio/transcript/analysis/chunk/ledger outputs are recorded as artifacts;
+JSON outputs use fsync-backed temporary writes and atomic replacement. Visual,
+OCR and Zone events have deterministic unique idempotency keys, so replaying a
+chunk updates the existing event instead of duplicating it. Multimodal chunks
+also checkpoint independently, allowing a restarted job to skip chunks whose
+outputs still verify.
+
+Job state and per-stage attempts/status are available from:
 
     GET /api/v1/videos/{video_id}/processing
     GET /api/v1/videos/jobs/{job_id}

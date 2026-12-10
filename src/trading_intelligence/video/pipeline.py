@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
@@ -161,8 +162,8 @@ def _persist_chunk_state(
 
 
 
-def _zone_memory_context(video_id: int) -> tuple[str, str]:
-    """Read explicit instrument identity; do not infer it from chart appearance."""
+def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
+    """Read explicit instrument and calibrated price-axis identity; never infer either."""
     factory = get_session_factory()
     with factory() as session:
         video = session.get(Video, video_id)
@@ -175,6 +176,41 @@ def _zone_memory_context(video_id: int) -> tuple[str, str]:
     ]
     symbol = ""
     timeframe = ""
+    calibration = metadata.get("chart_calibration")
+    price_scale_signature = ""
+    if isinstance(calibration, dict):
+        anchors = calibration.get("price_axis_anchors")
+        if isinstance(anchors, list) and len(anchors) >= 2:
+            try:
+                normalized_anchors = sorted(
+                    [
+                        [round(float(anchor["pixel_y"]), 3), float(anchor["price"])]
+                        for anchor in anchors
+                        if isinstance(anchor, dict)
+                    ]
+                )
+                valid = (
+                    len(normalized_anchors) >= 2
+                    and all(
+                        math.isfinite(value)
+                        for anchor in normalized_anchors
+                        for value in anchor
+                    )
+                    and len({anchor[1] for anchor in normalized_anchors}) >= 2
+                )
+                calibration_id = str(calibration.get("calibration_id") or "").strip()
+                if valid and calibration_id:
+                    price_scale_signature = json.dumps(
+                        {
+                            "calibration_id": calibration_id,
+                            "anchors": normalized_anchors,
+                            "roi": calibration.get("roi"),
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    )
+            except (KeyError, TypeError, ValueError):
+                price_scale_signature = ""
     for item in candidates:
         if not isinstance(item, dict):
             continue
@@ -184,7 +220,7 @@ def _zone_memory_context(video_id: int) -> tuple[str, str]:
         )
         if not timeframe and item.get("timeframe_seconds"):
             timeframe = f"{item['timeframe_seconds']}s"
-    return symbol.strip(), timeframe.strip()
+    return symbol.strip(), timeframe.strip(), price_scale_signature
 
 
 def _process_multimodal_chunk(
@@ -293,7 +329,7 @@ def _process_multimodal_chunk(
     # Inspect every extracted frame locally; reserve a deterministic sample
     # for the remote vision model to control latency and API usage.
     settings = get_settings()
-    zone_symbol, zone_timeframe = _zone_memory_context(video_id)
+    zone_symbol, zone_timeframe, zone_price_scale_signature = _zone_memory_context(video_id)
     zone_memory_path = VideoStorage().root / "zone_memory" / "registry.json"
     chunk_frame_indices = list(range(start_frame, end_frame + 1))
     ai_budget = 5
@@ -330,6 +366,7 @@ def _process_multimodal_chunk(
                 symbol=zone_symbol,
                 timeframe=zone_timeframe,
                 memory_path=zone_memory_path,
+                price_scale_signature=zone_price_scale_signature,
                 video_id=video_id,
                 frame_index=frame_index,
             )

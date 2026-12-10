@@ -215,21 +215,50 @@ small{color:#9ba9bb}.error{color:#ff9b9b}
 <div id="status" class="status">Loading progress…</div>
 <div class="grid" id="metrics"></div><script>
 const videoId=__VIDEO_ID__;
-const fields=[
-["Frames inspected locally","frames_inspected_locally"],["Frames with line candidates","frames_with_line_candidates"],
-["Line candidates detected","line_candidate_count"],["Lines sent to AI","lines_sent_to_ai"],
-["Lines not sent to AI","lines_not_sent_to_ai"],["Zones detected / reused","zones_detected"],
-["AI frames requested","ai_frames_sent"],["AI frames completed","ai_frames_completed"],
-["AI frames failed","ai_frames_failed"],["AI frames not sent","ai_frames_not_sent"],
-["Reused from Zone Memory","ai_frames_reused_from_memory"]
+const fields = [
+ ["Frames inspected locally", "frames_inspected_locally"],
+ ["Frames with line candidates", "frames_with_line_candidates"],
+ ["Line candidates detected", "line_candidate_count"],
+ ["Lines sent to AI", "lines_sent_to_ai"],
+ ["Lines not sent to AI", "lines_not_sent_to_ai"],
+ ["Zones detected / reused", "zones_detected"],
+ ["AI frames requested", "ai_frames_sent"],
+ ["AI frames completed", "ai_frames_completed"],
+ ["AI frames failed", "ai_frames_failed"],
+ ["AI frames not sent", "ai_frames_not_sent"],
+ ["Reused from Zone Memory", "ai_frames_reused_from_memory"]
 ];
-async function refresh(){try{
- const r=await fetch("/api/v1/videos/"+videoId+"/progress");if(!r.ok)throw new Error("HTTP "+r.status);
- const d=await r.json(),p=d.pipeline||{},z=p.zone_analysis||{};
- document.getElementById("status").textContent="Pipeline: "+(p.status||"unknown")+" · Stage: "+(p.stage||"—")+" · Progress: "+(p.progress_percent??0)+"% · Memory: "+(z.zone_memory_enabled?"enabled ("+z.zone_memory_symbol+" / "+z.zone_memory_timeframe+")":"waiting for explicit symbol + timeframe");
- document.getElementById("metrics").innerHTML=fields.map(([label,key])=>'<div class="card"><div class="k">'+label+'</div><div class="v">'+Number(z[key]||0).toLocaleString()+'</div></div>').join("");
- }catch(e){document.getElementById("status").innerHTML='<span class="error">Unable to load progress: '+String(e.message)+'</span>'}}
-refresh();setInterval(refresh,2000);
+async function refresh() {
+ try {
+  const response = await fetch("/api/v1/videos/" + videoId + "/progress");
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const data = await response.json();
+  const pipeline = data.pipeline || {};
+  const zones = pipeline.zone_analysis || {};
+  const memory = zones.zone_memory_enabled
+   ? "enabled (" + zones.zone_memory_symbol + " / " + zones.zone_memory_timeframe + ")"
+   : "waiting for explicit symbol + timeframe";
+  const status = [
+   "Pipeline: " + (pipeline.status || "unknown"),
+   "Stage: " + (pipeline.stage || "—"),
+   "Progress: " + (pipeline.progress_percent ?? 0) + "%",
+   "Memory: " + memory
+  ];
+  document.getElementById("status").textContent = status.join(" · ");
+  document.getElementById("metrics").innerHTML = fields.map(function (field) {
+   const label = field[0];
+   const key = field[1];
+   const value = Number(zones[key] || 0).toLocaleString();
+   return '<div class="card"><div class="k">' + label +
+    '</div><div class="v">' + value + '</div></div>';
+  }).join("");
+ } catch (error) {
+  document.getElementById("status").textContent =
+   "Unable to load progress: " + String(error.message);
+ }
+}
+refresh();
+setInterval(refresh, 2000);
 </script></body></html>""".replace("__VIDEO_ID__", str(video_id))
     return HTMLResponse(content=html)
 

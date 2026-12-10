@@ -110,9 +110,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             "status": "completed",
             "model": model_size,
             "language": "en",
-            "transcript_path": (
-                audio_dir / "transcript.json"
-            ).relative_to(storage.root).as_posix(),
+            "transcript_path": (audio_dir / "transcript.json").relative_to(storage.root).as_posix(),
         }
         video_record.metadata_json = metadata
         session.commit()
@@ -172,9 +170,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             stages = {
                 item.stage_name: item
                 for item in session.scalars(
-                    select(VideoProcessingStage).where(
-                        VideoProcessingStage.job_id == job_id
-                    )
+                    select(VideoProcessingStage).where(VideoProcessingStage.job_id == job_id)
                 ).all()
             }
             assert stages["probe"].status == "completed"

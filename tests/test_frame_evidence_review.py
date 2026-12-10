@@ -140,7 +140,6 @@ def test_muse_skips_cleanly_when_api_key_is_missing(monkeypatch) -> None:
     assert result["reason"] == "OPENROUTER_API_KEY_not_configured"
 
 
-
 def test_candle_provider_failure_does_not_block_muse_review(monkeypatch) -> None:
     class BrokenProvider:
         def fetch_candles(self, **kwargs):

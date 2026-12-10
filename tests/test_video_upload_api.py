@@ -93,9 +93,7 @@ def test_video_upload_api_persists_file_checksum_and_media_metadata(upload_api, 
         assert len(session.scalars(select(AuditLog)).all()) == 1
 
 
-def test_video_upload_api_rejects_corrupt_media_and_removes_temp_file(
-    upload_api, monkeypatch
-):
+def test_video_upload_api_rejects_corrupt_media_and_removes_temp_file(upload_api, monkeypatch):
     client, engine, storage_root = upload_api
 
     def reject_media(_path: Path) -> dict:
@@ -140,9 +138,7 @@ def test_video_upload_api_returns_payload_too_large(upload_api):
         assert session.scalars(select(Video)).all() == []
 
 
-def test_video_upload_api_returns_service_unavailable_without_ffprobe(
-    upload_api, monkeypatch
-):
+def test_video_upload_api_returns_service_unavailable_without_ffprobe(upload_api, monkeypatch):
     client, engine, storage_root = upload_api
 
     def missing_ffprobe(_path: Path) -> dict:

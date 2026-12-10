@@ -5,7 +5,6 @@ from sqlalchemy.pool import StaticPool
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoEvent, VideoSource
-from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.pipeline import _upsert_video_event

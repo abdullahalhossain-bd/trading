@@ -45,3 +45,62 @@ def test_zone_analysis_records_structured_ai_zones(monkeypatch, tmp_path) -> Non
     assert result["ai_status"] == "sent_and_completed"
     assert result["zones"] == expected["zones"]
     assert result["chart_context"] == expected["chart_context"]
+
+
+
+def test_zone_memory_reuses_only_matching_symbol_timeframe_and_geometry(tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import (
+        lookup_known_zones,
+        remember_zones,
+    )
+
+    memory_path = tmp_path / "zone_memory" / "registry.json"
+    geometry = {
+        "candidate_count": 2,
+        "segments": [
+            {"angle_degrees": 0.0, "x1": 0.1, "y1": 0.4, "x2": 0.9, "y2": 0.4, "length_px": 800},
+            {"angle_degrees": 0.0, "x1": 0.1, "y1": 0.7, "x2": 0.9, "y2": 0.7, "length_px": 800},
+        ],
+    }
+    interpretation = {
+        "zones": [{"kind": "support", "name": "Support", "confidence": 0.91}],
+        "chart_context": "Two horizontal levels.",
+        "uncertain_items": [],
+        "ai_model": "test-model",
+    }
+    assert remember_zones(
+        memory_path, symbol="EURUSD", timeframe="5m", geometry=geometry,
+        interpretation=interpretation, video_id=1, frame_index=10,
+    )
+    reused = lookup_known_zones(
+        memory_path, symbol="EURUSD", timeframe="5m", geometry=geometry
+    )
+    assert reused is not None
+    assert reused["zones"] == interpretation["zones"]
+    assert lookup_known_zones(
+        memory_path, symbol="GBPUSD", timeframe="5m", geometry=geometry
+    ) is None
+    assert lookup_known_zones(
+        memory_path, symbol="EURUSD", timeframe="15m", geometry=geometry
+    ) is None
+
+
+def test_zone_memory_does_not_cache_low_confidence_or_missing_context(tmp_path) -> None:
+    from trading_intelligence.video.zone_memory import remember_zones
+
+    geometry = {
+        "segments": [
+            {"angle_degrees": 0, "x1": 0, "y1": 0.5, "x2": 1, "y2": 0.5, "length_px": 500}
+        ]
+    }
+    low_confidence = {"zones": [{"kind": "support", "confidence": 0.4}]}
+    assert not remember_zones(
+        tmp_path / "registry.json", symbol="EURUSD", timeframe="5m",
+        geometry=geometry, interpretation=low_confidence,
+        video_id=1, frame_index=1,
+    )
+    assert not remember_zones(
+        tmp_path / "registry.json", symbol="", timeframe="5m", geometry=geometry,
+        interpretation={"zones": [{"kind": "support", "confidence": 0.95}]},
+        video_id=1, frame_index=1,
+    )

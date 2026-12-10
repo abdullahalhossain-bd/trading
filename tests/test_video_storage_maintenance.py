@@ -24,6 +24,9 @@ def test_storage_cleanup_is_dry_run_first_and_preserves_originals_by_default(tmp
     active_dir.mkdir(parents=True)
     orphan_dir.mkdir(parents=True)
     (active_dir / "keep.json").write_text("active", encoding="utf-8")
+    active_temp_dir = active_dir / ".ffmpeg_chunk_active"
+    active_temp_dir.mkdir()
+    (active_temp_dir / "chunk.jpg").write_bytes(b"active-frame")
     (orphan_dir / "orphan.json").write_text("orphan", encoding="utf-8")
     stale_temp = root / ".upload_stale.tmp"
     stale_temp.write_bytes(b"temporary")
@@ -35,6 +38,7 @@ def test_storage_cleanup_is_dry_run_first_and_preserves_originals_by_default(tmp
     for path in [orphan_dir / "orphan.json", stale_temp, original]:
         os.utime(path, (old_timestamp, old_timestamp))
     os.utime(orphan_dir, (old_timestamp, old_timestamp))
+    os.utime(active_temp_dir, (old_timestamp, old_timestamp))
 
     try:
         with Session(engine, expire_on_commit=False) as session:
@@ -73,6 +77,7 @@ def test_storage_cleanup_is_dry_run_first_and_preserves_originals_by_default(tmp
             assert original.exists()
             assert tracked.exists()
             assert active_dir.exists()
+            assert active_temp_dir.exists()
 
             applied = cleanup_orphaned_storage(
                 session, root, older_than_hours=24, apply=True

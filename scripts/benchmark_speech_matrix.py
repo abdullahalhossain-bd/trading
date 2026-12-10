@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import platform
+import threading
 import tempfile
 import time
 import wave
@@ -12,6 +14,42 @@ import psutil
 
 from trading_intelligence.video.audio import extract_audio
 from trading_intelligence.video.speech import transcribe_audio
+
+
+class MemorySampler:
+    """Sample process RSS and system-available RAM during one benchmark run."""
+
+    def __init__(self, process, interval_seconds: float = 0.1):
+        self.process = process
+        self.interval_seconds = interval_seconds
+        self.stop_event = threading.Event()
+        self.peak_rss_bytes = 0
+        self.minimum_available_bytes = psutil.virtual_memory().available
+        self.thread = threading.Thread(target=self._sample, daemon=True)
+
+    def _sample(self):
+        while True:
+            try:
+                self.peak_rss_bytes = max(
+                    self.peak_rss_bytes, self.process.memory_info().rss
+                )
+                self.minimum_available_bytes = min(
+                    self.minimum_available_bytes, psutil.virtual_memory().available
+                )
+            except psutil.Error:
+                pass
+            if self.stop_event.wait(self.interval_seconds):
+                return
+
+    def __enter__(self):
+        self._sample()
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_args):
+        self.stop_event.set()
+        self.thread.join(timeout=2)
+        self._sample()
 
 
 def parse_values(value: str, cast):
@@ -30,7 +68,11 @@ def main() -> int:
     parser.add_argument("--chunk-seconds", default="300")
     parser.add_argument("--beam-sizes", default="1,3")
     parser.add_argument("--cpu-threads", default="6")
-    parser.add_argument("--parallel-workers", default="1,2")
+    parser.add_argument(
+        "--parallel-workers",
+        default="1",
+        help="Default is the memory-safe single worker; opt into 2 only after a safe baseline.",
+    )
     parser.add_argument("--vad", default="on,off", choices=None)
     parser.add_argument("--reference", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=None)
@@ -65,7 +107,8 @@ def main() -> int:
             rss_before = process.memory_info().rss
             cpu_before = process.cpu_times()
             started = time.perf_counter()
-            result = transcribe_audio(
+            with MemorySampler(process) as memory_sampler:
+                result = transcribe_audio(
                 audio_path,
                 model_size=args.model,
                 language=None if args.language.lower() == "auto" else args.language,
@@ -75,8 +118,8 @@ def main() -> int:
                 beam_size=beam,
                 cpu_threads=thread_count,
                 parallel_workers=worker_count,
-                vad_filter=vad == "on",
-            )
+                    vad_filter=vad == "on",
+                )
             elapsed = time.perf_counter() - started
             rss_after = process.memory_info().rss
             cpu_after = process.cpu_times()
@@ -95,12 +138,18 @@ def main() -> int:
                 "vad": vad,
                 "audio_seconds": round(audio_seconds, 3),
                 "elapsed_seconds": round(elapsed, 3),
+                "model_load_seconds": result.get("performance", {}).get("model_load_seconds"),
+                "inference_seconds": result.get("performance", {}).get("inference_seconds"),
                 "rtf": round(elapsed / audio_seconds, 4),
                 "cpu_seconds": round(
                     (cpu_after.user + cpu_after.system) - (cpu_before.user + cpu_before.system), 3
                 ),
                 "rss_before_mb": round(rss_before / (1024 * 1024), 1),
                 "rss_after_mb": round(rss_after / (1024 * 1024), 1),
+                "peak_rss_mb": round(memory_sampler.peak_rss_bytes / (1024 * 1024), 1),
+                "minimum_available_ram_mb": round(
+                    memory_sampler.minimum_available_bytes / (1024 * 1024), 1
+                ),
                 "segment_count": len(result["segments"]),
                 "language_fallback_count": result.get("language_fallback_count", 0),
                 "transcript": transcript,
@@ -117,6 +166,11 @@ def main() -> int:
     report = {
         "input": str(args.video_or_audio),
         "model": args.model,
+        "hardware": {
+            "platform": platform.platform(),
+            "cpu_logical_count": psutil.cpu_count(logical=True),
+            "total_ram_mb": round(psutil.virtual_memory().total / (1024 * 1024), 1),
+        },
         "configurations_tested": len(results),
         "results": sorted(results, key=lambda item: item["rtf"]),
         "selection_note": (

@@ -4,14 +4,18 @@ The automatic video pipeline runs local line-geometry detection on every extract
 frame. It records candidate line segments with normalized image coordinates,
 orientation, length, sampled color, frame index, and source timestamp.
 
-When `OPENROUTER_API_KEY` is configured, up to five deterministic frames per
-five-minute chunk are eligible for semantic vision analysis. A frame is sent only
-when local geometry finds at least two line candidates. This bounds remote requests;
-it does not mean every frame is uploaded to OpenRouter.
+The default vision backend is local Ollama. Up to
+`VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK` deterministic frames per multimodal chunk
+(default 5) are eligible for zone interpretation; a frame is sent only when local
+geometry finds at least two line candidates. This bounds inference calls and does
+not upload every extracted frame.
 
-The configured model defaults to `meta/muse-ember-1.1:free` and can be changed with
-`OPENROUTER_ZONE_MODEL`. The key is read from the local `.env` file and must never
-be committed.
+With the default backend, `OLLAMA_VISION_MODEL=qwen3-vl:8b` interprets chart images
+through `OLLAMA_BASE_URL`. Set `VIDEO_MUSE_BACKEND=openrouter` to explicitly use
+`OPENROUTER_ZONE_MODEL` and `OPENROUTER_API_KEY` instead. The OpenRouter key is
+read from the local `.env` file and must never be committed. The same backend,
+vision model, URL, timeout, and review budget are included in pipeline fingerprints
+so changing providers invalidates stale chunk checkpoints.
 
 Each chunk writes a JSON artifact to:
 
@@ -32,13 +36,19 @@ and not sent to AI, AI requests completed/failed/skipped, and zones detected.
 Add the following to the local `.env` file:
 
 ```dotenv
-OPENROUTER_API_KEY=your_openrouter_key
-OPENROUTER_ZONE_MODEL=meta/muse-ember-1.1:free
+VIDEO_MUSE_BACKEND=ollama
+OLLAMA_BASE_URL=https://your-cloudflare-tunnel.trycloudflare.com
+OLLAMA_VISION_MODEL=qwen3-vl:8b
+OLLAMA_TEXT_MODEL=qwen3:14b
+VIDEO_MUSE_TIMEOUT_SECONDS=45
+VIDEO_MUSE_REVIEW_MAX_FRAMES_PER_CHUNK=5
 ```
 
-Restart the application after changing environment variables. The pipeline does
-not need the OpenRouter key for local line geometry; without a key it still records
-local frame knowledge and reports remote AI analysis as not sent.
+For the optional OpenRouter path, set `VIDEO_MUSE_BACKEND=openrouter`,
+`OPENROUTER_API_KEY`, `OPENROUTER_ZONE_MODEL`, and `OPENROUTER_MUSE_MODEL`.
+Restart the application after changing environment variables. Ollama needs no
+OpenRouter key; if the configured Ollama endpoint is unreachable, local geometry
+is retained and the AI review is recorded as failed.
 
 ## Persistent Zone Memory
 

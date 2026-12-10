@@ -74,6 +74,8 @@ def review_uncertain_chart_frame(
     api_key: str | None = None,
     model: str | None = None,
     timeout_seconds: float = 45,
+    backend: str | None = None,
+    ollama_base_url: str | None = None,
 ) -> dict[str, Any]:
     """Explain visual ambiguity using local Ollama by default or explicit OpenRouter.
 
@@ -99,11 +101,13 @@ def review_uncertain_chart_frame(
 
     image_base64 = base64.b64encode(image_bytes).decode("ascii")
     prompt_text = _review_prompt(ocr_candidates, rejection_reason, candle_context)
-    provider = os.getenv("VIDEO_MUSE_BACKEND", "ollama").strip().lower()
+    provider = (backend or os.getenv("VIDEO_MUSE_BACKEND", "ollama")).strip().lower()
 
     if provider == "ollama":
-        selected_model = os.getenv("OLLAMA_VISION_MODEL", DEFAULT_OLLAMA_MODEL)
-        base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+        selected_model = model or os.getenv("OLLAMA_VISION_MODEL", DEFAULT_OLLAMA_MODEL)
+        base_url = (
+            ollama_base_url or os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+        ).rstrip("/")
         payload = {
             "model": selected_model,
             "stream": False,

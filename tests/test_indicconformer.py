@@ -1,3 +1,4 @@
+from argparse import ArgumentTypeError
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ def test_parse_thread_sweep(value: str, expected: tuple[int, ...]) -> None:
 
 @pytest.mark.parametrize("value", ["0,2", "1,5", "1,1", "one,two", ""])
 def test_parse_thread_sweep_rejects_invalid_values(value: str) -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(ArgumentTypeError):
         parse_thread_sweep(value)
 
 

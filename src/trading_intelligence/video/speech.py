@@ -944,8 +944,10 @@ def transcribe_audio(
         get_whisper_model,
         release_asr_slot,
         release_whisper_model_cache_if_memory_low,
+        effective_model_ram_floor,
     )
 
+    min_available_ram_mb = effective_model_ram_floor(model_size, min_available_ram_mb)
     started_at = time.perf_counter()
     model_load_seconds = 0.0
     inference_seconds = 0.0

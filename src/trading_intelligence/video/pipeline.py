@@ -499,6 +499,10 @@ def _process_multimodal_chunk(
                     or video_metadata.get("exchange_timezone")
                     or "UTC"
                 ),
+                "dealing_range": (
+                    market_context.get("dealing_range")
+                    or video_metadata.get("dealing_range")
+                ),
             }
     market_symbol, market_timeframe, _ = _zone_memory_context(video_id)
     market_candle_provider = None
@@ -536,10 +540,14 @@ def _process_multimodal_chunk(
         "W1": 604800,
     }
     completed_ocr = 0
+    frame_calibrations: dict[int, dict[str, Any]] = {}
     for frame_index in selected_indices:
         try:
             frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
             result = analyze_chart_frame(frame_path)
+            frame_calibration = result.get("price_axis_calibration")
+            if isinstance(frame_calibration, dict):
+                frame_calibrations[frame_index] = frame_calibration
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
                 "timestamp_basis": "constant_rate_playback_estimate",
@@ -693,6 +701,65 @@ def _process_multimodal_chunk(
                 video_id=video_id,
                 frame_index=frame_index,
             )
+            frame_calibration = frame_calibrations.get(frame_index)
+            if frame_calibration:
+                geometry = zone_result.get("geometry") or {}
+                mapped_lines = []
+                for segment in geometry.get("segments", []):
+                    if (
+                        isinstance(segment, dict)
+                        and segment.get("orientation") == "horizontal"
+                        and isinstance(segment.get("y1"), (int, float))
+                        and isinstance(segment.get("y2"), (int, float))
+                    ):
+                        y_mid = (segment["y1"] + segment["y2"]) / 2
+                        mapped_lines.append(
+                            {
+                                "geometry": segment,
+                                "price_axis_candidate": map_normalized_y_to_price(
+                                    frame_calibration, y_mid
+                                ),
+                            }
+                        )
+                mapped_zones = []
+                for zone in zone_result.get("zones", []):
+                    if not isinstance(zone, dict):
+                        continue
+                    coordinates = zone.get("coordinates")
+                    if not isinstance(coordinates, dict):
+                        continue
+                    y_values = [
+                        coordinates.get(key)
+                        for key in ("y1", "y2")
+                        if isinstance(coordinates.get(key), (int, float))
+                        and not isinstance(coordinates.get(key), bool)
+                    ]
+                    if not y_values:
+                        continue
+                    mapped = [
+                        map_normalized_y_to_price(frame_calibration, value)
+                        for value in y_values
+                    ]
+                    mapped_zones.append(
+                        {
+                            "zone_name": zone.get("name"),
+                            "zone_kind": zone.get("kind"),
+                            "price_axis_candidates": mapped,
+                            "status": "requires_visual_review",
+                        }
+                    )
+                zone_result["price_axis_mapping"] = {
+                    "status": "candidate_mapping_requires_visual_review",
+                    "calibration_id": frame_calibration.get("calibration_id"),
+                    "horizontal_geometry_candidates": mapped_lines,
+                    "zone_candidates": mapped_zones,
+                    "candle_data_used_to_calculate_price": False,
+                }
+            else:
+                zone_result["price_axis_mapping"] = {
+                    "status": "unavailable",
+                    "reason": "frame_price_axis_calibration_missing_or_rejected",
+                }
             zone_result["chunk_index"] = chunk_index
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),

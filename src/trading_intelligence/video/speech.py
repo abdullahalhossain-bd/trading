@@ -452,7 +452,11 @@ def transcribe_audio(
                     def submit_available() -> None:
                         while len(futures) < parallel_workers:
                             try:
-                                chunk_index, (chunk_path, checkpoint_path, chunk_start_seconds) = next(
+                                chunk_index, (
+                                    chunk_path,
+                                    checkpoint_path,
+                                    chunk_start_seconds,
+                                ) = next(
                                 pending_items
                             )
                             except StopIteration:

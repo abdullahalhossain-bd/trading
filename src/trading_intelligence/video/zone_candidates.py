@@ -31,7 +31,7 @@ def _split_probable_gridline_runs(
         run_end = index + 3
         spacings = [
             ordered[pos + 1]["center_y_px"] - ordered[pos]["center_y_px"]
-            for pos in range(index, run_end + 1)
+            for pos in range(index, run_end)
         ]
         mean_spacing = sum(spacings) / len(spacings)
         if (
@@ -47,7 +47,7 @@ def _split_probable_gridline_runs(
                 )
                 run_spacings = [
                     ordered[pos + 1]["center_y_px"] - ordered[pos]["center_y_px"]
-                    for pos in range(index, run_end + 1)
+                    for pos in range(index, run_end)
                 ]
                 run_mean = sum(run_spacings) / len(run_spacings)
                 if abs(next_spacing - run_mean) > max(2.0, run_mean * 0.12):

@@ -152,6 +152,8 @@ def diagnose_record(
         "word_count": len(words),
         "stage_counts": dict(counts),
         "candidate_labels": anchors if image_width > 0 and image_height > 0 else [],
+        "calibration_candidate_anchors": calibration.get("candidate_anchors", []),
+        "conflicting_ocr_rows": calibration.get("conflicting_rows", []),
         "calibration_status": calibration.get("status"),
         "calibration_reason": calibration.get("reason"),
         "calibration_quality": calibration.get("quality"),

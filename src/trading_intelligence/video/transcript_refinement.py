@@ -26,7 +26,6 @@ _TRADING_TERMS = {
     "फके मूव": "fake move",
     "फेक": "fake",
     "फके": "fake",
-    "फेक": "fake",
     "मूव": "move",
     "स्ट्रक्चर मैपिंग": "structure mapping",
     "स्ट्रक्शन मापिंग": "structure mapping",

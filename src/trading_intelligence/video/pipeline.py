@@ -548,6 +548,7 @@ def _process_multimodal_chunk(
                             else None
                         ),
                         muse_api_key=get_settings().openrouter_api_key,
+                        muse_model=get_settings().openrouter_zone_model,
                         frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
                     )
                     result["market_evidence_review"] = review

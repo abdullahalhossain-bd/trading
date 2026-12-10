@@ -52,7 +52,7 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
         ):
             repeated += 1
         try:
-            duration = float(segment.get("end", 0)) - float(segment.get("start", 0))
+            start = segment.get("start", segment.get("start_ms", 0))\n            end = segment.get("end", segment.get("end_ms", 0))\n            scale = 1000.0 if "start_ms" in segment or "end_ms" in segment else 1.0\n            duration = (float(end) - float(start)) / scale
         except (TypeError, ValueError):
             duration = 0.0
         long += duration > 30.0

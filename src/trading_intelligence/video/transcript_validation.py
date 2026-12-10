@@ -53,9 +53,11 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
     for index, segment in enumerate(segments):
         text = " ".join(str(segment.get("text") or "").casefold().split())
         empty += not bool(text)
-        previous_text = " ".join(
-            str(segments[index - 1].get("text") or "").casefold().split()
-        ) if index else ""
+        previous_text = (
+            " ".join(str(segments[index - 1].get("text") or "").casefold().split())
+            if index
+            else ""
+        )
         if index and text and text == previous_text:
             repeated += 1
         try:

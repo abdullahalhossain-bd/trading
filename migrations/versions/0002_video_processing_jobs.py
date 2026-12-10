@@ -34,9 +34,7 @@ def upgrade() -> None:
         sa.Column("result_json", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint(
-            "idempotency_key", name="uq_video_processing_job_idempotency"
-        ),
+        sa.UniqueConstraint("idempotency_key", name="uq_video_processing_job_idempotency"),
     )
     op.create_index(
         "ix_video_processing_jobs_status_available",
@@ -56,13 +54,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(
-        "ix_video_processing_jobs_video_created", table_name="video_processing_jobs"
-    )
-    op.drop_index(
-        "ix_video_processing_jobs_status_lease", table_name="video_processing_jobs"
-    )
-    op.drop_index(
-        "ix_video_processing_jobs_status_available", table_name="video_processing_jobs"
-    )
+    op.drop_index("ix_video_processing_jobs_video_created", table_name="video_processing_jobs")
+    op.drop_index("ix_video_processing_jobs_status_lease", table_name="video_processing_jobs")
+    op.drop_index("ix_video_processing_jobs_status_available", table_name="video_processing_jobs")
     op.drop_table("video_processing_jobs")

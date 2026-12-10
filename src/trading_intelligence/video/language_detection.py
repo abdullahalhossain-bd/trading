@@ -2,6 +2,7 @@
 
 Script checks are advisory: code-switching and transliteration are valid speech.
 """
+
 from __future__ import annotations
 
 from collections import Counter
@@ -14,9 +15,14 @@ _SCRIPT_RANGES: dict[str, tuple[tuple[int, int], ...]] = {
     "latin": ((0x0041, 0x005A), (0x0061, 0x007A)),
 }
 _LANGUAGE_SCRIPT = {
-    "bn": "bengali", "as": "bengali",
-    "hi": "devanagari", "mr": "devanagari", "ne": "devanagari",
-    "ur": "arabic", "ar": "arabic", "fa": "arabic",
+    "bn": "bengali",
+    "as": "bengali",
+    "hi": "devanagari",
+    "mr": "devanagari",
+    "ne": "devanagari",
+    "ur": "arabic",
+    "ar": "arabic",
+    "fa": "arabic",
     "en": "latin",
 }
 

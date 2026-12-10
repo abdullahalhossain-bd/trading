@@ -19,11 +19,8 @@ def test_knowledge_library_recognizes_smc_ict_concepts_with_evidence_rules():
 
 
 def test_short_aliases_match_as_words_not_inside_other_words():
-    assert match_knowledge_concepts("OB and i-BOS") == [
-        item
-        for item in match_knowledge_concepts("OB and i-BOS")
-        if item["concept_id"] in {"ORDER_BLOCK", "I_BOS"}
-    ]
+    matches = match_knowledge_concepts("OB and i-BOS")
+    assert {item["concept_id"] for item in matches} == {"ORDER_BLOCK", "I_BOS"}
     assert match_knowledge_concepts("hobby object") == []
 
 

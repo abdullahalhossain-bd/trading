@@ -21,7 +21,9 @@ def parse_num_threads(value: str) -> int | None:
     try:
         threads = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError("num-threads must be an integer from 1 to 4 or auto") from exc
+        raise argparse.ArgumentTypeError(
+            "num-threads must be an integer from 1 to 4 or auto"
+        ) from exc
     if not 1 <= threads <= 4:
         raise argparse.ArgumentTypeError("num-threads must be between 1 and 4 or auto")
     return threads
@@ -59,7 +61,6 @@ def _memory_snapshot() -> tuple[int | None, float | None]:
         int(psutil.virtual_memory().available // (1024 * 1024)),
         round(psutil.Process().memory_info().rss / (1024 * 1024), 1),
     )
-
 
 
 class _PeakMemorySampler:

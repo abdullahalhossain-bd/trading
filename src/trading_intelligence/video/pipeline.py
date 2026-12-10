@@ -832,6 +832,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             },
         )
         if should_execute:
+            storage.ensure_available_space()
             with factory() as session:
                 extract_video_frames(
                     video_id,
@@ -882,6 +883,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             },
         )
         if should_execute:
+            storage.ensure_available_space()
             with factory() as session:
                 transcribe_video(
                     video_id,
@@ -969,6 +971,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             },
         )
         if should_execute:
+            storage.ensure_available_space()
             chunk_results = _run_multimodal_chunks(
                 video_id,
                 frame_dir,
@@ -1042,6 +1045,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             {"event_fingerprint": event_fingerprint},
         )
         if should_execute:
+            storage.ensure_available_space()
             visual = []
             ocr = []
             for event in events:

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from trading_intelligence.core.settings import get_settings
+from trading_intelligence.video.storage import InsufficientStorageError
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +143,12 @@ def extract_frames(
     completed = min(_contiguous_frame_count(output_dir), max_frames)
 
     while completed < max_frames:
+        free_bytes = shutil.disk_usage(output_dir).free
+        minimum_free_bytes = settings.video_min_free_disk_mb * 1024 * 1024
+        if free_bytes < minimum_free_bytes:
+            raise InsufficientStorageError(
+                "FFmpeg frame extraction reached the configured disk safety reserve."
+            )
         requested = min(chunk_frames, max_frames - completed)
         start_seconds = completed / fps
         with tempfile.TemporaryDirectory(prefix=".ffmpeg_chunk_", dir=output_dir) as temp:

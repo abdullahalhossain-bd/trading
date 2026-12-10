@@ -130,6 +130,7 @@ def _transcribe_chunk(
     language: str | None,
     beam_size: int,
     vad_filter: bool = True,
+    prompt_mode: str = "trading",
     min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
@@ -144,7 +145,7 @@ def _transcribe_chunk(
             beam_size=beam_size,
             vad_filter=vad_filter,
             word_timestamps=False,
-            initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+            initial_prompt=TRADING_TERMINOLOGY_PROMPT if prompt_mode == "trading" else None,
             condition_on_previous_text=False,
         )
         return list(iterator), detected
@@ -182,6 +183,45 @@ def _transcribe_chunk(
     }
 
 
+def _speech_quality_diagnostics(segments: list[dict[str, Any]]) -> dict[str, Any]:
+    """Flag suspicious ASR output for review without deleting potentially valid speech."""
+    flagged_indices: set[int] = set()
+    low_confidence_count = 0
+    high_no_speech_count = 0
+    repeated_text_count = 0
+    previous_text = ""
+
+    for index, segment in enumerate(segments):
+        text = " ".join(str(segment.get("text", "")).casefold().split())
+        avg_logprob = segment.get("avg_logprob")
+        no_speech_prob = segment.get("no_speech_prob")
+
+        if isinstance(avg_logprob, (int, float)) and avg_logprob < -1.0:
+            low_confidence_count += 1
+            flagged_indices.add(index)
+        if isinstance(no_speech_prob, (int, float)) and no_speech_prob >= 0.6:
+            high_no_speech_count += 1
+            flagged_indices.add(index)
+
+        tokens = text.split()
+        repeated_single_token = len(tokens) >= 3 and len(set(tokens)) == 1
+        repeated_adjacent_text = bool(text) and text == previous_text
+        if repeated_single_token or repeated_adjacent_text:
+            repeated_text_count += 1
+            flagged_indices.add(index)
+        previous_text = text
+
+    return {
+        "segment_count": len(segments),
+        "low_confidence_segment_count": low_confidence_count,
+        "high_no_speech_probability_segment_count": high_no_speech_count,
+        "repeated_text_candidate_count": repeated_text_count,
+        "flagged_segment_indices": sorted(flagged_indices),
+        "review_required": bool(flagged_indices),
+        "policy": "flag_only_never_auto_delete",
+    }
+
+
 def transcribe_audio(
     audio_path: Path,
     *,
@@ -196,6 +236,7 @@ def transcribe_audio(
     parallel_workers: int = DEFAULT_PARALLEL_WORKERS,
     progress_callback: Callable[[dict[str, Any]], None] | None = None,
     vad_filter: bool = True,
+    prompt_mode: str = "trading",
     min_available_ram_mb: int = 1536,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
@@ -214,6 +255,8 @@ def transcribe_audio(
         raise ValueError("cpu_threads must be between 1 and 8.")
     if not 1 <= parallel_workers <= 12:
         raise ValueError("parallel_workers must be between 1 and 12.")
+    if prompt_mode not in {"trading", "none"}:
+        raise ValueError("prompt_mode must be 'trading' or 'none'.")
     if min_available_ram_mb < 256:
         raise ValueError("min_available_ram_mb must be at least 256.")
     from trading_intelligence.video.speech_runtime import (
@@ -259,7 +302,10 @@ def transcribe_audio(
                         "cpu_threads": cpu_threads,
                         "parallel_workers": parallel_workers,
                         "vad_filter": vad_filter,
-                        "prompt_version": "trading_terminology_prompt_v1",
+                        "prompt_mode": prompt_mode,
+                        "prompt_version": (
+                            "trading_terminology_prompt_v1" if prompt_mode == "trading" else "none"
+                        ),
                     },
                     sort_keys=True,
                 ).encode("utf-8")
@@ -330,6 +376,7 @@ def transcribe_audio(
                                 language=language,
                                 beam_size=beam_size,
                                 vad_filter=vad_filter,
+                                prompt_mode=prompt_mode,
                                 min_available_ram_mb=min_available_ram_mb,
                             )
                             futures[future] = (chunk_index, checkpoint_path)
@@ -426,7 +473,9 @@ def transcribe_audio(
         "language": detected_language or "unknown",
         "language_probability": language_probability,
         "chunk_languages": language_observations,
-        "recognition_guidance": "trading_terminology_prompt_v1",
+        "recognition_guidance": (
+            "trading_terminology_prompt_v1" if prompt_mode == "trading" else "none"
+        ),
         "parallel_workers": parallel_workers,
         "vad_filter": vad_filter,
         "performance": {
@@ -441,4 +490,5 @@ def transcribe_audio(
         "languages_detected": sorted({item["language"] for item in language_observations}),
         "timeline": {"origin": "source_video_start", "unit": "milliseconds"},
         "segments": all_segments,
+        "quality_diagnostics": _speech_quality_diagnostics(all_segments),
     }

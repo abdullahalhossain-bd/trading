@@ -200,7 +200,10 @@ def claim_next_video_job(
     if job_id is None:
         session.execute(
             update(VideoWorkerSlot)
-            .where(VideoWorkerSlot.slot_number == slot_number, VideoWorkerSlot.lease_owner == worker_id)
+            .where(
+                VideoWorkerSlot.slot_number == slot_number,
+                VideoWorkerSlot.lease_owner == worker_id,
+            )
             .values(lease_owner=None, lease_expires_at=None, heartbeat_at=None)
         )
         session.commit()

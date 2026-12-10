@@ -13,6 +13,7 @@ from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
 from trading_intelligence.video.storage import VideoStorage
@@ -58,7 +59,6 @@ def upload_api(monkeypatch, tmp_path):
         lambda: VideoStorage(root=tmp_path, max_size_bytes=1024),
     )
     monkeypatch.setattr(api_routes, "validate_video_file", lambda _path: _valid_probe())
-    monkeypatch.setattr(api_routes, "process_video_pipeline", lambda _video_id: None)
     app.dependency_overrides[get_db] = override_get_db
     try:
         yield TestClient(app), engine, tmp_path
@@ -90,6 +90,11 @@ def test_video_upload_api_persists_file_checksum_and_media_metadata(upload_api, 
         video = session.get(Video, body["id"])
         assert video is not None
         assert len(session.scalars(select(VideoSource)).all()) == 1
+        jobs = list(session.scalars(select(VideoProcessingJob)).all())
+        assert len(jobs) == 1
+        assert jobs[0].video_id == body["id"]
+        assert jobs[0].status == "queued"
+        assert body["metadata_json"]["processing_job_id"] == jobs[0].id
         assert len(session.scalars(select(AuditLog)).all()) == 1
 
 

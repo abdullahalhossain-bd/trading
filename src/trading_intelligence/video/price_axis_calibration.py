@@ -398,7 +398,6 @@ def extract_price_axis_calibration(
     }
 
 
-
 def map_normalized_y_to_price(
     calibration: dict[str, Any],
     y_normalized: float,

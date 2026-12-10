@@ -12,7 +12,7 @@ from typing import Any
 from trading_intelligence.video.knowledge_context import build_knowledge_context
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
-SCHEMA_VERSION = "video_strategy_research_v1"
+SCHEMA_VERSION = "video_strategy_research_v2"
 
 
 def build_strategy_research_report(

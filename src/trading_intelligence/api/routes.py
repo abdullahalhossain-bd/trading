@@ -560,10 +560,7 @@ def upload_video(
         stored = storage.save_stream(file.file, file.filename)
         media_probe = validate_video_file(stored.path)
         existing_video = session.scalar(
-            select(Video)
-            .where(Video.sha256 == stored.sha256)
-            .order_by(Video.id)
-            .limit(1)
+            select(Video).where(Video.sha256 == stored.sha256).order_by(Video.id).limit(1)
         )
         if existing_video is not None:
             return reuse_existing_video(existing_video)
@@ -623,10 +620,7 @@ def upload_video(
                 )
         except IntegrityError as exc:
             existing_video = session.scalar(
-                select(Video)
-                .where(Video.sha256 == stored.sha256)
-                .order_by(Video.id)
-                .limit(1)
+                select(Video).where(Video.sha256 == stored.sha256).order_by(Video.id).limit(1)
             )
             if existing_video is None:
                 raise HTTPException(

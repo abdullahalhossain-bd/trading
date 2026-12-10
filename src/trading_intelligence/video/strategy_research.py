@@ -31,6 +31,7 @@ def build_strategy_research_report(
     modality_counts: Counter[str] = Counter()
     zone_observations = 0
     calibrated_frames = 0
+    visually_verified_calibration_frames = 0
     for record in records:
         if not isinstance(record, dict):
             continue
@@ -52,12 +53,11 @@ def build_strategy_research_report(
             )
         if modality == "ocr":
             calibration = evidence.get("price_axis_calibration")
-            if isinstance(calibration, dict) and calibration.get("status") in {
-                "calibrated_needs_visual_review",
-                "calibrated",
-                "verified",
-            }:
-                calibrated_frames += 1
+            if isinstance(calibration, dict):
+                if calibration.get("status") == "calibrated_needs_visual_review":
+                    calibrated_frames += 1
+                elif calibration.get("status") in {"calibrated", "verified"}:
+                    visually_verified_calibration_frames += 1
         if modality == "visual" and "zone" in evidence:
             zone_observations += 1
 
@@ -86,14 +86,30 @@ def build_strategy_research_report(
         "market_time_mapping": "passed" if market_time_verified else "blocked_missing_verified_market_time",
         "broker_reconciliation": "passed" if broker_verified else "blocked_missing_broker_evidence",
         "chart_price_calibration": (
-            "review_required" if calibrated_frames else "blocked_missing_calibrated_price_axis"
+            "passed"
+            if visually_verified_calibration_frames
+            else (
+                "review_required"
+                if calibrated_frames
+                else "blocked_missing_calibrated_price_axis"
+            )
         ),
         "strategy_rule_validation": "passed" if rules_validated else "blocked_unvalidated_strategy_rules",
         "backtest": "blocked_until_strategy_rules_and_market_data_are_validated",
         "paper_trading": "disabled",
         "live_execution": "disabled",
     }
-    ready_for_backtest = bool(market_time_verified and broker_verified and rules_validated)
+    ready_for_backtest = bool(
+        market_time_verified
+        and broker_verified
+        and rules_validated
+        and visually_verified_calibration_frames
+    )
+    gates["backtest"] = (
+        "passed"
+        if ready_for_backtest
+        else "blocked_until_market_data_calibration_and_strategy_rules_are_verified"
+    )
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -114,6 +130,7 @@ def build_strategy_research_report(
         "chart_evidence": {
             "zone_observation_count": zone_observations,
             "price_axis_calibration_frames_needing_review": calibrated_frames,
+            "visually_verified_price_axis_calibration_frames": visually_verified_calibration_frames,
         },
         "readiness": {
             "gates": gates,

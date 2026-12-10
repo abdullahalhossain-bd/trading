@@ -104,3 +104,31 @@ def test_coverage_diagnostics_flags_long_gaps_not_explained_by_silence():
 def test_coverage_diagnostics_reports_unavailable_without_duration():
     result = speech._speech_coverage_diagnostics([], None, [])
     assert result["available"] is False
+
+def test_boundary_merge_removes_only_near_identical_overlapping_segments():
+    segments = [
+        {"start_ms": 9900, "end_ms": 11200, "text": "buy gold", "avg_logprob": -0.8},
+        {"start_ms": 10000, "end_ms": 11100, "text": "Buy   Gold", "avg_logprob": -0.2},
+        {"start_ms": 11250, "end_ms": 12000, "text": "sell gold", "avg_logprob": -0.1},
+        {"start_ms": 13000, "end_ms": 14000, "text": "buy gold", "avg_logprob": -0.1},
+    ]
+
+    merged, duplicates = speech._merge_overlapping_segments(segments)
+
+    assert duplicates == 1
+    assert len(merged) == 3
+    assert merged[0]["avg_logprob"] == -0.2
+    assert merged[1]["text"] == "sell gold"
+    assert merged[2]["start_ms"] == 13000
+
+
+def test_boundary_merge_keeps_different_text_even_when_timestamps_overlap():
+    segments = [
+        {"start_ms": 10000, "end_ms": 12000, "text": "buy gold", "avg_logprob": -0.2},
+        {"start_ms": 10500, "end_ms": 12500, "text": "sell gold", "avg_logprob": -0.1},
+    ]
+
+    merged, duplicates = speech._merge_overlapping_segments(segments)
+
+    assert duplicates == 0
+    assert len(merged) == 2

@@ -367,6 +367,7 @@ def extract_price_axis_calibration(
         "status": "calibrated_needs_visual_review",
         "reason": None,
         "calibration_id": calibration_id,
+        "image_height": image_height,
         "method": fit["method"],
         "price_axis_anchors": normalized,
         "conflicting_rows": conflicting_rows,
@@ -394,4 +395,59 @@ def extract_price_axis_calibration(
             "conflicting_row_count": len(conflicting_rows),
         },
         "interpretation_status": "unverified_ocr_calibration",
+    }
+
+
+
+def map_normalized_y_to_price(
+    calibration: dict[str, Any],
+    y_normalized: float,
+) -> dict[str, Any]:
+    """Map a normalized chart Y coordinate through a reviewed linear axis fit."""
+    if not isinstance(calibration, dict) or calibration.get("status") not in {
+        "calibrated_needs_visual_review",
+        "calibrated",
+        "verified",
+    }:
+        return {"status": "unavailable", "reason": "price_axis_not_calibrated"}
+    if isinstance(y_normalized, bool) or not isinstance(y_normalized, (int, float)):
+        return {"status": "unavailable", "reason": "invalid_normalized_y"}
+    if not isfinite(y_normalized) or not 0 <= y_normalized <= 1:
+        return {"status": "unavailable", "reason": "normalized_y_out_of_bounds"}
+    mapping = calibration.get("mapping")
+    roi = calibration.get("roi")
+    image_height = calibration.get("image_height")
+    if not isinstance(mapping, dict) or not isinstance(roi, dict):
+        return {"status": "unavailable", "reason": "calibration_mapping_missing"}
+    if type(image_height) is not int or image_height <= 0:
+        return {"status": "unavailable", "reason": "calibration_image_height_missing"}
+    try:
+        slope = float(mapping["price_per_pixel"])
+        intercept = float(mapping["intercept"])
+        y_min = float(roi["y_min"])
+        y_max = float(roi["y_max"])
+    except (KeyError, TypeError, ValueError):
+        return {"status": "unavailable", "reason": "invalid_calibration_mapping"}
+    if not all(isfinite(value) for value in (slope, intercept, y_min, y_max)):
+        return {"status": "unavailable", "reason": "non_finite_calibration_mapping"}
+    if not y_min <= y_normalized <= y_max:
+        return {
+            "status": "unavailable",
+            "reason": "outside_calibrated_axis_roi",
+            "calibrated_y_range": [y_min, y_max],
+        }
+    price = slope * (y_normalized * image_height) + intercept
+    if not isfinite(price):
+        return {"status": "unavailable", "reason": "mapped_price_not_finite"}
+    return {
+        "status": (
+            "candidate_requires_visual_review"
+            if calibration.get("status") == "calibrated_needs_visual_review"
+            else "mapped_from_verified_axis"
+        ),
+        "price": price,
+        "y_normalized": float(y_normalized),
+        "calibration_id": calibration.get("calibration_id"),
+        "method": calibration.get("method"),
+        "ground_truth": False,
     }

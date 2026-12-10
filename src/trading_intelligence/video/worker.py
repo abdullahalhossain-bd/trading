@@ -159,9 +159,7 @@ def run_worker(
 ) -> int:
     settings = get_settings()
     identity = worker_id or make_worker_id()
-    interval = (
-        settings.video_job_poll_interval_seconds if poll_interval is None else poll_interval
-    )
+    interval = settings.video_job_poll_interval_seconds if poll_interval is None else poll_interval
     lease = settings.video_job_lease_seconds if lease_seconds is None else lease_seconds
     if interval <= 0:
         raise ValueError("poll_interval must be positive.")

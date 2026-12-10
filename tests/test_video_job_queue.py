@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Barrier
 
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.database import models as _models  # noqa: F401

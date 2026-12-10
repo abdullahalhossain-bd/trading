@@ -1,4 +1,5 @@
 import hashlib
+import json
 import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -193,6 +194,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                 "analyze_transcript",
                 "multimodal_chunks",
                 "build_observation_ledger",
+                "strategy_research",
             }
             assert all(stage["status"] == "completed" for stage in status_body["job"]["stages"])
 
@@ -200,6 +202,13 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                 storage.root / "processed" / f"video_{video_id}" / "observation_ledger.json"
             )
             assert ledger_path.is_file()
+            strategy_report_path = (
+                storage.root / "processed" / f"video_{video_id}" / "strategy_research.json"
+            )
+            assert strategy_report_path.is_file()
+            strategy_report = json.loads(strategy_report_path.read_text(encoding="utf-8"))
+            assert strategy_report["status"] == "research_only"
+            assert strategy_report["safety"]["live_execution_enabled"] is False
             assert storage.verify_integrity(
                 uploaded_body["storage_uri"],
                 uploaded_body["sha256"],

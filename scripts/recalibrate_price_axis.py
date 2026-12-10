@@ -4,7 +4,7 @@ The source observation ledger is never modified. The output is a separate JSON
 artifact suitable for comparing old and new calibration decisions.
 
 Example:
-    python scripts/recalibrate_price_axis.py \\\n        --ledger data/videos/processed/video_3/observation_ledger.json
+    python scripts/recalibrate_price_axis.py --ledger data/videos/processed/video_3/observation_ledger.json
 """
 
 from __future__ import annotations

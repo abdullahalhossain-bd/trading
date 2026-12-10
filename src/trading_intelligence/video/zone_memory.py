@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 _LOCK = threading.RLock()
-_MEMORY_VERSION = 2
+_MEMORY_VERSION = 3
 
 # Normalized-image tolerances. These intentionally favor false misses over false hits.
 _ENDPOINT_TOLERANCE = 0.012
@@ -88,8 +88,17 @@ def _read_registry(path: Path) -> dict[str, Any]:
     return value
 
 
-def _identity(symbol: str, timeframe: str, signature: str) -> str:
-    normalized = "|".join((symbol.strip().upper(), timeframe.strip().lower(), signature))
+def _identity(
+    symbol: str, timeframe: str, signature: str, price_scale_signature: str
+) -> str:
+    normalized = "|".join(
+        (
+            symbol.strip().upper(),
+            timeframe.strip().lower(),
+            signature,
+            price_scale_signature,
+        )
+    )
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
@@ -135,12 +144,19 @@ def _geometry_matches(stored: Any, current: dict[str, Any]) -> bool:
 
 
 def lookup_known_zones(
-    path: Path, *, symbol: str, timeframe: str, geometry: dict[str, Any]
+    path: Path,
+    *,
+    symbol: str,
+    timeframe: str,
+    geometry: dict[str, Any],
+    price_scale_signature: str = "",
 ) -> dict[str, Any] | None:
     """Reuse only after strict context, coarse-index, and one-to-one geometry checks."""
     if not isinstance(symbol, str) or not symbol.strip():
         return None
     if not isinstance(timeframe, str) or not timeframe.strip():
+        return None
+    if not isinstance(price_scale_signature, str) or not price_scale_signature.strip():
         return None
     if _valid_segments(geometry) is None:
         return None
@@ -157,6 +173,8 @@ def lookup_known_zones(
         if entry.get("symbol") != symbol.strip().upper():
             continue
         if entry.get("timeframe") != timeframe.strip().lower():
+            continue
+        if entry.get("price_scale_signature") != price_scale_signature:
             continue
         if _geometry_matches(entry.get("geometry_segments"), geometry):
             matches.append((key, entry))
@@ -176,11 +194,14 @@ def remember_zones(
     interpretation: dict[str, Any],
     video_id: int,
     frame_index: int,
+    price_scale_signature: str = "",
 ) -> bool:
     """Persist confident observations with their verifiable source geometry."""
     if not isinstance(symbol, str) or not symbol.strip():
         return False
     if not isinstance(timeframe, str) or not timeframe.strip():
+        return False
+    if not isinstance(price_scale_signature, str) or not price_scale_signature.strip():
         return False
     segments = _valid_segments(geometry)
     signature = _geometry_signature(geometry)
@@ -199,7 +220,7 @@ def remember_zones(
     ]
     if not confident:
         return False
-    key = _identity(symbol, timeframe, signature)
+    key = _identity(symbol, timeframe, signature, price_scale_signature)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         registry = _read_registry(path)
@@ -224,6 +245,7 @@ def remember_zones(
             "timeframe": timeframe.strip().lower(),
             "geometry_signature": signature,
             "geometry_segments": segments,
+            "price_scale_signature": price_scale_signature,
             "zones": confident,
             "chart_context": str(interpretation.get("chart_context") or "")[:1000],
             "uncertain_items": interpretation.get("uncertain_items", []),

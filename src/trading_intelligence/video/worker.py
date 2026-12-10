@@ -102,7 +102,10 @@ def run_once(
     execute = process_function or process_video_pipeline
 
     try:
-        execute(video_id)
+        if process_function is None:
+            process_video_pipeline(video_id, job_id=job_id)
+        else:
+            execute(video_id)
         with session_factory() as session:
             video = session.get(Video, video_id)
             state = (

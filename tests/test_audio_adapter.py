@@ -93,3 +93,60 @@ def test_chunk_boundary_planner_keeps_nominal_boundary_without_nearby_silence():
     )
 
     assert boundaries == [0.0, 30.0, 60.0, 75.0]
+
+
+
+def test_extract_audio_chunks_persists_half_second_overlap_and_core_coverage(
+    monkeypatch, tmp_path: Path
+):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        audio,
+        "probe_audio_metadata",
+        lambda *_args, **_kwargs: {
+            "source_duration_seconds": 60.0,
+            "audio_duration_seconds": 60.0,
+        },
+    )
+    monkeypatch.setattr(audio, "_sha256", lambda *_args: "stable-hash")
+    monkeypatch.setattr(
+        audio,
+        "_detect_silence_intervals",
+        lambda *_args, **_kwargs: [
+            {"start_seconds": 29.5, "end_seconds": 30.5}
+        ],
+    )
+    monkeypatch.setattr(audio, "_binary", lambda _name: "ffmpeg")
+
+    def fake_run(command, _timeout):
+        duration = float(command[command.index("-t") + 1])
+        Path(command[-1]).write_text(str(duration), encoding="utf-8")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(audio, "_run", fake_run)
+    monkeypatch.setattr(
+        audio,
+        "_wav_info",
+        lambda path: {
+            "duration_seconds": float(Path(path).read_text(encoding="utf-8")),
+            "sample_rate_hz": 16000,
+            "channels": 1,
+            "sample_width_bytes": 2,
+        },
+    )
+
+    manifest = audio.extract_audio_chunks(
+        tmp_path / "source.wav",
+        tmp_path / "chunks",
+        chunk_seconds=30,
+        overlap_seconds=0.5,
+    )
+
+    assert len(manifest["chunks"]) == 2
+    assert manifest["chunks"][0]["duration_seconds"] == pytest.approx(30.25)
+    assert manifest["chunks"][1]["start_seconds"] == pytest.approx(29.75)
+    assert manifest["chunks"][1]["duration_seconds"] == pytest.approx(30.25)
+    assert manifest["chunks"][0]["core_end_seconds"] == pytest.approx(30.0)
+    assert manifest["chunks"][1]["core_start_seconds"] == pytest.approx(30.0)
+    assert manifest["overlap_seconds"] == 0.5

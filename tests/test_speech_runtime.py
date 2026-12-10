@@ -127,7 +127,6 @@ def test_cached_model_still_obeys_current_memory_floor(monkeypatch):
     speech_runtime.clear_whisper_model_cache()
 
 
-
 def test_ensure_available_ram_reports_current_memory_and_fails_closed(monkeypatch):
     monkeypatch.setattr(
         speech_runtime.psutil,

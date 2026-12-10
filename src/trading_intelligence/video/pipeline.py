@@ -366,8 +366,17 @@ def _process_multimodal_chunk(
                             "chunk_index": chunk_index,
                             "zone": zone,
                             "ai_model": settings.openrouter_zone_model,
-                            "source": "openrouter_vision",
-                            "interpretation_status": "unverified_ai_observation",
+                            "source": (
+                                "zone_memory"
+                                if zone_result["ai_status"] == "reused_from_memory"
+                                else "openrouter_vision"
+                            ),
+                            "interpretation_status": (
+                                "reused_prior_ai_observation"
+                                if zone_result["ai_status"] == "reused_from_memory"
+                                else "unverified_ai_observation"
+                            ),
+                            "memory_key": zone_result.get("memory_key"),
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),

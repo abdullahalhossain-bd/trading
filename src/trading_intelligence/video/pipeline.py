@@ -17,7 +17,10 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
-from trading_intelligence.video.frame_timeline import load_frame_timestamp, load_frame_timestamps
+from trading_intelligence.video.frame_timeline import (
+    load_frame_timestamp,
+    load_frame_timestamps,
+)
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
@@ -428,7 +431,9 @@ def process_video_pipeline(video_id: int) -> None:
             extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
             frame_count = int((extraction or {}).get("frame_count") or 0)
             fps = float((extraction or {}).get("fps") or 1.0)
-            frame_dir = (VideoStorage().root / str((extraction or {}).get("output_dir") or "")).resolve()
+            frame_dir = (
+                VideoStorage().root / str((extraction or {}).get("output_dir") or "")
+            ).resolve()
             if not frame_count or not frame_dir.is_dir():
                 raise ValueError("Frame extraction produced no usable frames.")
             _progress(session, video_id, "processing", "multimodal_chunks", completed)

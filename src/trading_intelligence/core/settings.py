@@ -45,7 +45,6 @@ class Settings(BaseSettings):
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     video_muse_backend: str = "ollama"
     video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
-    video_muse_review_max_frames_per_chunk: int = Field(default=5, ge=0, le=50)
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = "qwen3-vl:8b"
     ollama_text_model: str = "qwen3:14b"

@@ -177,6 +177,7 @@ def run_once(
                     "FileNotFoundError",
                     "PermissionError",
                     "ValueError",
+                    "VideoIntegrityError",
                 }:
                     raise ValueError(message)
                 raise RuntimeError(message)

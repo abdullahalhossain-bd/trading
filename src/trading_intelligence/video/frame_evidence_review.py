@@ -8,6 +8,7 @@ from typing import Any
 
 from trading_intelligence.video.market_data import HistoricalCandleProvider
 from trading_intelligence.video.market_time import (
+    MarketTimeError,
     compare_axis_candidates_to_candle,
     match_historical_candle,
     resolve_frame_market_time,
@@ -35,13 +36,21 @@ def review_frame_evidence(
     allow_muse_review: bool = True,
 ) -> dict[str, Any]:
     """Gather independent market context and request Muse only for uncertain frames."""
-    timing = resolve_frame_market_time(
-        frame_timestamp_ms=frame_timestamp_ms,
-        exchange_timezone=exchange_timezone,
-        recording_started_at=recording_started_at,
-        upload_published_at=upload_published_at,
-        allow_upload_time_proxy=allow_upload_time_proxy,
-    )
+    try:
+        timing = resolve_frame_market_time(
+            frame_timestamp_ms=frame_timestamp_ms,
+            exchange_timezone=exchange_timezone,
+            recording_started_at=recording_started_at,
+            upload_published_at=upload_published_at,
+            allow_upload_time_proxy=allow_upload_time_proxy,
+        )
+    except MarketTimeError as exc:
+        timing = {
+            "status": "unresolved",
+            "reason": "invalid_market_time_metadata",
+            "detail": str(exc)[:300],
+            "market_time_exact": False,
+        }
     if timing.get("market_time_exact") and frame_pts_mapping_status != "mapped":
         timing["status"] = "provisional_frame_timeline"
         timing["market_time_exact"] = False

@@ -48,8 +48,14 @@ def probe_audio_metadata(video_path: Path, *, timeout_seconds: int = 60) -> dict
         raise FileNotFoundError(path)
     result = _run(
         [
-            _binary("ffprobe"), "-v", "error", "-show_format", "-show_streams",
-            "-of", "json", str(path),
+            _binary("ffprobe"),
+            "-v",
+            "error",
+            "-show_format",
+            "-show_streams",
+            "-of",
+            "json",
+            str(path),
         ],
         timeout_seconds,
     )
@@ -127,8 +133,17 @@ def _wav_info(path: Path) -> dict[str, Any]:
 def _detect_silence(path: Path, *, timeout_seconds: int) -> dict[str, Any]:
     result = _run(
         [
-            _binary("ffmpeg"), "-nostdin", "-hide_banner", "-i", str(path),
-            "-vn", "-af", "volumedetect", "-f", "null", "-",
+            _binary("ffmpeg"),
+            "-nostdin",
+            "-hide_banner",
+            "-i",
+            str(path),
+            "-vn",
+            "-af",
+            "volumedetect",
+            "-f",
+            "null",
+            "-",
         ],
         timeout_seconds,
     )
@@ -190,10 +205,28 @@ def extract_audio(
     try:
         _run(
             [
-                _binary("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
-                "-i", str(video_path), "-map", "0:a:0", "-vn", "-sn", "-dn",
-                "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le",
-                "-f", "wav", "-y", str(temporary_path),
+                _binary("ffmpeg"),
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(video_path),
+                "-map",
+                "0:a:0",
+                "-vn",
+                "-sn",
+                "-dn",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                "-f",
+                "wav",
+                "-y",
+                str(temporary_path),
             ],
             timeout_seconds,
         )
@@ -261,9 +294,10 @@ def extract_audio_chunks(
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         manifest = {}
-    compatible = manifest.get("source_sha256") == source_hash and manifest.get(
-        "chunk_seconds"
-    ) == chunk_seconds
+    compatible = (
+        manifest.get("source_sha256") == source_hash
+        and manifest.get("chunk_seconds") == chunk_seconds
+    )
     completed = dict(manifest.get("chunks") or {}) if compatible else {}
     chunks = []
     count = math.ceil(duration / chunk_seconds)
@@ -285,10 +319,32 @@ def extract_audio_chunks(
             temporary.unlink(missing_ok=True)
             _run(
                 [
-                    _binary("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
-                    "-i", str(video_path), "-ss", str(start), "-t", str(expected),
-                    "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", "16000",
-                    "-c:a", "pcm_s16le", "-f", "wav", "-y", str(temporary),
+                    _binary("ffmpeg"),
+                    "-nostdin",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(video_path),
+                    "-ss",
+                    str(start),
+                    "-t",
+                    str(expected),
+                    "-map",
+                    "0:a:0",
+                    "-vn",
+                    "-sn",
+                    "-dn",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "-c:a",
+                    "pcm_s16le",
+                    "-f",
+                    "wav",
+                    "-y",
+                    str(temporary),
                 ],
                 timeout_seconds,
             )

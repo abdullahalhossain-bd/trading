@@ -1,4 +1,5 @@
 """Persistent, fail-closed memory for previously interpreted chart zones."""
+
 from __future__ import annotations
 
 import hashlib

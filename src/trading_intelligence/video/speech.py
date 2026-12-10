@@ -394,8 +394,19 @@ def transcribe_audio(
     except (SpeechRecognitionBusyError, InsufficientMemoryError):
         clear_whisper_model_cache()
         raise
+    except MemoryError as exc:
+        clear_whisper_model_cache()
+        raise InsufficientMemoryError(
+            "The ASR runtime ran out of memory. Close memory-heavy applications and retry."
+        ) from exc
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         clear_whisper_model_cache()
+        message = str(exc)
+        if any(token in message.casefold() for token in ("mkl_malloc", "out of memory", "bad_alloc")):
+            raise InsufficientMemoryError(
+                "The ASR runtime could not allocate enough memory. Close memory-heavy "
+                "applications, keep one ASR worker, and retry."
+            ) from exc
         raise SpeechRecognitionError(f"Local speech recognition failed: {exc}") from exc
     finally:
         release_asr_slot()

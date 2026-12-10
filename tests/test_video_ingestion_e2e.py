@@ -157,9 +157,10 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                 files={"file": ("fixture.mp4", video_bytes, "video/mp4")},
             )
             assert uploaded.status_code == 201
-            video_id = uploaded.json()["id"]
-            assert uploaded.json()["duration_ms"] >= 1500
-            assert uploaded.json()["metadata_json"]["media_probe"]["has_audio"] is True
+            uploaded_body = uploaded.json()
+            video_id = uploaded_body["id"]
+            assert uploaded_body["duration_ms"] >= 1500
+            assert uploaded_body["metadata_json"]["media_probe"]["has_audio"] is True
 
             duplicate = client.post(
                 "/api/v1/videos/upload",
@@ -169,6 +170,8 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
             assert duplicate.json()["id"] == video_id
             assert len(list(storage.root.glob("*.mp4"))) == 1
 
+        # A fresh TestClient simulates the API process restarting after durable enqueue.
+        with TestClient(app) as client:
             queued = client.post(f"/api/v1/videos/{video_id}/process")
             assert queued.status_code == 202
             job_id = queued.json()["job_id"]
@@ -198,8 +201,8 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
             )
             assert ledger_path.is_file()
             assert storage.verify_integrity(
-                uploaded.json()["storage_uri"],
-                uploaded.json()["sha256"],
+                uploaded_body["storage_uri"],
+                uploaded_body["sha256"],
             )
 
             with factory() as session:

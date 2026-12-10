@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 import urllib.error
 import urllib.request
@@ -56,7 +57,7 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
             x1, y1, x2, y2 = (int(value) for value in item[0])
             dx, dy = x2 - x1, y2 - y1
             length = float((dx * dx + dy * dy) ** 0.5)
-            angle = float(__import__("math").degrees(__import__("math").atan2(dy, dx)))
+            angle = float(math.degrees(math.atan2(dy, dx)))
             color = image[max(0, min(height - 1, (y1 + y2) // 2)),
                           max(0, min(width - 1, (x1 + x2) // 2))].tolist()
             segments.append({

@@ -159,7 +159,6 @@ def main() -> int:
     except ImportError as exc:
         raise SystemExit('Install speech extras first: pip install -e ".[speech]"') from exc
 
-
     try:
         import psutil
     except ImportError:

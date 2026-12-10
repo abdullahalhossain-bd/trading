@@ -124,3 +124,36 @@ def test_transcribe_audio_rejects_unsafe_cpu_threads(tmp_path: Path) -> None:
 def test_transcribe_audio_rejects_unsafe_parallel_worker_count(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="parallel_workers"):
         speech.transcribe_audio(tmp_path / "audio.wav", parallel_workers=5)
+
+
+def test_transcribe_audio_runs_independent_chunks_concurrently(monkeypatch, tmp_path: Path) -> None:
+    import threading
+
+    barrier = threading.Barrier(2)
+
+    class FakeSegment:
+        start = 0.0
+        end = 1.0
+        text = "gold"
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+
+    class FakeModel:
+        def __init__(self, *args, **kwargs):
+            assert kwargs["num_workers"] == 2
+
+        def transcribe(self, audio_path, **kwargs):
+            barrier.wait(timeout=2)
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="en", language_probability=0.99
+            )
+
+    chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
+    monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
+
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2
+    )
+
+    assert [segment["chunk_index"] for segment in result["segments"]] == [0, 1]

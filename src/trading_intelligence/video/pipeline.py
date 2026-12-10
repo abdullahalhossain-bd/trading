@@ -475,7 +475,7 @@ def _process_multimodal_chunk(
         ),
         "zone_memory_symbol": zone_symbol or None,
         "zone_memory_timeframe": zone_timeframe or None,
-        "zone_memory_enabled": bool(zone_symbol and zone_timeframe),
+        "zone_memory_enabled": bool(zone_symbol and zone_timeframe and zone_price_scale_signature),
         "ai_model": settings.openrouter_zone_model,
     }
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"

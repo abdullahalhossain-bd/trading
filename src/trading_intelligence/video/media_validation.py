@@ -49,7 +49,8 @@ def validate_video_file(path: Path) -> dict[str, Any]:
         raise MediaProcessingError("ffprobe did not return a valid stream list.")
 
     video_streams = [
-        stream for stream in streams
+        stream
+        for stream in streams
         if isinstance(stream, dict) and stream.get("codec_type") == "video"
     ]
     if not video_streams:

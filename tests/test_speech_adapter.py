@@ -15,6 +15,18 @@ def reset_whisper_model_cache(monkeypatch):
     from trading_intelligence.video import speech_runtime
 
     speech_runtime.clear_whisper_model_cache()
+    import numpy as np
+
+    monkeypatch.setattr(
+        speech,
+        "_decode_audio",
+        lambda _path: np.ones(30 * 16000, dtype=np.float32),
+    )
+    monkeypatch.setattr(
+        speech,
+        "_window_probabilities",
+        lambda _model, _window: {"en": 1.0},
+    )
     monkeypatch.setattr(
         speech_runtime.psutil,
         "virtual_memory",
@@ -46,9 +58,17 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
+    monkeypatch.setattr(
+        speech, "_window_probabilities", lambda _model, _window: {"hi": 1.0}
+    )
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2)
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav",
+        model_size="base",
+        chunk_seconds=300,
+        parallel_workers=2,
+    )
 
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.96

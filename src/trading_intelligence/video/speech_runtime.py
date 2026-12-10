@@ -152,6 +152,20 @@ def get_whisper_model(
         return model
 
 
+def release_whisper_model_cache_if_memory_low(min_available_ram_mb: int) -> bool:
+    """Drop the cached native model when the host falls below its RAM safety floor.
+
+    Keeps the warm cache during healthy periods, but avoids retaining a large
+    CTranslate2 allocation after a job when the machine is under memory pressure.
+    """
+    try:
+        ensure_available_ram(min_available_ram_mb)
+    except InsufficientMemoryError:
+        clear_whisper_model_cache()
+        return True
+    return False
+
+
 def clear_whisper_model_cache() -> None:
     global _MODEL
     with _MODEL_LOCK:

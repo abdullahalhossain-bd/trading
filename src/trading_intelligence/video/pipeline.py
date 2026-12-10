@@ -130,7 +130,6 @@ def _progress(
     session.commit()
 
 
-
 def _persist_chunk_state(
     video_id: int,
     chunk_index: int,
@@ -192,9 +191,7 @@ def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
                 valid = (
                     len(normalized_anchors) >= 2
                     and all(
-                        math.isfinite(value)
-                        for anchor in normalized_anchors
-                        for value in anchor
+                        math.isfinite(value) for anchor in normalized_anchors for value in anchor
                     )
                     and len({anchor[1] for anchor in normalized_anchors}) >= 2
                 )
@@ -215,13 +212,10 @@ def _zone_memory_context(video_id: int) -> tuple[str, str, str]:
         if not isinstance(item, dict):
             continue
         symbol = symbol or str(item.get("symbol") or item.get("instrument") or "")
-        timeframe = timeframe or str(
-            item.get("timeframe") or item.get("timeframe_label") or ""
-        )
+        timeframe = timeframe or str(item.get("timeframe") or item.get("timeframe_label") or "")
         if not timeframe and item.get("timeframe_seconds"):
             timeframe = f"{item['timeframe_seconds']}s"
     return symbol.strip(), timeframe.strip(), price_scale_signature
-
 
 
 def metadata_has_explicit_calibration(metadata_value: Any) -> bool:
@@ -229,6 +223,7 @@ def metadata_has_explicit_calibration(metadata_value: Any) -> bool:
     metadata = dict(metadata_value or {})
     calibration = metadata.get("chart_calibration")
     return isinstance(calibration, dict) and bool(calibration.get("calibration_id"))
+
 
 def _process_multimodal_chunk(
     video_id: int,
@@ -309,8 +304,7 @@ def _process_multimodal_chunk(
                         event_type="chart_ocr_observation",
                         timestamp_ms=timestamp["timestamp_ms"],
                         description=(
-                            result["raw_text"][:1000]
-                            or "No readable chart text detected."
+                            result["raw_text"][:1000] or "No readable chart text detected."
                         ),
                         payload={
                             "detector": "tesseract_chart_ocr_v1",
@@ -379,11 +373,7 @@ def _process_multimodal_chunk(
             zone_result = analyze_frame_zones(
                 frame_path,
                 model=settings.openrouter_zone_model,
-                api_key=(
-                    settings.openrouter_api_key
-                    if frame_index in ai_frame_indices
-                    else ""
-                ),
+                api_key=(settings.openrouter_api_key if frame_index in ai_frame_indices else ""),
                 symbol=zone_symbol,
                 timeframe=zone_timeframe,
                 memory_path=zone_memory_path,
@@ -403,15 +393,11 @@ def _process_multimodal_chunk(
             line_candidate_count += int(
                 (zone_result.get("geometry") or {}).get("candidate_count", 0)
             )
-            zone_ai_sent += zone_result["ai_status"] in {
-                "sent_and_completed", "sent_but_failed"
-            }
+            zone_ai_sent += zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}
             zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
             zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
             zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
-            frame_line_count = int(
-                (zone_result.get("geometry") or {}).get("candidate_count", 0)
-            )
+            frame_line_count = int((zone_result.get("geometry") or {}).get("candidate_count", 0))
             if zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}:
                 lines_sent_to_ai += frame_line_count
             else:
@@ -423,9 +409,9 @@ def _process_multimodal_chunk(
                         video_id=video_id,
                         event_type="chart_zone_observation",
                         timestamp_ms=timestamp["timestamp_ms"],
-                        description=str(
-                            zone.get("name") or zone.get("kind") or "Chart zone"
-                        )[:1000],
+                        description=str(zone.get("name") or zone.get("kind") or "Chart zone")[
+                            :1000
+                        ],
                         payload={
                             "frame_index": frame_index,
                             "chunk_index": chunk_index,
@@ -449,8 +435,11 @@ def _process_multimodal_chunk(
                 )
         except Exception as exc:
             errors.append(
-                {"modality": "chart_zone_geometry", "frame_index": frame_index,
-                 "error": str(exc)[:400]}
+                {
+                    "modality": "chart_zone_geometry",
+                    "frame_index": frame_index,
+                    "error": str(exc)[:400],
+                }
             )
     if zone_events:
         with factory() as session:
@@ -459,8 +448,7 @@ def _process_multimodal_chunk(
     zone_summary = {
         "frames_inspected_locally": len(zone_frames),
         "frames_with_line_candidates": sum(
-            int((item.get("geometry") or {}).get("candidate_count", 0) > 0)
-            for item in zone_frames
+            int((item.get("geometry") or {}).get("candidate_count", 0) > 0) for item in zone_frames
         ),
         "line_candidate_count": line_candidate_count,
         "lines_sent_to_ai": lines_sent_to_ai,
@@ -484,19 +472,23 @@ def _process_multimodal_chunk(
     temporary_zone_path = zone_path.with_suffix(".json.tmp")
     temporary_zone_path.write_text(
         json.dumps(
-            {"video_id": video_id, "chunk_index": chunk_index,
-             "start_frame": start_frame, "end_frame": end_frame,
-             "frames": zone_frames, "summary": zone_summary},
-            ensure_ascii=False, indent=2,
+            {
+                "video_id": video_id,
+                "chunk_index": chunk_index,
+                "start_frame": start_frame,
+                "end_frame": end_frame,
+                "frames": zone_frames,
+                "summary": zone_summary,
+            },
+            ensure_ascii=False,
+            indent=2,
         ),
         encoding="utf-8",
     )
     temporary_zone_path.replace(zone_path)
 
     result = {
-        "status": (
-            "completed" if visual_status == "completed" and not errors else "partial"
-        ),
+        "status": ("completed" if visual_status == "completed" and not errors else "partial"),
         "start_frame": start_frame,
         "end_frame": end_frame,
         "visual_status": visual_status,
@@ -574,9 +566,7 @@ def _run_multimodal_chunks(
         session.commit()
 
     results = []
-    with ThreadPoolExecutor(
-        max_workers=min(settings.video_parallel_workers, len(chunks))
-    ) as pool:
+    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
         futures = {
             pool.submit(
                 _process_multimodal_chunk,

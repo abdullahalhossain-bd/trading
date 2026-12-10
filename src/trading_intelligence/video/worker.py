@@ -11,6 +11,8 @@ import threading
 import uuid
 from collections.abc import Callable
 
+import psutil
+
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video
 from trading_intelligence.database.session import get_session_factory
@@ -28,6 +30,48 @@ logger = logging.getLogger(__name__)
 def make_worker_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:12]}"[:128]
 
+
+
+
+def apply_cpu_affinity(cpu_cores: int) -> bool:
+    """Restrict this worker process to a bounded number of logical CPUs."""
+    if cpu_cores < 1:
+        raise ValueError("cpu_cores must be at least 1.")
+    process = psutil.Process()
+    try:
+        available = process.cpu_affinity()
+        process.cpu_affinity(available[: min(cpu_cores, len(available))])
+        return True
+    except (AttributeError, psutil.Error):
+        logger.warning("CPU affinity limits are unavailable on this operating system.")
+        return False
+
+
+def _memory_guard_loop(
+    stop_event: threading.Event,
+    max_ram_mb: int,
+    *,
+    interval_seconds: float = 2.0,
+    process_factory: Callable = psutil.Process,
+    kill_function: Callable = os.kill,
+) -> None:
+    process = process_factory()
+    limit_bytes = max_ram_mb * 1024 * 1024
+    while not stop_event.wait(interval_seconds):
+        try:
+            resident_bytes = process.memory_info().rss
+        except psutil.Error:
+            logger.exception("Could not read worker process memory usage.")
+            continue
+        if resident_bytes > limit_bytes:
+            logger.critical(
+                "Worker RSS exceeded configured limit: %.1f MiB > %s MiB; "
+                "terminating so the job lease can expire and recover.",
+                resident_bytes / (1024 * 1024),
+                max_ram_mb,
+            )
+            kill_function(os.getpid(), signal.SIGTERM)
+            return
 
 def _heartbeat_loop(
     job_id: int,
@@ -60,9 +104,11 @@ def run_once(
     *,
     lease_seconds: int = 300,
     process_function: Callable[[int], object] | None = None,
+    max_ram_mb: int | None = None,
 ) -> bool:
     """Claim and execute one job. Returns False when the queue has no ready job."""
     settings = get_settings()
+    ram_limit = settings.video_job_max_ram_mb if max_ram_mb is None else max_ram_mb
     session_factory = get_session_factory()
     with session_factory() as session:
         job = claim_next_video_job(
@@ -101,6 +147,14 @@ def run_once(
         daemon=True,
     )
     heartbeat.start()
+    resource_stop = threading.Event()
+    memory_guard = threading.Thread(
+        target=_memory_guard_loop,
+        args=(resource_stop, ram_limit),
+        name=f"video-job-memory-guard-{job_id}",
+        daemon=True,
+    )
+    memory_guard.start()
     execute = process_function or process_video_pipeline
 
     try:
@@ -153,6 +207,8 @@ def run_once(
             )
         logger.warning("Video job %s transitioned to %s", job_id, next_state)
     finally:
+        resource_stop.set()
+        memory_guard.join(timeout=3)
         stop_event.set()
         heartbeat.join(timeout=max(2.0, lease_seconds / 3))
 
@@ -170,6 +226,7 @@ def run_worker(
 ) -> int:
     settings = get_settings()
     identity = worker_id or make_worker_id()
+    apply_cpu_affinity(settings.video_job_cpu_cores)
     interval = settings.video_job_poll_interval_seconds if poll_interval is None else poll_interval
     lease = settings.video_job_lease_seconds if lease_seconds is None else lease_seconds
     if interval <= 0:
@@ -221,7 +278,10 @@ def main() -> None:
     stop_event = threading.Event()
     signal.signal(signal.SIGINT, lambda *_args: stop_event.set())
     if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, lambda *_args: stop_event.set())
+        signal.signal(
+            signal.SIGTERM,
+            lambda signum, _frame: (_ for _ in ()).throw(SystemExit(128 + signum)),
+        )
 
     worker_id = args.worker_id or make_worker_id()
     if args.once:

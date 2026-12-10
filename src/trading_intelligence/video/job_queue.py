@@ -121,7 +121,11 @@ def claim_next_video_job(
     if lease_seconds < 5:
         raise ValueError("lease_seconds must be at least 5.")
     current = now or datetime.now(UTC)
-    max_slots = max_concurrent_jobs or get_settings().video_job_max_concurrent
+    max_slots = (
+        get_settings().video_job_max_concurrent
+        if max_concurrent_jobs is None
+        else max_concurrent_jobs
+    )
     if not 1 <= max_slots <= 4:
         raise ValueError("max_concurrent_jobs must be between 1 and 4.")
 

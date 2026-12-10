@@ -76,11 +76,17 @@ def main() -> int:
     parser.add_argument("audio", type=Path, help="Source audio/video file readable by FFmpeg")
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
-    parser.add_argument("--model", choices=("tiny", "base"), default="base")
+    parser.add_argument("--model", choices=("tiny", "base"), default="tiny")
+    parser.add_argument(
+        "--min-available-ram-mb",
+        type=int,
+        default=512,
+        help="Configured reserve; the model-specific safety floor may be higher.",
+    )
     parser.add_argument("--language", default="hi", help="Whisper language code or 'auto'")
     parser.add_argument("--beam-size", type=int, choices=(1, 3, 5), default=1)
-    parser.add_argument("--cpu-threads", type=int, default=6)
-    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=2)
+    parser.add_argument("--cpu-threads", type=int, default=2)
+    parser.add_argument("--parallel-workers", type=int, choices=(1, 2, 3, 4), default=1)
     parser.add_argument(
         "--prompt-mode",
         choices=("trading", "none"),
@@ -107,6 +113,18 @@ def main() -> int:
     if not 1 <= args.cpu_threads <= 8:
         parser.error("--cpu-threads must be between 1 and 8.")
 
+    from trading_intelligence.video.speech_runtime import (
+        InsufficientMemoryError,
+        effective_model_ram_floor,
+        ensure_available_ram,
+    )
+
+    ram_floor_mb = effective_model_ram_floor(args.model, args.min_available_ram_mb)
+    try:
+        ensure_available_ram(ram_floor_mb)
+    except InsufficientMemoryError as exc:
+        raise SystemExit(f"Benchmark not started: {exc}") from exc
+
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -125,6 +143,10 @@ def main() -> int:
 
         with wave.open(str(sample), "rb") as wav_file:
             audio_seconds = wav_file.getnframes() / wav_file.getframerate()
+        try:
+            ensure_available_ram(ram_floor_mb)
+        except InsufficientMemoryError as exc:
+            raise SystemExit(f"Benchmark not started after sample extraction: {exc}") from exc
         process = psutil.Process() if psutil else None
         rss_before_mb = process.memory_info().rss / (1024 * 1024) if process else None
         model_started = time.perf_counter()
@@ -175,6 +197,7 @@ def main() -> int:
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "parallel_workers": args.parallel_workers,
+        "ram_admission_floor_mb": ram_floor_mb,
         "audio_seconds": round(audio_seconds, 3),
         "elapsed_seconds": round(elapsed, 3),
         "model_load_seconds": round(model_load_seconds, 3),

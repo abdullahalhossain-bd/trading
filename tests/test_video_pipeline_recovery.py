@@ -1,9 +1,9 @@
 import hashlib
-import json
 from pathlib import Path
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api import routes as api_routes
 from trading_intelligence.database import models as _models  # noqa: F401

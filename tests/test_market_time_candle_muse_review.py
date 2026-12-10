@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+from trading_intelligence.video.market_time import (
+    MarketTimeError,
+    compare_axis_candidates_to_candle,
+    match_historical_candle,
+    resolve_frame_market_time,
+)
+
+
+def test_recording_timestamp_maps_frame_into_exchange_timezone() -> None:
+    result = resolve_frame_market_time(
+        frame_timestamp_ms=60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="Asia/Dhaka",
+    )
+
+    assert result["status"] == "recording_time_based"
+    assert result["market_time_exact"] is True
+    assert result["frame_time_utc"] == "2026-12-10T10:01:00+00:00"
+    assert result["frame_time_exchange"].endswith("+06:00")
+
+
+def test_upload_time_is_not_used_unless_explicitly_allowed() -> None:
+    unresolved = resolve_frame_market_time(
+        frame_timestamp_ms=0,
+        upload_published_at="2026-12-10T10:00:00Z",
+        exchange_timezone="UTC",
+    )
+    proxy = resolve_frame_market_time(
+        frame_timestamp_ms=0,
+        upload_published_at="2026-12-10T10:00:00Z",
+        exchange_timezone="UTC",
+        allow_upload_time_proxy=True,
+    )
+
+    assert unresolved["status"] == "unresolved"
+    assert proxy["status"] == "provisional_upload_time_proxy"
+    assert proxy["market_time_exact"] is False
+
+
+def test_naive_timestamp_is_rejected() -> None:
+    with pytest.raises(MarketTimeError, match="timezone offset"):
+        resolve_frame_market_time(
+            frame_timestamp_ms=0,
+            recording_started_at="2026-12-10T10:00:00",
+            exchange_timezone="UTC",
+        )
+
+
+def test_candle_match_requires_containing_interval_and_keeps_ocr_price_unchanged() -> None:
+    candles = [
+        {
+            "open_time": "2026-12-10T10:00:00Z",
+            "open": 4200,
+            "high": 4210,
+            "low": 4190,
+            "close": 4205,
+            "volume": 12,
+        }
+    ]
+    match = match_historical_candle(
+        candles,
+        frame_time_utc="2026-12-10T10:01:00+00:00",
+        timeframe_seconds=300,
+    )
+    candidates = [{"pixel_y": 200, "price": 4480, "confidence": 0.6}]
+    enriched = compare_axis_candidates_to_candle(candidates, match)
+
+    assert match["status"] == "matched"
+    assert enriched[0]["price"] == 4480
+    assert enriched[0]["market_context"] == "outside_candle_range"
+    assert enriched[0]["market_context_is_not_ground_truth"] is True
+
+
+def test_no_candle_is_returned_for_time_outside_all_intervals() -> None:
+    result = match_historical_candle(
+        [],
+        frame_time_utc=datetime(2026, 12, 10, tzinfo=timezone.utc).isoformat(),
+        timeframe_seconds=60,
+    )
+    assert result["status"] == "not_found"

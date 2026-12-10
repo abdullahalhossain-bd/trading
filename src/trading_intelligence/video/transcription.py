@@ -15,6 +15,8 @@ from trading_intelligence.database.models import Video
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.audio import AudioProcessingError, extract_audio
 from trading_intelligence.video.speech import (
+    InsufficientMemoryError,
+    SpeechRecognitionBusyError,
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
     transcribe_audio,
@@ -157,8 +159,10 @@ def transcribe_video(
         result = _validate_transcript(result, audio_duration)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except SpeechRecognitionUnavailableError as exc:
+    except (SpeechRecognitionUnavailableError, InsufficientMemoryError) as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SpeechRecognitionBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (AudioProcessingError, SpeechRecognitionError, VideoStorageError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:

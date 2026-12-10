@@ -58,7 +58,13 @@ def _market_timestamp_iso(value: Any) -> str | None:
         except (OverflowError, OSError, ValueError):
             return None
     if isinstance(value, str) and value.strip():
-        return value.strip()
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.isoformat()
     return None
 
 
@@ -94,7 +100,16 @@ def _right_axis_ocr_candidates(result: dict[str, Any]) -> list[dict[str, Any]]:
         ):
             continue
         raw = str(word.get("text") or "").strip().replace(" ", "")
-        normalized = raw.replace(",", "") if "," in raw and "." in raw else raw
+        normalized = raw
+        if "," in normalized and "." in normalized:
+            normalized = normalized.replace(",", "")
+        elif "," in normalized:
+            decimal_digits = len(normalized.rsplit(",", 1)[-1])
+            normalized = (
+                normalized.replace(",", ".")
+                if decimal_digits != 3
+                else normalized.replace(",", "")
+            )
         try:
             price = float(normalized)
         except ValueError:

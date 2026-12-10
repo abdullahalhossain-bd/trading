@@ -1,4 +1,5 @@
 """Non-destructive transcript diagnostics and reference-based evaluation."""
+
 from __future__ import annotations
 
 import re
@@ -14,17 +15,22 @@ def _edit_distance(reference: list[str], hypothesis: list[str]) -> int:
     for row, ref_token in enumerate(reference, start=1):
         current = [row]
         for column, hyp_token in enumerate(hypothesis, start=1):
-            current.append(min(
-                current[-1] + 1,
-                previous[column] + 1,
-                previous[column - 1] + (ref_token != hyp_token),
-            ))
+            current.append(
+                min(
+                    current[-1] + 1,
+                    previous[column] + 1,
+                    previous[column - 1] + (ref_token != hyp_token),
+                )
+            )
         previous = current
     return previous[-1]
 
 
 def evaluate_transcript(reference: str, hypothesis: str) -> dict[str, Any]:
-    """Calculate WER/CER against a human-verified reference; never infer accuracy from confidence."""
+    """Calculate WER/CER against a human-verified reference.
+
+    Accuracy is never inferred from model confidence.
+    """
     ref_words, hyp_words = _tokens(reference), _tokens(hypothesis)
     ref_chars = list(re.sub(r"\s+", "", reference.casefold()))
     hyp_chars = list(re.sub(r"\s+", "", hypothesis.casefold()))
@@ -47,9 +53,10 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
     for index, segment in enumerate(segments):
         text = " ".join(str(segment.get("text") or "").casefold().split())
         empty += not bool(text)
-        if index and text and text == " ".join(
+        previous_text = " ".join(
             str(segments[index - 1].get("text") or "").casefold().split()
-        ):
+        ) if index else ""
+        if index and text and text == previous_text:
             repeated += 1
         try:
             start = segment.get("start", segment.get("start_ms", 0))
@@ -61,9 +68,9 @@ def diagnose_segments(segments: list[dict[str, Any]]) -> dict[str, Any]:
         long += duration > 30.0
         logprob = segment.get("avg_logprob")
         no_speech = segment.get("no_speech_prob")
-        low_confidence += (
-            isinstance(logprob, (int, float)) and logprob < -1.0
-        ) or (isinstance(no_speech, (int, float)) and no_speech > 0.5)
+        low_confidence += (isinstance(logprob, (int, float)) and logprob < -1.0) or (
+            isinstance(no_speech, (int, float)) and no_speech > 0.5
+        )
     return {
         "empty_segment_count": int(empty),
         "consecutive_duplicate_count": repeated,

@@ -10,7 +10,6 @@ import socket
 import threading
 import uuid
 from collections.abc import Callable
-from time import monotonic
 
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video
@@ -63,7 +62,6 @@ def run_once(
     process_function: Callable[[int], object] | None = None,
 ) -> bool:
     """Claim and execute one job. Returns False when the queue has no ready job."""
-    settings = get_settings()
     session_factory = get_session_factory()
     with session_factory() as session:
         job = claim_next_video_job(
@@ -161,8 +159,10 @@ def run_worker(
 ) -> int:
     settings = get_settings()
     identity = worker_id or make_worker_id()
-    interval = poll_interval or settings.video_job_poll_interval_seconds
-    lease = lease_seconds or settings.video_job_lease_seconds
+    interval = (
+        settings.video_job_poll_interval_seconds if poll_interval is None else poll_interval
+    )
+    lease = settings.video_job_lease_seconds if lease_seconds is None else lease_seconds
     if interval <= 0:
         raise ValueError("poll_interval must be positive.")
     if lease < 5:

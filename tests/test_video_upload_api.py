@@ -14,7 +14,7 @@ from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
-from trading_intelligence.video.ffmpeg import MediaProcessingError
+from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
 from trading_intelligence.video.storage import VideoStorage
 
 
@@ -138,3 +138,24 @@ def test_video_upload_api_returns_payload_too_large(upload_api):
     assert list(storage_root.iterdir()) == []
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
+
+
+def test_video_upload_api_returns_service_unavailable_without_ffprobe(
+    upload_api, monkeypatch
+):
+    client, engine, storage_root = upload_api
+
+    def missing_ffprobe(_path: Path) -> dict:
+        raise FFmpegUnavailableError("ffprobe is not installed.")
+
+    monkeypatch.setattr(api_routes, "validate_video_file", missing_ffprobe)
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("chart.mp4", b"valid-media", "video/mp4")},
+    )
+
+    assert response.status_code == 503
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []
+        assert session.scalars(select(VideoSource)).all() == []

@@ -3,10 +3,10 @@ import json
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
-from collections.abc import Callable
 
 
 class SpeechRecognitionUnavailableError(RuntimeError):

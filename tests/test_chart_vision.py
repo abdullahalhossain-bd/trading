@@ -1,4 +1,5 @@
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,3 +34,27 @@ def test_analyze_chart_frame_requires_optional_dependencies(monkeypatch, tmp_pat
 
     with pytest.raises(chart_vision.ChartOCRUnavailableError):
         chart_vision.analyze_chart_frame(tmp_path / "frame_000001.jpg")
+
+
+
+def test_configure_tesseract_uses_explicit_environment_path(monkeypatch, tmp_path) -> None:
+    executable = tmp_path / "tesseract.exe"
+    executable.write_bytes(b"test")
+    monkeypatch.setenv("TESSERACT_CMD", str(executable))
+    monkeypatch.setattr(chart_vision.shutil, "which", lambda _: None)
+    fake = SimpleNamespace(pytesseract=SimpleNamespace(tesseract_cmd="tesseract"))
+
+    configured = chart_vision._configure_tesseract(fake)
+
+    assert configured == str(executable)
+    assert fake.pytesseract.tesseract_cmd == str(executable)
+
+
+def test_configure_tesseract_reports_missing_executable(monkeypatch) -> None:
+    monkeypatch.delenv("TESSERACT_CMD", raising=False)
+    monkeypatch.setattr(chart_vision.shutil, "which", lambda _: None)
+    monkeypatch.setattr(chart_vision.Path, "is_file", lambda _path: False)
+    fake = SimpleNamespace(pytesseract=SimpleNamespace(tesseract_cmd="tesseract"))
+
+    with pytest.raises(chart_vision.ChartOCRUnavailableError, match="TESSERACT_CMD"):
+        chart_vision._configure_tesseract(fake)

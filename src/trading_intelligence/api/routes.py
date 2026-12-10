@@ -195,7 +195,6 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
 
 
-
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
 def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
     """Serve a lightweight live dashboard for chart-zone analysis progress."""

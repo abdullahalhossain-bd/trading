@@ -229,13 +229,19 @@ def _process_multimodal_chunk(
     return result
 
 
-def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps: float) -> list[dict]:
-    settings = get_settings()
-    frames_per_chunk = max(1, round(settings.speech_chunk_seconds * fps))
-    chunks = [
+def _build_chunk_ranges(frame_count: int, fps: float, chunk_seconds: int) -> list[tuple[int, int, int]]:
+    if frame_count < 0 or fps <= 0 or chunk_seconds < 1:
+        raise ValueError("Invalid multimodal chunk dimensions.")
+    frames_per_chunk = max(1, round(chunk_seconds * fps))
+    return [
         (index, start, min(frame_count, start + frames_per_chunk - 1))
         for index, start in enumerate(range(1, frame_count + 1, frames_per_chunk))
     ]
+
+
+def _run_multimodal_chunks(video_id: int, frame_dir: Any, frame_count: int, fps: float) -> list[dict]:
+    settings = get_settings()
+    chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
     if not chunks:
         return []
     generated_types = (

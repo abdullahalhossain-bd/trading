@@ -40,13 +40,16 @@ def find_orphaned_storage(
         for video in videos
         if video.storage_uri and video.storage_uri.startswith("local-video://")
     }
-    active_video_ids = {
-        job.video_id
-        for job in session.scalars(
-            select(VideoProcessingJob).where(VideoProcessingJob.status == "running")
-        ).all()
-        if job.lease_expires_at is not None and job.lease_expires_at > current
-    }
+    active_video_ids = set()
+    for job in session.scalars(
+        select(VideoProcessingJob).where(VideoProcessingJob.status == "running")
+    ).all():
+        expiry = job.lease_expires_at
+        if expiry is not None:
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=UTC)
+            if expiry > current:
+                active_video_ids.add(job.video_id)
 
     candidates: list[dict] = []
     for path in root.rglob("*"):
@@ -113,11 +116,10 @@ def find_orphaned_storage(
             if video_id in video_ids or video_id in active_video_ids:
                 continue
             try:
-                if directory.stat().st_mtime > cutoff:
+                file_paths = [item for item in directory.rglob("*") if item.is_file()]
+                if any(item.stat().st_mtime > cutoff for item in file_paths):
                     continue
-                size = sum(
-                    item.stat().st_size for item in directory.rglob("*") if item.is_file()
-                )
+                size = sum(item.stat().st_size for item in file_paths)
             except OSError:
                 continue
             candidates.append(

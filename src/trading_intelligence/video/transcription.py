@@ -138,6 +138,8 @@ def transcribe_video(
             beam_size=settings.speech_beam_size,
             cpu_threads=settings.speech_cpu_threads,
             parallel_workers=settings.speech_parallel_workers,
+            vad_filter=settings.speech_vad_filter,
+            min_available_ram_mb=settings.speech_min_available_ram_mb,
             progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
         )
         result = _validate_transcript(result, audio_duration)
@@ -169,6 +171,8 @@ def transcribe_video(
         "beam_size": settings.speech_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
         "parallel_workers": settings.speech_parallel_workers,
+        "vad_filter": settings.speech_vad_filter,
+        "min_available_ram_mb": settings.speech_min_available_ram_mb,
         "chunk_seconds": settings.speech_chunk_seconds,
         "language": result["language"],
         "language_probability": result["language_probability"],

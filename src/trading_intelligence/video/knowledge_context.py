@@ -47,7 +47,7 @@ CONCEPTS: dict[str, dict[str, Any]] = {
             "do not confuse internal break with external BOS",
             "do not infer internal structure from a single wick",
         ],
-        "engine": "multi_scale_market_structure (internal scale; pending integration)",
+        "engine": "video.market_structure_context.internal_structure.internal_BOS_candidates",
     },
     "CHoCH": {
         "name": "Change of Character",

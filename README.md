@@ -85,3 +85,19 @@ See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) and
     pytest
     ruff check .
     ruff format --check .
+
+## Detector-only TradingView frame evaluation
+
+To review horizontal chart structures on frames that have **already been extracted**, run:
+
+```powershell
+python scripts/evaluate_zone_candidates.py `
+  --frames-dir ".\data\videos\processed\video_3\frames" `
+  --output ".\artifacts\video_3_zone_review.json"
+```
+
+If frames are stored in nested folders, add `--recursive`. The evaluator scans supported image files in deterministic order and writes per-frame candidates, probable gridlines, probable overlays, errors, and aggregate counts to JSON.
+
+This is a detector-only path: it does not invoke OCR, speech recognition, video decoding, database writes, transcript updates, or the ingestion pipeline. It can be run against a small manually reviewed TradingView screenshot set as well as an extracted frame directory.
+
+**Interpretation and safety:** the output is an unverified computer-vision review queue, not ground truth. It does not label support/resistance/supply/demand, assign calibrated prices, or permit zone reuse. Validate precision/recall against manually annotated frames before changing thresholds or enabling any downstream reuse.

@@ -217,6 +217,8 @@ def transcribe_audio(
     started_at = time.perf_counter()
     model_load_seconds = 0.0
     inference_seconds = 0.0
+    chunking_started = time.perf_counter()
+    chunking_seconds = 0.0
     acquire_asr_slot()
     try:
         with tempfile.TemporaryDirectory(prefix="tip_audio_chunks_") as temporary_dir:
@@ -231,6 +233,7 @@ def transcribe_audio(
                 chunks = [Path(item["path"]) for item in chunk_manifest["chunks"]]
             else:
                 chunks = _split_audio(audio_path, Path(temporary_dir), chunk_seconds)
+            chunking_seconds = time.perf_counter() - chunking_started
             active_checkpoint_dir = None
             if checkpoint_dir is not None:
                 fingerprint = _audio_fingerprint(audio_path)
@@ -392,6 +395,7 @@ def transcribe_audio(
         "parallel_workers": parallel_workers,
         "vad_filter": vad_filter,
         "performance": {
+            "chunking_seconds": round(chunking_seconds, 3),
             "model_load_seconds": round(model_load_seconds, 3),
             "inference_seconds": round(inference_seconds, 3),
             "total_seconds": round(time.perf_counter() - started_at, 3),

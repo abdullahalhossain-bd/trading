@@ -14,6 +14,19 @@ from typing import Any
 from trading_intelligence.video.indicconformer import transcribe_hindi
 
 
+def parse_num_threads(value: str) -> int | None:
+    """Parse a fixed CPU thread count or the RAM-aware auto mode."""
+    if value.strip().lower() == "auto":
+        return None
+    try:
+        threads = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("num-threads must be an integer from 1 to 4 or auto") from exc
+    if not 1 <= threads <= 4:
+        raise argparse.ArgumentTypeError("num-threads must be between 1 and 4 or auto")
+    return threads
+
+
 def parse_thread_sweep(value: str) -> tuple[int, ...]:
     """Parse unique CPU thread counts in the supported range."""
     try:
@@ -129,7 +142,7 @@ def _run_one(
     duration: float,
     start_seconds: float,
     window_seconds: int,
-    num_threads: int,
+    num_threads: int | None,
     cache_dir: Path | None,
     reference_text: str | None,
     transcript_output: Path | None,
@@ -156,7 +169,8 @@ def _run_one(
             "elapsed_seconds": round(elapsed, 3),
             "real_time_factor": round(elapsed / duration, 4) if duration else None,
             "speed_multiplier": round(duration / elapsed, 2) if elapsed else None,
-            "num_threads": num_threads,
+            "num_threads": result.get("num_threads", num_threads),
+            "thread_selection": "auto" if num_threads is None else "fixed",
             "available_ram_before_mb": available_before,
             "available_ram_after_mb": available_after,
             "rss_before_mb": rss_before,
@@ -189,7 +203,7 @@ def main() -> int:
     parser.add_argument("--start-seconds", type=float, default=0.0)
     parser.add_argument("--duration-seconds", type=float)
     parser.add_argument("--window-seconds", type=int, default=30)
-    parser.add_argument("--num-threads", type=int, default=2)
+    parser.add_argument("--num-threads", type=parse_num_threads, default=2)
     parser.add_argument(
         "--thread-sweep",
         type=parse_thread_sweep,
@@ -203,8 +217,6 @@ def main() -> int:
 
     if args.start_seconds < 0 or (args.duration_seconds is not None and args.duration_seconds <= 0):
         parser.error("start-seconds must be >= 0 and duration-seconds must be > 0.")
-    if not 1 <= args.num_threads <= 4:
-        parser.error("num-threads must be between 1 and 4.")
     if args.reference_transcript is not None and not args.reference_transcript.is_file():
         parser.error(f"Reference transcript does not exist: {args.reference_transcript}")
 

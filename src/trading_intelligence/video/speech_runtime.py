@@ -11,6 +11,8 @@ from typing import Any
 import psutil
 
 from trading_intelligence.video.speech import (
+    InsufficientMemoryError,
+    SpeechRecognitionBusyError,
     SpeechRecognitionError,
     SpeechRecognitionUnavailableError,
 )
@@ -57,7 +59,7 @@ def acquire_asr_slot(timeout_seconds: float = 60) -> None:
     if timeout_seconds < 0:
         raise ValueError("timeout_seconds must be >= 0")
     if not _ADMISSION.acquire(timeout=timeout_seconds):
-        raise SpeechRecognitionError(
+        raise SpeechRecognitionBusyError(
             "ASR admission timed out waiting for another local transcription job."
         )
 
@@ -78,7 +80,7 @@ def acquire_asr_slot(timeout_seconds: float = 60) -> None:
                 return
             except OSError as exc:
                 if time.monotonic() >= deadline:
-                    raise SpeechRecognitionError(
+                    raise SpeechRecognitionBusyError(
                         "ASR is already running in another process on this computer."
                     ) from exc
                 time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
@@ -107,7 +109,7 @@ def ensure_available_ram(min_available_ram_mb: int) -> int:
     """Return available RAM or fail before starting another inference chunk."""
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
     if available_mb < min_available_ram_mb:
-        raise SpeechRecognitionError(
+        raise InsufficientMemoryError(
             f"ASR paused before the next chunk: {available_mb} MiB RAM available; "
             f"{min_available_ram_mb} MiB required."
         )
@@ -128,8 +130,8 @@ def get_whisper_model(
     with _MODEL_LOCK:
         try:
             ensure_available_ram(min_available_ram_mb)
-        except SpeechRecognitionError as exc:
-            raise SpeechRecognitionError(
+        except InsufficientMemoryError as exc:
+            raise InsufficientMemoryError(
                 f"ASR admission denied: {exc}"
             ) from exc
         if _MODEL is not None and _MODEL[0] == key:

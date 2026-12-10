@@ -1,0 +1,81 @@
+# Audio extraction, ASR and live synchronization reliability
+
+## Goal and measurable acceptance
+
+For every video, the pipeline must either produce an integrity-verified transcript tied to the source timeline or an explicit retry/review/failure state. It must never silently accept missing, truncated, silent, misaligned or low-quality audio.
+
+Performance targets are measured on the actual target Windows PC, with the exact model, language, CPU, RAM and source-video properties recorded. A 60-minute video completed in 5–10 minutes requires end-to-end RTF <= 0.083–0.167. This is a target, not a promise; the previously observed 120-second Hindi sample at RTF 0.359 does not meet it.
+
+## Phase 1 — Audio extraction reliability
+
+- Probe and persist original container/audio stream codec, sample rate, channels, layout, bitrate, language and duration.
+- Decode directly from the source into the final 16 kHz mono PCM WAV; avoid lossy intermediate transcodes.
+- Reject missing audio streams, invalid/empty WAV, completely silent output and duration mismatch.
+- Persist output SHA-256 and extraction metadata sidecar.
+- Provide independently extracted persistent chunks and an atomic manifest; only reuse chunks whose source fingerprint, configuration, duration and checksum still match.
+- Retry transient FFmpeg errors at the job/worker boundary; preserve diagnostic stderr and stage error details.
+
+Acceptance: generated media tests cover audio present, missing, silent, invalid and mismatched duration; chunk manifests resume verified outputs. Long-video acceptance must compare source audio duration and extracted PCM duration and inspect chunk coverage for the entire recording.
+
+## Phase 2 — Whisper ASR performance
+
+- Keep CPU INT8 as the default CPU profile and benchmark model, chunk size, beam, VAD, CPU threads and parallel workers on representative local audio.
+- Reuse one model per worker process; never create a model per chunk.
+- Bound concurrent ASR jobs and check available RAM before model admission.
+- Record model load time separately from inference, per-chunk latency, RTF, RSS and CPU utilization.
+- Use bounded extraction/ASR handoff; do not queue all decoded chunks or transcripts in memory.
+- Tune only from benchmark evidence; a lower RTF is not acceptable if transcript accuracy degrades materially.
+
+Acceptance: reproducible benchmark output includes the complete configuration, hardware, language, duration, RTF, model-load/inference timings, memory and transcript-quality metrics. A 60-minute representative Hindi/mixed-language recording must be benchmarked on target hardware.
+
+## Phase 3 — Multilingual accuracy
+
+- Keep per-chunk language observations; do not infer a whole video's language from chunk zero.
+- Evaluate Hindi, Urdu, English and code-switched speech against human-reviewed reference transcripts.
+- For low-confidence chunks, compare forced-language and auto-detect candidates using language probability and transcript-quality signals.
+- Preserve original-language transcript separately from optional translation.
+- Avoid silently forcing Hindi for an entire video because one sample favored it.
+
+Acceptance: report per-language WER/CER and chunk-level language confusion on a labeled validation set. Automatic fallback must be gated by measured confidence and must not overwrite the original candidate.
+
+## Phase 4 — Transcript quality validation
+
+- Validate finite, ordered timestamps against extracted audio duration.
+- Record duplicate, overlap, empty-segment, low-confidence and no-speech diagnostics.
+- Preserve word/segment timestamps and confidence fields.
+- Add WER/CER evaluation against reference text; report normalization rules.
+- Route empty, malformed or low-confidence output to completed_needs_review rather than completed.
+
+Acceptance: deterministic malformed transcript tests plus a versioned reference corpus and WER/CER report. Heuristic confidence is a review signal, not proof of correctness.
+
+## Phase 5 — Recovery and memory safety
+
+- Persist chunk outputs/checkpoints atomically and fingerprint source audio plus ASR settings/model.
+- Resume only verified chunks and prevent duplicate final transcript records.
+- Admit work only within configured RAM and worker limits; fail or pause safely when memory is insufficient.
+- Retain per-chunk timing, retry count, error details, CPU/RAM and model configuration.
+- Clean temporary/intermediate files only after verifying final artifacts and checkpoint state.
+
+Acceptance: injected process termination resumes at the first missing/invalid chunk; memory pressure does not start an unsafe additional model; repeated processing is idempotent.
+
+## Phase 6 — Live video synchronization
+
+- Establish one source-relative monotonic timeline for audio chunks, ASR segments, frames and OCR.
+- Preserve source PTS/time-base and discontinuity information; do not assume wall-clock arrival order equals media time.
+- Emit partial transcript events with stable chunk IDs and revision/final markers.
+- Reconcile late audio chunks by source timestamps and bounded reorder windows.
+- Use independent bounded queues and explicit backpressure/drop policies for each layer.
+- Track per-layer queue delay and synchronization error.
+
+Acceptance: deterministic delayed/reordered chunk tests prove alignment by source PTS, bounded queue behavior and no indefinite blocking. True live capture and real-time end-to-end latency require a live source test, not offline file tests.
+
+## Current implementation notes
+
+- Phase 1 implementation has begun on `feat/audio-asr-reliability-phase1-6`: FFprobe metadata capture, direct final-format decode, silence and duration validation, output checksum/sidecar, and resumable persistent chunk manifest.
+- Transcript service now records extraction provenance and deterministic timestamp/duplicate/overlap diagnostics, and can set `completed_needs_review`.
+- FFmpeg-backed integration tests have been added. CI results are pending.
+- Phases 2–6 remain planned/in progress; do not claim the 5–10 minute target, multilingual accuracy, WER/CER quality, memory admission, or live synchronization complete until measured acceptance tests pass.
+
+## Reference implementation guidance
+
+Use Faster-Whisper/CTranslate2 for CPU INT8 inference and per-worker model reuse; FFmpeg/FFprobe for media decoding and stream metadata; and durable, fingerprinted per-chunk outputs for recovery. Treat vendor documentation and benchmark claims as implementation guidance only; validate on the project's target hardware and labeled audio.

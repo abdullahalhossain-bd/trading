@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     video_job_lease_seconds: int = Field(default=300, ge=5, le=3600)
     video_job_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
     video_job_max_attempts: int = Field(default=3, ge=1, le=10)
+    video_job_max_concurrent: int = Field(default=1, ge=1, le=4)
+    video_job_max_ram_mb: int = Field(default=8192, ge=512, le=65536)
+    video_job_cpu_cores: int = Field(default=4, ge=1, le=64)
+    video_min_free_disk_mb: int = Field(default=1024, ge=64, le=65536)
+    video_ffmpeg_threads: int = Field(default=2, ge=1, le=16)
+    video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
 

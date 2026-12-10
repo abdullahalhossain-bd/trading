@@ -1,6 +1,8 @@
 from collections.abc import Generator
 from hashlib import sha256
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -10,12 +12,35 @@ from trading_intelligence.api import routes as api_routes
 from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
-from trading_intelligence.database.models.video import Video
+from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
+from trading_intelligence.video.ffmpeg import MediaProcessingError
 from trading_intelligence.video.storage import VideoStorage
 
 
-def test_video_upload_api_persists_file_and_checksum(monkeypatch, tmp_path) -> None:
+def _valid_probe() -> dict:
+    return {
+        "duration_ms": 60_000,
+        "format_name": "mov,mp4",
+        "size_bytes": 12,
+        "streams": [{"codec_type": "video", "codec_name": "h264"}],
+        "container_format": "mov,mp4",
+        "video": {
+            "codec": "h264",
+            "width": 1280,
+            "height": 720,
+            "fps": 30.0,
+            "avg_frame_rate": "30/1",
+            "r_frame_rate": "30/1",
+        },
+        "audio": [{"codec": "aac", "sample_rate": "48000", "channels": 2}],
+        "has_audio": True,
+        "validated": True,
+    }
+
+
+@pytest.fixture
+def upload_api(monkeypatch, tmp_path):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -32,28 +57,84 @@ def test_video_upload_api_persists_file_and_checksum(monkeypatch, tmp_path) -> N
         "VideoStorage",
         lambda: VideoStorage(root=tmp_path, max_size_bytes=1024),
     )
+    monkeypatch.setattr(api_routes, "validate_video_file", lambda _path: _valid_probe())
+    monkeypatch.setattr(api_routes, "process_video_pipeline", lambda _video_id: None)
     app.dependency_overrides[get_db] = override_get_db
-    payload = b"sample mp4 bytes"
-
     try:
-        client = TestClient(app)
-        response = client.post(
-            "/api/v1/videos/upload",
-            files={"file": ("gold-session.mp4", payload, "video/mp4")},
-        )
-
-        assert response.status_code == 201
-        body = response.json()
-        assert body["sha256"] == sha256(payload).hexdigest()
-        assert body["status"] == "stored"
-
-        with Session(engine) as session:
-            video = session.get(Video, body["id"])
-            assert video is not None
-            stored_path = tmp_path / video.storage_uri.removeprefix("local-video://")
-            assert stored_path.read_bytes() == payload
-            audit_rows = list(session.scalars(select(AuditLog)).all())
-            assert len(audit_rows) == 1
+        yield TestClient(app), engine, tmp_path
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv", ".mov"])
+def test_video_upload_api_persists_file_checksum_and_media_metadata(upload_api, suffix):
+    client, engine, storage_root = upload_api
+    payload = b"sample video bytes"
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": (f"gold-session{suffix}", payload, "application/octet-stream")},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["sha256"] == sha256(payload).hexdigest()
+    assert body["status"] == "stored"
+    assert body["duration_ms"] == 60_000
+    assert body["metadata_json"]["ingestion"]["media_validation"] == "passed"
+    assert body["metadata_json"]["media_probe"]["video"]["fps"] == 30.0
+
+    stored_path = storage_root / body["storage_uri"].removeprefix("local-video://")
+    assert stored_path.read_bytes() == payload
+    with Session(engine) as session:
+        video = session.get(Video, body["id"])
+        assert video is not None
+        assert len(session.scalars(select(VideoSource)).all()) == 1
+        assert len(session.scalars(select(AuditLog)).all()) == 1
+
+
+def test_video_upload_api_rejects_corrupt_media_and_removes_temp_file(
+    upload_api, monkeypatch
+):
+    client, engine, storage_root = upload_api
+
+    def reject_media(_path: Path) -> dict:
+        raise MediaProcessingError("ffprobe could not read the video.")
+
+    monkeypatch.setattr(api_routes, "validate_video_file", reject_media)
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("corrupt.mp4", b"not-a-video", "video/mp4")},
+    )
+
+    assert response.status_code == 422
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []
+        assert session.scalars(select(VideoSource)).all() == []
+
+
+def test_video_upload_api_rejects_unsupported_extension(upload_api):
+    client, engine, storage_root = upload_api
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("payload.exe", b"not-a-video", "application/octet-stream")},
+    )
+
+    assert response.status_code == 415
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []
+
+
+def test_video_upload_api_returns_payload_too_large(upload_api):
+    client, engine, storage_root = upload_api
+    response = client.post(
+        "/api/v1/videos/upload",
+        files={"file": ("large.mp4", b"x" * 2048, "video/mp4")},
+    )
+
+    assert response.status_code == 413
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []

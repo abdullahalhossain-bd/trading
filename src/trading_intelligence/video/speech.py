@@ -123,15 +123,29 @@ def _transcribe_chunk(
     vad_filter: bool = True,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
-    segments_iter, info = model.transcribe(
-        str(chunk_path),
-        language=language,
-        beam_size=beam_size,
-        vad_filter=vad_filter,
-        word_timestamps=False,
-        initial_prompt=TRADING_TERMINOLOGY_PROMPT,
-        condition_on_previous_text=False,
-    )
+    def run(candidate_language: str | None):
+        iterator, detected = model.transcribe(
+            str(chunk_path),
+            language=candidate_language,
+            beam_size=beam_size,
+            vad_filter=vad_filter,
+            word_timestamps=False,
+            initial_prompt=TRADING_TERMINOLOGY_PROMPT,
+            condition_on_previous_text=False,
+        )
+        return list(iterator), detected
+
+    raw_segments, info = run(language)
+    language_fallback = False
+    if language is not None and float(info.language_probability) < 0.55:
+        auto_segments, auto_info = run(None)
+        if (
+            auto_segments
+            and float(auto_info.language_probability)
+            >= float(info.language_probability) + 0.15
+        ):
+            raw_segments, info = auto_segments, auto_info
+            language_fallback = True
     offset_ms = chunk_index * chunk_seconds * 1000
     segments = [
         {
@@ -144,11 +158,12 @@ def _transcribe_chunk(
             "avg_logprob": segment.avg_logprob,
             "no_speech_prob": segment.no_speech_prob,
         }
-        for segment in segments_iter
+        for segment in raw_segments
     ]
     return {
         "language": info.language,
         "language_probability": info.language_probability,
+        "language_fallback": language_fallback,
         "segments": segments,
     }
 

@@ -115,3 +115,20 @@ def test_ocr_price_axis_extraction_ignores_numbers_outside_right_scale() -> None
     result = extract_price_axis_calibration(words, image_width=1000, image_height=500)
     assert result["status"] == "rejected"
     assert result["reason"] == "fewer_than_three_distinct_axis_labels"
+
+
+def test_ocr_price_axis_extraction_accepts_consistent_medium_confidence_ticks() -> None:
+    from trading_intelligence.video.price_axis_calibration import (
+        extract_price_axis_calibration,
+    )
+
+    words = [
+        _axis_word("2050.0", 100, confidence=0.52),
+        _axis_word("2045.0", 300, confidence=0.58),
+        _axis_word("2040.0", 500, confidence=0.61),
+    ]
+    result = extract_price_axis_calibration(words, image_width=1000, image_height=600)
+
+    assert result["status"] == "calibrated_needs_visual_review"
+    assert result["quality"]["inlier_count"] == 3
+    assert result["quality"]["vertical_coverage"] >= 0.20

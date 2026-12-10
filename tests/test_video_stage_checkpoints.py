@@ -46,8 +46,9 @@ def _create_job(session: Session) -> tuple[Video, VideoProcessingJob]:
     session.add(video)
     session.flush()
     job, _ = enqueue_video_processing(session, video.id)
+    video_id, job_id = video.id, job.id
     session.commit()
-    return video, job
+    return video_id, job_id
 
 
 def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifacts(tmp_path):
@@ -61,15 +62,15 @@ def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifact
 
     try:
         with Session(engine) as session:
-            _video, job = _create_job(session)
+            _video_id, job_id = _create_job(session)
             should_execute, previous = begin_stage(
-                session, job.id, "extract_frames", fingerprint, storage
+                session, job_id, "extract_frames", fingerprint, storage
             )
             assert should_execute is True
             assert previous == {}
             complete_stage(
                 session,
-                job.id,
+                job_id,
                 "extract_frames",
                 fingerprint,
                 storage,
@@ -79,7 +80,7 @@ def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifact
 
         with Session(engine) as session:
             should_execute, previous = begin_stage(
-                session, job.id, "extract_frames", fingerprint, storage
+                session, job_id, "extract_frames", fingerprint, storage
             )
             assert should_execute is False
             assert previous == {"frame_count": 1}
@@ -93,7 +94,7 @@ def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifact
             assert previous == {}
             stage = session.scalar(
                 select(VideoProcessingStage).where(
-                    VideoProcessingStage.job_id == job.id,
+                    VideoProcessingStage.job_id == job_id,
                     VideoProcessingStage.stage_name == "extract_frames",
                 )
             )
@@ -114,11 +115,11 @@ def test_stage_checkpoint_rejects_changed_inputs_and_partial_outputs(tmp_path):
 
     try:
         with Session(engine) as session:
-            _video, job = _create_job(session)
-            begin_stage(session, job.id, "transcribe", first_fingerprint, storage)
+            _video_id, job_id = _create_job(session)
+            begin_stage(session, job_id, "transcribe", first_fingerprint, storage)
             complete_stage(
                 session,
-                job.id,
+                job_id,
                 "transcribe",
                 first_fingerprint,
                 storage,
@@ -129,7 +130,7 @@ def test_stage_checkpoint_rejects_changed_inputs_and_partial_outputs(tmp_path):
 
         with Session(engine) as session:
             should_execute, _ = begin_stage(
-                session, job.id, "transcribe", first_fingerprint, storage
+                session, job_id, "transcribe", first_fingerprint, storage
             )
             assert should_execute is True
 
@@ -146,7 +147,7 @@ def test_stage_checkpoint_rejects_changed_inputs_and_partial_outputs(tmp_path):
 
         with Session(engine) as session:
             should_execute, _ = begin_stage(
-                session, job.id, "transcribe", second_fingerprint, storage
+                session, job_id, "transcribe", second_fingerprint, storage
             )
             assert should_execute is True
     finally:
@@ -178,26 +179,26 @@ def test_video_event_upsert_is_idempotent_for_same_key():
     engine = _database()
     try:
         with Session(engine) as session:
-            video, _job = _create_job(session)
+            video_id, _job_id = _create_job(session)
             event = VideoEvent(
-                video_id=video.id,
+                video_id=video_id,
                 event_type="chart_ocr_observation",
                 timestamp_ms=1000,
                 description="first",
                 payload={"text": "first"},
-                idempotency_key=f"video:{video.id}:ocr:1",
+                idempotency_key=f"video:{video_id}:ocr:1",
             )
             _upsert_video_event(session, event)
             session.commit()
 
         with Session(engine) as session:
             replacement = VideoEvent(
-                video_id=video.id,
+                video_id=video_id,
                 event_type="chart_ocr_observation",
                 timestamp_ms=1000,
                 description="updated",
                 payload={"text": "updated"},
-                idempotency_key=f"video:{video.id}:ocr:1",
+                idempotency_key=f"video:{video_id}:ocr:1",
             )
             _upsert_video_event(session, replacement)
             session.commit()

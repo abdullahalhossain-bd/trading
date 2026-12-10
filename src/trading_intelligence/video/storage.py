@@ -15,6 +15,14 @@ class VideoStorageError(ValueError):
     """Raised when a video upload violates storage policy."""
 
 
+class UnsupportedVideoTypeError(VideoStorageError):
+    """Raised when the uploaded filename uses an unsupported video extension."""
+
+
+class VideoTooLargeError(VideoStorageError):
+    """Raised when the upload exceeds the configured byte limit."""
+
+
 @dataclass(frozen=True)
 class StoredVideo:
     uri: str
@@ -30,12 +38,18 @@ class VideoStorage:
     def __init__(self, root: Path | None = None, max_size_bytes: int | None = None):
         settings = get_settings()
         self.root = (root or Path(settings.video_storage_dir)).expanduser().resolve()
-        self.max_size_bytes = max_size_bytes or settings.max_video_upload_mb * 1024 * 1024
+        self.max_size_bytes = (
+            max_size_bytes
+            if max_size_bytes is not None
+            else settings.max_video_upload_mb * 1024 * 1024
+        )
+        if self.max_size_bytes < 1:
+            raise ValueError("max_size_bytes must be positive.")
 
     def save_stream(self, stream: BinaryIO, filename: str | None) -> StoredVideo:
         suffix = Path(filename or "").suffix.lower()
         if suffix not in ALLOWED_VIDEO_SUFFIXES:
-            raise VideoStorageError(
+            raise UnsupportedVideoTypeError(
                 f"Unsupported video extension. Allowed: {', '.join(sorted(ALLOWED_VIDEO_SUFFIXES))}"
             )
 
@@ -50,7 +64,9 @@ class VideoStorage:
                 while chunk := stream.read(CHUNK_SIZE):
                     total_bytes += len(chunk)
                     if total_bytes > self.max_size_bytes:
-                        raise VideoStorageError("Video exceeds the configured upload size limit.")
+                        raise VideoTooLargeError(
+                            "Video exceeds the configured upload size limit."
+                        )
                     digest.update(chunk)
                     output.write(chunk)
             if total_bytes == 0:

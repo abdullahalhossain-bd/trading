@@ -204,7 +204,12 @@ def extract_audio(
             or wav_info["sample_width_bytes"] != 2
         ):
             raise AudioProcessingError("Extracted WAV must be 16 kHz mono 16-bit PCM.")
-        expected = expected_duration_seconds or metadata["source_duration_seconds"] or metadata["audio_duration_seconds"]
+        expected = (
+            expected_duration_seconds
+            or metadata.get("source_duration_seconds")
+            or metadata.get("audio_duration_seconds")
+            or wav_info["duration_seconds"]
+        )
         difference = abs(wav_info["duration_seconds"] - expected)
         tolerance = max(duration_tolerance_seconds, expected * 0.0005)
         if difference > tolerance:

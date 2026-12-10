@@ -43,7 +43,7 @@ def test_only_measured_fib_and_manual_levels_are_eligible():
     }
 
 
-def test_rejects_invalid_normalized_values_duplicate_ids_and_bad_evidence():
+def test_rejects_invalid_coordinates_duplicate_ids_and_bad_evidence():
     document = valid_document()
     document["frames"][0]["annotations"] = [
         {

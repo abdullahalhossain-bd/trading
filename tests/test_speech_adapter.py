@@ -41,7 +41,9 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     monkeypatch.setattr(speech, "_split_audio", lambda *args: chunks)
     monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=FakeModel))
 
-    result = speech.transcribe_audio(tmp_path / "audio.wav", chunk_seconds=300)
+    result = speech.transcribe_audio(
+        tmp_path / "audio.wav", chunk_seconds=300, parallel_workers=2
+    )
 
     assert result["language"] == "hi"
     assert result["language_probability"] == 0.96

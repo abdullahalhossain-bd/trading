@@ -55,7 +55,7 @@ class VideoEvent(TimestampMixin, Base):
     __tablename__ = "video_events"
     __table_args__ = (
         Index("ix_video_events_video_time", "video_id", "timestamp_ms"),
-        UniqueConstraint("idempotency_key", name="uq_video_events_idempotency_key"),
+        Index("uq_video_events_idempotency_key", "idempotency_key", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -65,7 +65,7 @@ class VideoEvent(TimestampMixin, Base):
     end_timestamp_ms: Mapped[int | None] = mapped_column(Integer)
     description: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
-    idempotency_key: Mapped[str | None] = mapped_column(String(255), unique=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(255))
     confidence: Mapped[float | None]
 
     video: Mapped["Video"] = relationship(back_populates="events")

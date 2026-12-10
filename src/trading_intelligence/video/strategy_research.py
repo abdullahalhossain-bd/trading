@@ -51,14 +51,16 @@ def build_strategy_research_report(
                     "no_speech_prob": evidence.get("no_speech_prob"),
                 }
             )
+        nested_payload = evidence.get("payload")
+        payload = nested_payload if isinstance(nested_payload, dict) else evidence
         if modality == "ocr":
-            calibration = evidence.get("price_axis_calibration")
+            calibration = payload.get("price_axis_calibration")
             if isinstance(calibration, dict):
                 if calibration.get("status") == "calibrated_needs_visual_review":
                     calibrated_frames += 1
                 elif calibration.get("status") in {"calibrated", "verified"}:
                     visually_verified_calibration_frames += 1
-        if modality == "visual" and "zone" in evidence:
+        if modality == "visual" and "zone" in payload:
             zone_observations += 1
 
     transcript_analysis = analyze_transcript(speech_segments)

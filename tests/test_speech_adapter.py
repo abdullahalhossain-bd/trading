@@ -63,6 +63,13 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][1]["chunk_index"] == 1
     assert len(result["chunk_languages"]) == 2
     assert result["parallel_workers"] == 2
+    assert set(result["performance"]) == {
+        "chunking_seconds",
+        "model_load_seconds",
+        "inference_seconds",
+        "total_seconds",
+    }
+    assert result["performance"]["total_seconds"] >= result["performance"]["inference_seconds"]
 
 
 def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:

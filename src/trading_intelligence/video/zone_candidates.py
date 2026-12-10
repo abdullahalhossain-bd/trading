@@ -10,6 +10,70 @@ from pathlib import Path
 from typing import Any
 
 
+def _split_probable_gridline_runs(
+    candidates: list[dict[str, Any]], *, image_height: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Flag regularly spaced horizontal structures without silently discarding them.
+
+    Four or more similarly spaced levels are a gridline-pattern heuristic.
+    These rows are retained in a separate review list because real price levels
+    can also be evenly spaced.
+    """
+    if len(candidates) < 4:
+        return candidates, []
+
+    ordered = sorted(candidates, key=lambda item: item["center_y_px"])
+    flagged: set[int] = set()
+    min_spacing = image_height * 0.03
+    max_spacing = image_height * 0.18
+    index = 0
+    while index <= len(ordered) - 4:
+        run_end = index + 3
+        spacings = [
+            ordered[pos + 1]["center_y_px"] - ordered[pos]["center_y_px"]
+            for pos in range(index, run_end + 1)
+        ]
+        mean_spacing = sum(spacings) / len(spacings)
+        if (
+            min_spacing <= mean_spacing <= max_spacing
+            and (max(spacings) - min(spacings)) <= max(2.0, mean_spacing * 0.12)
+        ):
+            flagged.update(range(index, run_end + 1))
+            # Extend while the next interval remains consistent with this run.
+            while run_end + 1 < len(ordered):
+                next_spacing = (
+                    ordered[run_end + 1]["center_y_px"]
+                    - ordered[run_end]["center_y_px"]
+                )
+                run_spacings = [
+                    ordered[pos + 1]["center_y_px"] - ordered[pos]["center_y_px"]
+                    for pos in range(index, run_end + 1)
+                ]
+                run_mean = sum(run_spacings) / len(run_spacings)
+                if abs(next_spacing - run_mean) > max(2.0, run_mean * 0.12):
+                    break
+                run_end += 1
+                flagged.add(run_end)
+            index = run_end + 1
+        else:
+            index += 1
+
+    probable_gridlines = []
+    retained = []
+    for position, candidate in enumerate(ordered):
+        if position in flagged:
+            probable_gridlines.append(
+                {
+                    **candidate,
+                    "status": "probable_gridline_pattern_requires_review",
+                    "suppression_reason": "part_of_regularly_spaced_horizontal_run",
+                }
+            )
+        else:
+            retained.append(candidate)
+    return retained, probable_gridlines
+
+
 def detect_horizontal_zone_candidates(
     frame_path: Path,
     *,
@@ -20,6 +84,8 @@ def detect_horizontal_zone_candidates(
 
     The right price scale and outer UI margins are excluded. A candidate is
     emitted only when multiple Hough segments support a similar y-level.
+    Regularly spaced runs are separated as probable gridline patterns, not
+    discarded, because actual price levels can also be evenly spaced.
     """
     try:
         import cv2
@@ -35,6 +101,8 @@ def detect_horizontal_zone_candidates(
             "status": "insufficient_image_size",
             "candidate_count": 0,
             "candidates": [],
+            "probable_gridline_count": 0,
+            "probable_gridlines": [],
             "interpretation_status": "unverified_cv_candidates",
         }
 
@@ -74,7 +142,9 @@ def detect_horizontal_zone_candidates(
     groups: list[list[dict[str, float]]] = []
     tolerance = max(3.0, height * cluster_fraction)
     for line in horizontal:
-        if groups and abs(line["y"] - sum(v["y"] for v in groups[-1]) / len(groups[-1])) <= tolerance:
+        if groups and abs(
+            line["y"] - sum(value["y"] for value in groups[-1]) / len(groups[-1])
+        ) <= tolerance:
             groups[-1].append(line)
         else:
             groups.append([line])
@@ -102,22 +172,28 @@ def detect_horizontal_zone_candidates(
             }
         )
 
+    candidates, probable_gridlines = _split_probable_gridline_runs(
+        candidates, image_height=height
+    )
     return {
         "status": "candidates_found" if candidates else "no_candidates",
         "candidate_count": len(candidates),
         "candidates": candidates,
+        "probable_gridline_count": len(probable_gridlines),
+        "probable_gridlines": probable_gridlines,
         "viewport": {
             "x_min_normalized": round(x0 / width, 4),
             "x_max_normalized": round(x1 / width, 4),
             "y_min_normalized": round(y0 / height, 4),
             "y_max_normalized": round(y1 / height, 4),
         },
-        "detector": "opencv_canny_hough_horizontal_v1",
+        "detector": "opencv_canny_hough_horizontal_v2",
         "interpretation_status": "unverified_cv_candidates",
         "limitations": [
-            "Horizontal gridlines can be mistaken for price-level candidates.",
+            "Regular spacing is only a gridline heuristic; true price levels may also be regular.",
+            "Irregular gridlines and UI separators may still be detected as candidates.",
             "This detector does not classify support, resistance, supply, or demand.",
             "No price value is assigned without independently verified axis calibration.",
-            "Candidates require human visual review and market-data corroboration.",
+            "Candidates and probable gridlines require human visual review and market-data corroboration.",
         ],
     }

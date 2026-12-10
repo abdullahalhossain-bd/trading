@@ -146,7 +146,7 @@ def compare_axis_candidates_to_candle(
     candidates: list[dict[str, Any]], candle_match: dict[str, Any]
 ) -> list[dict[str, Any]]:
     """Add descriptive OHLC-range context without changing candidate prices or scores."""
-    if candle_match.get("status") != "matched":
+    if candle_match.get("status") not in {"matched", "matched_previous_closed_only"}:
         return [{**item, "market_context": "unavailable"} for item in candidates]
     candle = candle_match.get("previous_closed_candle")
     if not isinstance(candle, dict):

@@ -118,7 +118,10 @@ def ensure_available_ram(min_available_ram_mb: int) -> int:
 
 
 def low_memory_profile(
-    *, requested_chunk_seconds: int, requested_workers: int
+    *,
+    requested_chunk_seconds: int,
+    requested_workers: int,
+    requested_min_available_ram_mb: int = DEFAULT_MIN_AVAILABLE_RAM_MB,
 ) -> dict[str, int | bool]:
     """Choose conservative ASR settings from current host-available memory."""
     available_mb = int(psutil.virtual_memory().available // (1024 * 1024))
@@ -127,7 +130,7 @@ def low_memory_profile(
             "available_ram_mb": available_mb,
             "chunk_seconds": min(requested_chunk_seconds, 30),
             "parallel_workers": 1,
-            "min_available_ram_mb": min(DEFAULT_MIN_AVAILABLE_RAM_MB, 512),
+            "min_available_ram_mb": min(requested_min_available_ram_mb, 512),
             "low_memory_mode": True,
         }
     if available_mb < 2048:
@@ -135,14 +138,14 @@ def low_memory_profile(
             "available_ram_mb": available_mb,
             "chunk_seconds": min(requested_chunk_seconds, 60),
             "parallel_workers": 1,
-            "min_available_ram_mb": min(DEFAULT_MIN_AVAILABLE_RAM_MB, 768),
+            "min_available_ram_mb": min(requested_min_available_ram_mb, 768),
             "low_memory_mode": True,
         }
     return {
         "available_ram_mb": available_mb,
         "chunk_seconds": requested_chunk_seconds,
         "parallel_workers": requested_workers,
-        "min_available_ram_mb": DEFAULT_MIN_AVAILABLE_RAM_MB,
+        "min_available_ram_mb": requested_min_available_ram_mb,
         "low_memory_mode": False,
     }
 

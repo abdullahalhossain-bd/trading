@@ -135,11 +135,17 @@ def extract_price_axis_calibration(
         center_y = top + height / 2
         if confidence < min_confidence or width <= 0 or height <= 0:
             continue
-        if not image_width * 0.84 <= center_x <= image_width * 0.999:
+        # Keep only text boxes physically adjacent to the right border; numeric
+        # callouts inside the plot are not axis ticks even if they are on the right.
+        if center_x < image_width * 0.90 or left + width < image_width * 0.96:
             continue
         if not image_height * 0.03 <= center_y <= image_height * 0.97:
             continue
-        raw = str(word.get("text", "")).strip().replace(",", ".")
+        raw = str(word.get("text", "")).strip().replace(" ", "")
+        if "," in raw and "." in raw:
+            raw = raw.replace(",", "")
+        elif "," in raw:
+            raw = raw.replace(",", ".") if len(raw.rsplit(",", 1)[-1]) != 3 else raw.replace(",", "")
         try:
             price = float(raw)
         except ValueError:

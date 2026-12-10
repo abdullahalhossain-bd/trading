@@ -67,3 +67,29 @@ def test_extract_audio_reports_missing_ffmpeg(monkeypatch, tmp_path: Path) -> No
     )
     with pytest.raises(audio.AudioProcessingError, match="ffmpeg was not found"):
         audio.extract_audio(tmp_path / "source.mp4", tmp_path / "audio.wav")
+
+
+
+def test_chunk_boundary_planner_prefers_nearby_silence_without_dropping_time():
+    boundaries = audio._plan_chunk_boundaries(
+        90.0,
+        30,
+        [
+            {"start_seconds": 28.8, "end_seconds": 29.6},
+            {"start_seconds": 61.0, "end_seconds": 62.0},
+        ],
+        search_window_seconds=5.0,
+    )
+
+    assert boundaries == [0.0, 29.2, 61.5, 90.0]
+    assert sum(
+        right - left for left, right in zip(boundaries, boundaries[1:])
+    ) == 90.0
+
+
+def test_chunk_boundary_planner_keeps_nominal_boundary_without_nearby_silence():
+    boundaries = audio._plan_chunk_boundaries(
+        75.0, 30, [], search_window_seconds=5.0
+    )
+
+    assert boundaries == [0.0, 30.0, 60.0, 75.0]

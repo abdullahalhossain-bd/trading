@@ -28,7 +28,6 @@ class Settings(BaseSettings):
     speech_cpu_threads: int = Field(default=6, ge=1, le=8)
     speech_parallel_workers: int = Field(default=2, ge=1, le=12)
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
-    video_chunk_seconds: int = Field(default=300, ge=30, le=900)
     video_parallel_workers: int = Field(default=2, ge=1, le=12)
 
     @property

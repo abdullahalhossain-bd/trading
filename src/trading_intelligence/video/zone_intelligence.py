@@ -9,10 +9,10 @@ import base64
 import json
 import math
 import re
-from pathlib import Path
-from typing import Any
 import urllib.error
 import urllib.request
+from pathlib import Path
+from typing import Any
 
 PROMPT = """Inspect this trading-chart screenshot. Identify visible drawn/chart lines and
 price zones only when visually supported. Include support/resistance, trendlines,

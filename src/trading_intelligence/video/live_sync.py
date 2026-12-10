@@ -1,7 +1,5 @@
 """Fail-closed freshness and clock-skew checks for synchronized live analysis."""
 
-from __future__ import annotations
-
 from dataclasses import asdict, dataclass
 from typing import Literal
 

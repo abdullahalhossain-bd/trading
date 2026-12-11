@@ -158,6 +158,13 @@ class StrategyVersionReview(BaseModel):
     rationale: str = Field(min_length=8, max_length=4000)
 
 
+class ZoneEvidenceReviewRequest(BaseModel):
+    decision: Literal["approved", "rejected", "corrected"]
+    reviewer: str = Field(min_length=1, max_length=160)
+    rationale: str = Field(min_length=8, max_length=4000)
+    correction: dict = Field(default_factory=dict)
+
+
 class VideoEventCreate(BaseModel):
     video_id: int
     event_type: str = Field(min_length=1, max_length=64)

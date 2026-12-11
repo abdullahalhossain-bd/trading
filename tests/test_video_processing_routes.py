@@ -317,6 +317,18 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             assert record["latest_review"]["decision"] == "corrected"
             assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
 
+            approved = review_video_zone_evidence(
+                video.id,
+                zone_id,
+                ZoneEvidenceReviewRequest(
+                    decision="approved",
+                    reviewer="human-reviewer",
+                    rationale="The original frame and final zone boundaries were checked.",
+                ),
+                session,
+            )
+            assert approved["review_status"] == "human_approved"
+
             frame_path.write_bytes(b"tampered-frame")
             try:
                 review_video_zone_evidence(

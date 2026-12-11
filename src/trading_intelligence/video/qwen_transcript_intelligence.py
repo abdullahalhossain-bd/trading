@@ -247,11 +247,12 @@ def interpret_transcript_with_ollama(
     num_predict: int = 4096,
     max_retries: int = 1,
 ) -> dict[str, Any]:
-    """Analyze evenly sampled transcript excerpts in bounded, sequential Ollama chunks.
+    """Analyze every valid transcript segment in bounded, sequential Ollama chunks.
 
+    Long segments are split into adjacent excerpts without dropping transcript text.
     Source transcript text is never modified. Every retained hypothesis must cite an
-    exact substring from the specific source segment. Chunk failures are isolated and
-    reported so successful chunks remain usable.
+    exact substring from the original source segment. Chunk failures are isolated and
+    reported so successful chunks remain usable without hiding incomplete coverage.
     """
     if not isinstance(segments, list):
         raise ValueError("segments must be a list.")

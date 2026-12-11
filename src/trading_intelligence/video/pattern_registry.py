@@ -136,14 +136,17 @@ def append_pattern_definition_version(
         operator = rule.get("operator")
         if not isinstance(feature, str) or not feature.strip():
             raise PatternRegistryError("Every detector rule requires a feature name.")
-        if operator not in allowed_operators:
+        if not isinstance(operator, str) or operator not in allowed_operators:
             raise PatternRegistryError("Detector rule uses an unsupported operator.")
         if feature not in required_features:
             raise PatternRegistryError("Every rule feature must be listed as required_features.")
         if operator == "between" and (
             not isinstance(rule.get("value"), list)
             or len(rule["value"]) != 2
-            or any(not isinstance(value, (int, float)) for value in rule["value"])
+            or any(
+                not isinstance(value, (int, float)) or isinstance(value, bool)
+                for value in rule["value"]
+            )
         ):
             raise PatternRegistryError("between rules require two numeric bounds.")
 

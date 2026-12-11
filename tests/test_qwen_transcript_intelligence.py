@@ -11,8 +11,12 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
 
 
 def _response(content: str) -> io.BytesIO:
-    body = {"message": {"content": content}}
-    return io.BytesIO(json.dumps(body).encode("utf-8"))
+    events = [
+        {"message": {"content": content[: max(1, len(content) // 2)}}, "done": False},
+        {"message": {"content": content[max(1, len(content) // 2) :]} , "done": False},
+        {"message": {"content": ""}, "done": True},
+    ]
+    return io.BytesIO(b"".join(json.dumps(event).encode("utf-8") + b"\\n" for event in events))
 
 
 def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
@@ -38,9 +42,11 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response(json.dumps(output)),
-    ):
+    ) as mocked:
         result = interpret_transcript_with_ollama(segments, base_url="http://localhost:11434")
 
+    payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
+    assert payload["stream"] is True
     assert result["hypothesis_count"] == 1
     hypothesis = result["hypotheses"][0]
     assert hypothesis["status"] == "research_only_unverified"
@@ -74,6 +80,33 @@ def test_qwen_invalid_response_fails_closed():
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response('{"unexpected": []}'),
+    ):
+        with pytest.raises(TranscriptInterpretationUnavailable):
+            interpret_transcript_with_ollama(
+                [{"start_ms": 0, "end_ms": 100, "text": "gold"}],
+                base_url="http://localhost:11434",
+            )
+
+
+def test_qwen_stream_without_done_event_fails_closed():
+    response = io.BytesIO(
+        json.dumps({"message": {"content": '{"hypotheses": []}'}, "done": False}).encode() + b"\\n"
+    )
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        return_value=response,
+    ):
+        with pytest.raises(TranscriptInterpretationUnavailable, match="terminal done"):
+            interpret_transcript_with_ollama(
+                [{"start_ms": 0, "end_ms": 100, "text": "gold"}],
+                base_url="http://localhost:11434",
+            )
+
+
+def test_qwen_malformed_ndjson_fails_closed():
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        return_value=io.BytesIO(b"not-json\\n"),
     ):
         with pytest.raises(TranscriptInterpretationUnavailable):
             interpret_transcript_with_ollama(

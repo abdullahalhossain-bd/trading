@@ -60,14 +60,14 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
     assert segments[0]["text"] == "Buy gold near 4200."
 
 
-def test_qwen_samples_the_full_timeline_evenly_and_respects_character_budget():
+def test_qwen_analyzes_every_transcript_segment_in_bounded_chunks():
     segments = [
         {"segment_index": i, "start_ms": i * 1000, "end_ms": i * 1000 + 500, "text": f"segment-{i}"}
         for i in range(20)
     ]
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
-        return_value=_response('{"hypotheses": []}'),
+        side_effect=[_response('{"hypotheses": []}') for _ in range(7)],
     ) as mocked:
         result = interpret_transcript_with_ollama(
             segments,
@@ -76,15 +76,21 @@ def test_qwen_samples_the_full_timeline_evenly_and_respects_character_budget():
             max_characters=150,
         )
 
-    payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
-    selected = json.loads(payload["messages"][0]["content"].split("\n\n", 1)[1])
-    assert result["selected_segment_count"] == 3
-    assert result["selected_segment_indices"] == [0, 10, 19]
-    assert result["sampling_strategy"] == "even_temporal_coverage"
-    assert [item["segment_index"] for item in selected] == [0, 10, 19]
-    assert sum(len(item["text"]) for item in selected) <= 150
-    assert selected[0]["start_ms"] == 0
-    assert selected[-1]["end_ms"] == 19_500
+    submitted = []
+    for call in mocked.call_args_list:
+        payload = json.loads(call.args[0].data.decode("utf-8"))
+        chunk = json.loads(payload["messages"][0]["content"].split("\\n\\n", 1)[1])
+        assert len(chunk) <= 3
+        assert sum(len(item["text"]) for item in chunk) <= 150
+        submitted.extend(item["segment_index"] for item in chunk)
+
+    assert mocked.call_count == 7
+    assert result["valid_segment_count"] == 20
+    assert result["covered_segment_count"] == 20
+    assert result["covered_segment_indices"] == list(range(20))
+    assert result["coverage_status"] == "complete"
+    assert result["sampling_strategy"] == "full_transcript_sequential_chunking"
+    assert sorted(submitted) == list(range(20))
 
 
 def test_qwen_invalid_response_fails_closed():

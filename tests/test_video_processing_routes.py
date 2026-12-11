@@ -45,7 +45,13 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
                 title="Sample",
                 status="stored",
                 storage_uri="local-video://sample.mp4",
-                metadata_json={},
+                metadata_json={
+                    "qwen_transcript_intelligence": {
+                        "status": "partial",
+                        "coverage_status": "partial",
+                        "covered_segment_count": 18,
+                    }
+                },
             )
             session.add(video)
             session.commit()
@@ -67,6 +73,8 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
             assert status["processing"]["progress_percent"] == 0
             assert status["job"]["job_id"] == first["job_id"]
             assert status["job"]["status"] == "queued"
+            assert status["qwen_transcript_intelligence"]["coverage_status"] == "partial"
+            assert status["qwen_transcript_intelligence"]["covered_segment_count"] == 18
 
             job_status = get_video_job_status(first["job_id"], session)
             assert job_status["video_id"] == video.id

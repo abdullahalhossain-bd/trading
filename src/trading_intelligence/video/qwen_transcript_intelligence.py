@@ -46,28 +46,27 @@ def _read_streaming_chat_response(
 
 def _validate_chunk_hypotheses(
     raw: str, allowed: dict[int, str]
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[dict[str, Any]], bool, int]:
     """Parse a chunk response and retain only exact, source-grounded hypotheses."""
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        return [], False
+        return [], False, 0
     hypotheses = parsed.get("hypotheses") if isinstance(parsed, dict) else None
     if not isinstance(hypotheses, list):
-        return [], False
+        return [], False, 0
     valid: list[dict[str, Any]] = []
+    invalid_quotes = 0
     for item in hypotheses:
         if not isinstance(item, dict):
             continue
         index = item.get("segment_index")
         quote = item.get("evidence_quote")
+        if type(index) is not int or index not in allowed or not isinstance(quote, str) or not quote or quote not in allowed.get(index, ""):
+            invalid_quotes += 1
+            continue
         if (
-            type(index) is not int
-            or index not in allowed
-            or not isinstance(quote, str)
-            or not quote
-            or quote not in allowed[index]
-            or not isinstance(item.get("topic"), str)
+            not isinstance(item.get("topic"), str)
             or not isinstance(item.get("summary"), str)
             or not isinstance(item.get("uncertainty"), str)
         ):
@@ -85,7 +84,7 @@ def _validate_chunk_hypotheses(
                 "verification_required": True,
             }
         )
-    return valid, True
+    return valid, True, invalid_quotes
 
 
 def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
@@ -234,7 +233,8 @@ def interpret_transcript_with_ollama(
                     raw = _read_streaming_chat_response(
                         response, deadline=deadline, terminal=terminal
                     )
-                parsed_hypotheses, schema_valid = _validate_chunk_hypotheses(raw, allowed)
+                parsed_hypotheses, schema_valid, invalid_quotes = _validate_chunk_hypotheses(raw, allowed)
+                invalid_evidence_quote_count += invalid_quotes
                 done_reason = terminal.get("done_reason")
                 if schema_valid and done_reason != "length":
                     chunk_hypotheses = parsed_hypotheses

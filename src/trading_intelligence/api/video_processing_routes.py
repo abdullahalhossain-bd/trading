@@ -80,6 +80,7 @@ def get_video_processing_status(video_id: int, session: Session = Depends(get_db
         "job": _job_payload(job, session),
         "observation_ledger": metadata.get("observation_ledger"),
         "zone_evidence": metadata.get("zone_evidence"),
+        "qwen_transcript_intelligence": metadata.get("qwen_transcript_intelligence"),
     }
 
 

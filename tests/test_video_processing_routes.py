@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 from trading_intelligence.api.routes import (
     get_video_zone_evidence,
     get_video_zone_evidence_frame,
+    review_video_zone_evidence,
 )
 from trading_intelligence.api.video_processing_routes import (
     get_video_job_status,
@@ -14,6 +15,7 @@ from trading_intelligence.api.video_processing_routes import (
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 
 
@@ -223,5 +225,95 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
                 video.id, "frame_000001.jpg", session
             )
             assert str(served_frame.path) == str(frame_path)
+    finally:
+        engine.dispose()
+
+
+def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import trading_intelligence.api.routes as api_routes
+
+    engine = _database()
+    try:
+        evidence_dir = tmp_path / "processed" / "video_1"
+        frame_dir = evidence_dir / "frames"
+        frame_dir.mkdir(parents=True)
+        frame_path = frame_dir / "frame_000001.jpg"
+        frame_path.write_bytes(b"review-frame")
+        zone_id = "video-1-event-9"
+        original_record = {
+            "zone_id": zone_id,
+            "video_id": 1,
+            "video_sha256": "source-video-sha",
+            "source_event_id": 9,
+            "timestamp_ms": 5000,
+            "reasoning_summary": "Original AI explanation.",
+            "frame_reference": {
+                "status": "available",
+                "path": "processed/video_1/frames/frame_000001.jpg",
+                "sha256": "frame-sha",
+            },
+            "review_status": "pending_review",
+        }
+        evidence_path = evidence_dir / "zone_evidence.json"
+        evidence_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "video_zone_evidence_v1",
+                    "video_id": 1,
+                    "records": [original_record],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path)
+        )
+
+        with Session(engine, expire_on_commit=False) as session:
+            source = VideoSource(
+                source_type="upload",
+                source_uri="upload-sha256://review",
+                title="Review",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                title="Review",
+                status="needs_review",
+                storage_uri="local-video://review.mp4",
+                metadata_json={
+                    "zone_evidence": {
+                        "path": "processed/video_1/zone_evidence.json"
+                    }
+                },
+            )
+            session.add(video)
+            session.commit()
+
+            result = review_video_zone_evidence(
+                video.id,
+                zone_id,
+                ZoneEvidenceReviewRequest(
+                    decision="corrected",
+                    reviewer="human-reviewer",
+                    rationale="The marked zone starts before the actual swing.",
+                    correction={"corrected_kind": "demand", "note": "Use the later base."},
+                ),
+                session,
+            )
+            assert result["original_evidence_preserved"] is True
+            assert result["reanalysis_status"] == "pending"
+
+            returned = get_video_zone_evidence(video.id, session)
+            record = returned["records"][0]
+            assert record["reasoning_summary"] == "Original AI explanation."
+            assert record["review_status"] == "correction_submitted_needs_reanalysis"
+            assert record["latest_review"]["decision"] == "corrected"
+            assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
     finally:
         engine.dispose()

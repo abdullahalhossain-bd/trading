@@ -1501,6 +1501,18 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if transcript_path is not None and storage.root in transcript_path.parents:
                 transcript_records = collect_artifact_records(storage.root, [transcript_path])
                 transcript_sha = transcript_records[0]["sha256"]
+            analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+            analysis_relative = analysis_meta.get("analysis_path")
+            analysis_path = (
+                (storage.root / analysis_relative).resolve()
+                if isinstance(analysis_relative, str)
+                else None
+            )
+            analysis_sha = None
+            if analysis_path is not None and storage.root in analysis_path.parents:
+                if analysis_path.is_file():
+                    analysis_records = collect_artifact_records(storage.root, [analysis_path])
+                    analysis_sha = analysis_records[0]["sha256"]
             event_fingerprint = fingerprint_for(
                 "observation-events",
                 {
@@ -1514,6 +1526,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         for event in events
                     ],
                     "transcript_sha256": transcript_sha,
+                    "transcript_analysis_sha256": analysis_sha,
                     "zone_evidence_schema": "video_zone_evidence_v1",
                 },
             )
@@ -1548,6 +1561,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 speech = [
                     segment for segment in data.get("segments", []) if isinstance(segment, dict)
                 ]
+            speech_hypotheses = []
+            if analysis_path is not None and analysis_path.is_file():
+                analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                qwen_document = analysis_document.get("qwen_text_intelligence") or {}
+                speech_hypotheses = [
+                    item
+                    for item in qwen_document.get("hypotheses", [])
+                    if isinstance(item, dict)
+                ]
 
             ledger = build_observation_ledger(
                 visual_events=visual,
@@ -1574,6 +1596,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 frame_dir=frame_dir,
                 storage_root=storage.root,
                 transcript_segments=speech,
+                transcript_hypotheses=speech_hypotheses,
             )
             zone_evidence_path = output_dir / "zone_evidence.json"
             write_json_atomic(zone_evidence_path, zone_evidence)

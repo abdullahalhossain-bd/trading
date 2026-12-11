@@ -192,12 +192,8 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             "evidence_count": 0,
             "records": [],
         }
-        (evidence_dir / "zone_evidence.json").write_text(
-            json.dumps(document), encoding="utf-8"
-        )
-        monkeypatch.setattr(
-            api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path)
-        )
+        (evidence_dir / "zone_evidence.json").write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.setattr(api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path))
 
         with Session(engine, expire_on_commit=False) as session:
             source = VideoSource(
@@ -214,12 +210,8 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
                 status="needs_review",
                 storage_uri="local-video://evidence.mp4",
                 metadata_json={
-                    "zone_evidence": {
-                        "path": "processed/video_1/zone_evidence.json"
-                    },
-                    "frame_extraction": {
-                        "output_dir": "processed/video_1/frames"
-                    },
+                    "zone_evidence": {"path": "processed/video_1/zone_evidence.json"},
+                    "frame_extraction": {"output_dir": "processed/video_1/frames"},
                 },
             )
             session.add(video)
@@ -229,9 +221,7 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             assert result["schema_version"] == "video_zone_evidence_v1"
             assert result["video_id"] == video.id
 
-            served_frame = get_video_zone_evidence_frame(
-                video.id, "frame_000001.jpg", session
-            )
+            served_frame = get_video_zone_evidence_frame(video.id, "frame_000001.jpg", session)
             assert str(served_frame.path) == str(frame_path)
     finally:
         engine.dispose()
@@ -301,9 +291,7 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 status="needs_review",
                 storage_uri="local-video://review.mp4",
                 metadata_json={
-                    "zone_evidence": {
-                        "path": "processed/video_1/zone_evidence.json"
-                    }
+                    "zone_evidence": {"path": "processed/video_1/zone_evidence.json"}
                 },
             )
             session.add(video)

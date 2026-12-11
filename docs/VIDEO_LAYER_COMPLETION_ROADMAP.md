@@ -27,7 +27,7 @@ interpretations are hypotheses, not ground truth and never directly authorize ex
 | 3 | Zone evidence and provenance | In progress | JSON evidence contains original frame references, SHA-256, speech context, reasoning, and review state |
 | 4 | Human review and correction history | In progress | Append-only corrections, reviewer identity, before/after evidence, version history |
 | 5 | Pattern knowledge registry | In progress | Versioned definitions, positive/negative examples, approvals, provenance |
-| 6 | Detector factory and evaluation | Not started | Generated code sandboxed, tested, held-out evaluation, shadow mode, human activation |
+| 6 | Detector factory and evaluation | In progress | Generated code sandboxed, tested, held-out evaluation, shadow mode, human activation |
 | 7 | Live video and market synchronization | Not started | Capture, shared clock domain, freshness/skew gates, reconnect and soak tests |
 | 8 | Production validation | Not started | Real-video benchmark suite, crash recovery, resource limits, security, monitoring, release gates |
 
@@ -95,6 +95,17 @@ versions, positive/negative example slots, explicit exceptions, and human approv
 `data/pattern_knowledge/registry.json` contains an intentionally empty I-BOS draft.
 Its semantics are not inferred from the standard BOS concept. The user's exact definition
 and labeled examples are required before approval or detector generation.
+
+### Detector factory foundation
+
+`pattern_detector_runtime.py` evaluates a small allowlisted declarative rule language
+and returns `match`, `no_match`, or `unknown` with explicit mismatch reason codes.
+`detector_factory.py` generates a deterministic Python wrapper only for the exact
+currently human-approved definition version. It does not accept model-authored Python,
+execute generated source, or activate the detector. Generated modules delegate to the
+safe declarative runtime. Historical/held-out evaluation, sandbox soak tests, shadow mode,
+rollback, and production activation remain future gates. I-BOS currently has no rules or
+approved examples, so no I-BOS detector is generated.
 
 ### URL ingestion
 

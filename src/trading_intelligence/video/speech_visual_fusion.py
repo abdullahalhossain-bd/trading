@@ -46,7 +46,12 @@ def _validate_assessments(
             continue
         zone_id = item.get("zone_id")
         alignment = item.get("alignment")
-        if zone_id not in allowed_records or alignment not in ALIGNMENTS:
+        if (
+            not isinstance(zone_id, str)
+            or not isinstance(alignment, str)
+            or zone_id not in allowed_records
+            or alignment not in ALIGNMENTS
+        ):
             continue
         record = allowed_records[zone_id]
         speech_quotes = {
@@ -63,6 +68,8 @@ def _validate_assessments(
         }
         speech_quote = item.get("speech_quote", "")
         visual_quote = item.get("visual_quote", "")
+        if not isinstance(speech_quote, str) or not isinstance(visual_quote, str):
+            continue
         if speech_quote and not any(speech_quote in quote for quote in speech_quotes):
             continue
         if visual_quote and not any(visual_quote in quote for quote in visual_quotes):

@@ -35,6 +35,7 @@ class YouTubeImportRequest(BaseModel):
     url: str = Field(min_length=12, max_length=2048)
 
 
+@router.post("/import", status_code=status.HTTP_201_CREATED)
 @router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
 def import_youtube_video(
     payload: YouTubeImportRequest,
@@ -79,6 +80,7 @@ def import_youtube_video(
                         "job_status": job.status,
                         "job_created": created,
                         "status": "already_imported",
+                        "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
                         "video": {
                             "id": existing_video.id,
                             "title": existing_video.title,

@@ -11,7 +11,16 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
 
 
 def _response(content: str, *, done_reason: str | None = None) -> io.BytesIO:
-    terminal = {"message": {"content": ""}, "done": True}
+    terminal = {
+        "message": {"content": ""},
+        "done": True,
+        "done_reason": "stop",
+        "prompt_eval_count": 50,
+        "eval_count": 10,
+        "eval_duration": 1_000_000_000,
+        "total_duration": 1_500_000_000,
+        "load_duration": 100_000_000,
+    }
     if done_reason is not None:
         terminal["done_reason"] = done_reason
     events = [
@@ -90,6 +99,9 @@ def test_qwen_analyzes_every_transcript_segment_in_bounded_chunks():
     assert result["covered_segment_indices"] == list(range(20))
     assert result["coverage_status"] == "complete"
     assert result["sampling_strategy"] == "full_transcript_sequential_chunking"
+    assert result["chunk_results"][0]["ollama_eval_count"] == 10
+    assert result["chunk_results"][0]["ollama_eval_duration_ns"] == 1_000_000_000
+    assert result["chunk_results"][0]["done_reason"] == "stop"
     assert sorted(submitted) == list(range(20))
 
 

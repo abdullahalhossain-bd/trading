@@ -47,6 +47,7 @@ from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
+from trading_intelligence.video.zone_evidence import build_zone_evidence_document
 
 logger = logging.getLogger(__name__)
 
@@ -1474,6 +1475,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         for event in events
                     ],
                     "transcript_sha256": transcript_sha,
+                    "zone_evidence_schema": "video_zone_evidence_v1",
                 },
             )
 
@@ -1516,16 +1518,39 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             output_dir = storage.root / "processed" / f"video_{video_id}"
             path = output_dir / "observation_ledger.json"
             write_json_atomic(path, ledger)
+
+            zone_event_records = [
+                {
+                    "event_id": event.id,
+                    "timestamp_ms": event.timestamp_ms,
+                    "payload": event.payload or {},
+                }
+                for event in events
+                if event.event_type == "chart_zone_observation"
+            ]
+            zone_evidence = build_zone_evidence_document(
+                video_id=video_id,
+                video_sha256=video_sha256,
+                zone_events=zone_event_records,
+                frame_dir=frame_dir,
+                storage_root=storage.root,
+                transcript_segments=speech,
+            )
+            zone_evidence_path = output_dir / "zone_evidence.json"
+            write_json_atomic(zone_evidence_path, zone_evidence)
             ledger_result = {
                 "path": path.relative_to(storage.root).as_posix(),
                 "observation_count": ledger["observation_count"],
                 "counts_by_modality": ledger["counts_by_modality"],
                 "market_time_mapping": "not_established",
+                "zone_evidence_path": zone_evidence_path.relative_to(storage.root).as_posix(),
+                "zone_evidence_count": zone_evidence["evidence_count"],
+                "zone_evidence_schema": zone_evidence["schema_version"],
             }
             finish_stage(
                 "build_observation_ledger",
                 stage_fingerprint,
-                [path],
+                [path, zone_evidence_path],
                 result_json=ledger_result,
             )
         else:
@@ -1584,6 +1609,13 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             metadata["observation_ledger"] = {
                 "status": "completed",
                 **ledger_result,
+            }
+            metadata["zone_evidence"] = {
+                "status": "pending_human_review",
+                "path": ledger_result.get("zone_evidence_path"),
+                "evidence_count": ledger_result.get("zone_evidence_count", 0),
+                "schema_version": ledger_result.get("zone_evidence_schema"),
+                "ground_truth": False,
             }
             metadata["strategy_research"] = {
                 "status": "research_only",

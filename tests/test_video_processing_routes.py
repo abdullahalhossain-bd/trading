@@ -270,7 +270,12 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             encoding="utf-8",
         )
         monkeypatch.setattr(
-            api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path)
+            api_routes,
+            "VideoStorage",
+            lambda: SimpleNamespace(
+                root=tmp_path,
+                sha256_file=lambda path: hashlib.sha256(path.read_bytes()).hexdigest(),
+            ),
         )
 
         with Session(engine, expire_on_commit=False) as session:

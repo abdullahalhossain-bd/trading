@@ -47,6 +47,7 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
 
     payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
     assert payload["stream"] is True
+    assert payload["think"] is False
     assert result["hypothesis_count"] == 1
     hypothesis = result["hypotheses"][0]
     assert hypothesis["status"] == "research_only_unverified"

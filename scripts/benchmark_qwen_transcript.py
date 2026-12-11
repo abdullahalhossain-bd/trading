@@ -87,7 +87,9 @@ def main() -> int:
         description="Measure Ollama Qwen transcript-analysis latency and coverage."
     )
     parser.add_argument("transcript", type=Path, help="Path to transcript.json")
-    parser.add_argument("--base-url", default=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
+    parser.add_argument(
+        "--base-url", default=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    )
     parser.add_argument("--model", default=os.getenv("OLLAMA_TEXT_MODEL", "qwen3:14b"))
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--max-segments", type=int, default=40)
@@ -200,7 +202,12 @@ def main() -> int:
             invalid_quotes += 1
             continue
         index, quote = item.get("segment_index"), item.get("evidence_quote")
-        if isinstance(index, int) and isinstance(quote, str) and quote and quote in allowed.get(index, ""):
+        if (
+            isinstance(index, int)
+            and isinstance(quote, str)
+            and quote
+            and quote in allowed.get(index, "")
+        ):
             valid_quotes += 1
         else:
             invalid_quotes += 1
@@ -213,7 +220,8 @@ def main() -> int:
         and isinstance(item.get("text") or item.get("original_text"), str)
     )
     valid_timed_segments = [
-        item for item in segments
+        item
+        for item in segments
         if isinstance(item, dict)
         and type(item.get("start_ms")) is int
         and type(item.get("end_ms")) is int

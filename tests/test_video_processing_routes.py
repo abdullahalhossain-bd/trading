@@ -2,13 +2,12 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
-
 from trading_intelligence.api.routes import (
     get_video_zone_evidence,
     get_video_zone_evidence_frame,
     review_video_zone_evidence,
 )
+from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
 from trading_intelligence.api.video_processing_routes import (
     get_video_job_status,
     get_video_processing_status,

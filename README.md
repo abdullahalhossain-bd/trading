@@ -71,6 +71,11 @@ For a one-command Windows startup that opens both processes in separate console 
 
     powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
 
+To benchmark the production full-transcript Qwen path (coverage, chunk latency, token
+throughput and local process RSS), run:
+
+    python scripts/benchmark_qwen_transcript.py .\data\videos\processed\video_3\transcript_analysis.json --output .\reports\video_3-qwen-full-coverage.json
+
 Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 
 ## Video and speech intelligence

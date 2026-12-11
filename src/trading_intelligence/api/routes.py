@@ -203,6 +203,44 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
 
 
+@router.get("/videos/{video_id}/zone-evidence")
+def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Return the auditable JSON evidence bundle created by automatic video processing."""
+    import json
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    evidence_meta = (video.metadata_json or {}).get("zone_evidence") or {}
+    relative_path = evidence_meta.get("path")
+    if not isinstance(relative_path, str) or not relative_path:
+        raise HTTPException(
+            status_code=409,
+            detail="Zone evidence is not available; automatic video processing may still be running.",
+        )
+
+    storage = VideoStorage()
+    evidence_path = (storage.root / relative_path).resolve()
+    if evidence_path == storage.root or storage.root not in evidence_path.parents:
+        raise HTTPException(status_code=422, detail="Invalid zone evidence path metadata.")
+    if not evidence_path.is_file():
+        raise HTTPException(status_code=404, detail="Zone evidence file was not found.")
+
+    try:
+        document = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Zone evidence file is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+        or not isinstance(document.get("records"), list)
+    ):
+        raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
+    return document
+
+
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
 def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
     """Serve a lightweight live dashboard for chart-zone analysis progress."""

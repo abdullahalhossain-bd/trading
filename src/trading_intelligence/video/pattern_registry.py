@@ -75,6 +75,7 @@ def create_pattern_draft(
         "current_version": 0,
         "definition": None,
         "required_features": [],
+        "rules": [],
         "positive_examples": [],
         "negative_examples": [],
         "exceptions": [],
@@ -108,6 +109,7 @@ def append_pattern_definition_version(
     negative_examples: list[dict[str, Any]],
     exceptions: list[str],
     authored_by: str,
+    rules: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Append a draft definition version; every version requires later human approval."""
     if not definition.strip() or len(definition) > 12_000:
@@ -125,6 +127,25 @@ def append_pattern_definition_version(
         raise PatternRegistryError("Every positive/negative example requires an evidence_ref.")
     if any(not isinstance(item, str) or not item.strip() for item in exceptions):
         raise PatternRegistryError("exceptions must contain non-empty strings.")
+    normalized_rules = rules or []
+    allowed_operators = {"eq", "ne", "gt", "gte", "lt", "lte", "between", "contains", "exists"}
+    for rule in normalized_rules:
+        if not isinstance(rule, dict):
+            raise PatternRegistryError("Every detector rule must be a JSON object.")
+        feature = rule.get("feature")
+        operator = rule.get("operator")
+        if not isinstance(feature, str) or not feature.strip():
+            raise PatternRegistryError("Every detector rule requires a feature name.")
+        if operator not in allowed_operators:
+            raise PatternRegistryError("Detector rule uses an unsupported operator.")
+        if feature not in required_features:
+            raise PatternRegistryError("Every rule feature must be listed as required_features.")
+        if operator == "between" and (
+            not isinstance(rule.get("value"), list)
+            or len(rule["value"]) != 2
+            or any(not isinstance(value, (int, float)) for value in rule["value"])
+        ):
+            raise PatternRegistryError("between rules require two numeric bounds.")
 
     registry = load_pattern_registry(path)
     pattern = registry["patterns"].get(pattern_id)
@@ -136,6 +157,7 @@ def append_pattern_definition_version(
         "version": version_number,
         "definition": definition.strip(),
         "required_features": required_features,
+        "rules": normalized_rules,
         "positive_examples": positive_examples,
         "negative_examples": negative_examples,
         "exceptions": exceptions,
@@ -151,6 +173,7 @@ def append_pattern_definition_version(
     pattern["current_version"] = version_number
     pattern["definition"] = version["definition"]
     pattern["required_features"] = required_features
+    pattern["rules"] = normalized_rules
     pattern["positive_examples"] = positive_examples
     pattern["negative_examples"] = negative_examples
     pattern["exceptions"] = exceptions
@@ -195,11 +218,12 @@ def approve_pattern_definition(
     if (
         not pattern.get("definition")
         or not pattern.get("required_features")
+        or not pattern.get("rules")
         or not pattern.get("positive_examples")
         or not pattern.get("negative_examples")
     ):
         raise PatternRegistryError(
-            "Approval requires a definition, required features, and positive/negative examples."
+            "Approval requires a definition, machine rules, required features, and positive/negative examples."
         )
 
     now = datetime.now(UTC).isoformat()

@@ -215,8 +215,7 @@ def main() -> int:
     all_valid_chars = sum(
         len((item.get("text") or item.get("original_text") or "").strip())
         for item in segments
-        if isinstance(item, dict)
-        and isinstance(item.get("text") or item.get("original_text"), str)
+        if isinstance(item, dict) and isinstance(item.get("text") or item.get("original_text"), str)
     )
     valid_timed_segments = [
         item

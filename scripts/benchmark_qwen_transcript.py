@@ -215,8 +215,8 @@ def main() -> int:
     valid_timed_segments = [
         item for item in segments
         if isinstance(item, dict)
-        and isinstance(item.get("start_ms"), int)
-        and isinstance(item.get("end_ms"), int)
+        and type(item.get("start_ms")) is int
+        and type(item.get("end_ms")) is int
     ]
     eval_count = terminal.get("eval_count")
     eval_duration = terminal.get("eval_duration")

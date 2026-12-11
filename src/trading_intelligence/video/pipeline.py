@@ -1692,10 +1692,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 **strategy_result,
             }
             qwen_quality = dict(metadata.get("qwen_transcript_intelligence") or {})
-            transcript_coverage_incomplete = (
-                qwen_quality.get("status") in {"partial", "unavailable"}
-                or qwen_quality.get("coverage_status") in {"partial", "unavailable"}
-            )
+            transcript_coverage_incomplete = qwen_quality.get("status") in {
+                "partial",
+                "unavailable",
+            } or qwen_quality.get("coverage_status") in {"partial", "unavailable"}
             processing_state = dict(metadata.get("automatic_processing") or {})
             stage_metrics = dict(processing_state.get("stage_metrics") or {})
             active_started = processing_state.get("stage_started_at")
@@ -1732,9 +1732,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "quality_status": (
                     "partial" if ocr_errors or transcript_coverage_incomplete else "completed"
                 ),
-                "transcript_coverage_status": qwen_quality.get(
-                    "coverage_status", "not_run"
-                ),
+                "transcript_coverage_status": qwen_quality.get("coverage_status", "not_run"),
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),
                 "next_required": [

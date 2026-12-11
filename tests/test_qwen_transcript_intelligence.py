@@ -10,11 +10,14 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
 )
 
 
-def _response(content: str) -> io.BytesIO:
+def _response(content: str, *, done_reason: str | None = None) -> io.BytesIO:
+    terminal = {"message": {"content": ""}, "done": True}
+    if done_reason is not None:
+        terminal["done_reason"] = done_reason
     events = [
         {"message": {"content": content[: max(1, len(content) // 2)]}, "done": False},
         {"message": {"content": content[max(1, len(content) // 2) :]}, "done": False},
-        {"message": {"content": ""}, "done": True},
+        terminal,
     ]
     return io.BytesIO(b"".join(json.dumps(event).encode("utf-8") + b"\n" for event in events))
 
@@ -245,3 +248,35 @@ def test_qwen_rejects_and_counts_invalid_evidence_quotes():
     assert result["hypothesis_count"] == 1
     assert result["invalid_evidence_quote_count"] == 1
     assert result["hypotheses"][0]["evidence_quote"] == "gold"
+
+
+def test_qwen_retries_when_ollama_reports_output_token_limit():
+    segments = [{"segment_index": 9, "start_ms": 0, "end_ms": 100, "text": "gold breakout"}]
+    valid = {
+        "hypotheses": [{
+            "segment_index": 9,
+            "topic": "market discussion",
+            "summary": "Speaker mentions a gold breakout.",
+            "evidence_quote": "gold breakout",
+            "uncertainty": "Transcript evidence only.",
+        }]
+    }
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        side_effect=[
+            _response(json.dumps(valid), done_reason="length"),
+            _response(json.dumps(valid), done_reason="stop"),
+        ],
+    ) as mocked:
+        result = interpret_transcript_with_ollama(
+            segments,
+            base_url="http://localhost:11434",
+            num_predict=1024,
+            max_retries=1,
+        )
+
+    retry_payload = json.loads(mocked.call_args_list[1].args[0].data.decode("utf-8"))
+    assert retry_payload["options"]["num_predict"] == 2048
+    assert result["status"] == "completed"
+    assert result["chunk_results"][0]["attempts"] == 2
+    assert result["hypothesis_count"] == 1

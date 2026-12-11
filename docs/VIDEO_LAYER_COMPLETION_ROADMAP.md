@@ -64,7 +64,8 @@ Human decisions and corrections are appended as `zone_human_review` video events
 included as `review_history` / `latest_review` in the evidence API response. The
 original AI evidence file is never overwritten. A correction is currently marked
 `pending` for reanalysis; automated correction-driven model reanalysis remains future
-work.
+work. The current `reviewer` value is self-declared; authentication and authorization
+must be added before exposing human-review endpoints to multiple users or the public.
 
 ### Pattern registry
 

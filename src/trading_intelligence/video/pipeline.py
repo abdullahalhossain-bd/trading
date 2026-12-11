@@ -1722,6 +1722,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "partial",
                 "unavailable",
             } or qwen_quality.get("coverage_status") in {"partial", "unavailable"}
+            fusion_status = ledger_result.get("speech_visual_fusion_status", "not_required")
+            speech_visual_fusion_incomplete = fusion_status in {"partial", "unavailable"}
             processing_state = dict(metadata.get("automatic_processing") or {})
             stage_metrics = dict(processing_state.get("stage_metrics") or {})
             active_started = processing_state.get("stage_started_at")
@@ -1756,9 +1758,12 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "multimodal_chunks": chunk_results,
                 "chunk_quality_status": "partial" if failed_chunks else "completed",
                 "quality_status": (
-                    "partial" if ocr_errors or transcript_coverage_incomplete else "completed"
+                    "partial"
+                    if ocr_errors or transcript_coverage_incomplete or speech_visual_fusion_incomplete
+                    else "completed"
                 ),
                 "transcript_coverage_status": qwen_quality.get("coverage_status", "not_run"),
+                "speech_visual_fusion_status": fusion_status,
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),
                 "next_required": [

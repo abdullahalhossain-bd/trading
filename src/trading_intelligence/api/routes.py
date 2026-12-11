@@ -9,7 +9,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -239,6 +239,39 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
     ):
         raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
     return document
+
+
+@router.get("/videos/{video_id}/zone-evidence/frames/{frame_name}")
+def get_video_zone_evidence_frame(
+    video_id: int,
+    frame_name: str,
+    session: Session = Depends(get_db),
+) -> FileResponse:
+    """Serve only an extracted JPEG frame inside the configured video storage root."""
+    if (
+        not frame_name.startswith("frame_")
+        or not frame_name.endswith(".jpg")
+        or len(frame_name) != 16
+        or not frame_name[6:12].isdigit()
+    ):
+        raise HTTPException(status_code=404, detail="Evidence frame not found.")
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    extraction = (video.metadata_json or {}).get("frame_extraction") or {}
+    relative_dir = extraction.get("output_dir")
+    if not isinstance(relative_dir, str) or not relative_dir:
+        raise HTTPException(status_code=404, detail="Extracted video frames were not found.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / relative_dir).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    frame_path = (frame_dir / frame_name).resolve()
+    if frame_path.parent != frame_dir or not frame_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence frame not found.")
+    return FileResponse(frame_path, media_type="image/jpeg")
 
 
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)

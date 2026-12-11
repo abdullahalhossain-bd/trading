@@ -86,3 +86,22 @@ def test_detector_evaluator_refuses_to_claim_sufficient_data() -> None:
 
     assert report["evaluation_status"] == "insufficient_holdout_data"
     assert report["production_eligible"] is False
+
+
+def test_detector_evaluator_does_not_treat_unassigned_examples_as_holdout() -> None:
+    report = evaluate_pattern_examples(
+        pattern_id="I-BOS",
+        pattern_version=1,
+        required_features=["close_price"],
+        rules=[{"feature": "close_price", "operator": "gt", "value": 100}],
+        examples=[
+            {
+                "evidence_ref": "frames/unassigned.jpg",
+                "expected_match": True,
+                "features": {"close_price": 101},
+            }
+        ],
+    )
+
+    assert report["example_count"] == 0
+    assert report["evaluation_status"] == "insufficient_holdout_data"

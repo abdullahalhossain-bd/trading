@@ -223,7 +223,10 @@ def approve_pattern_definition(
         or not pattern.get("negative_examples")
     ):
         raise PatternRegistryError(
-            "Approval requires a definition, machine rules, required features, and positive/negative examples."
+            (
+                "Approval requires a definition, machine rules, required features, "
+                "and positive/negative examples."
+            ),
         )
 
     now = datetime.now(UTC).isoformat()

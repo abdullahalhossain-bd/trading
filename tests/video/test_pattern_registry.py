@@ -114,3 +114,32 @@ def test_pattern_registry_rejects_empty_definitions(tmp_path) -> None:
             exceptions=[],
             authored_by="human",
         )
+
+
+def test_pattern_approval_requires_positive_and_negative_examples(tmp_path) -> None:
+    path = tmp_path / "registry.json"
+    create_pattern_draft(
+        path,
+        pattern_id="I-BOS",
+        display_name="I-BOS",
+        created_by="human",
+    )
+    append_pattern_definition_version(
+        path,
+        pattern_id="I-BOS",
+        definition="A definition without labeled examples.",
+        required_features=["feature"],
+        positive_examples=[],
+        negative_examples=[],
+        exceptions=[],
+        authored_by="human",
+    )
+
+    with pytest.raises(PatternRegistryError, match="positive/negative examples"):
+        approve_pattern_definition(
+            path,
+            pattern_id="I-BOS",
+            version_number=1,
+            reviewer="reviewer",
+            rationale="The examples are not available yet.",
+        )

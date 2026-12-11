@@ -109,6 +109,13 @@ def reconcile_zone_speech_evidence(
     records = document.get("records")
     if not isinstance(records, list):
         raise ValueError("Zone evidence document must contain a records array.")
+    if (
+        timeout_seconds <= 0
+        or max_zones_per_chunk < 1
+        or max_characters_per_chunk < 100
+        or max_zones_per_video < 1
+    ):
+        raise ValueError("Speech/visual fusion limits must be positive and bounded.")
 
     pending = []
     for record in records:

@@ -230,6 +230,7 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
 
 
 def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeypatch):
+    import hashlib
     import json
     from types import SimpleNamespace
 
@@ -253,7 +254,7 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             "frame_reference": {
                 "status": "available",
                 "path": "processed/video_1/frames/frame_000001.jpg",
-                "sha256": "frame-sha",
+                "sha256": hashlib.sha256(b"review-frame").hexdigest(),
             },
             "review_status": "pending_review",
         }
@@ -315,5 +316,22 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             assert record["review_status"] == "correction_submitted_needs_reanalysis"
             assert record["latest_review"]["decision"] == "corrected"
             assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
+
+            frame_path.write_bytes(b"tampered-frame")
+            try:
+                review_video_zone_evidence(
+                    video.id,
+                    zone_id,
+                    ZoneEvidenceReviewRequest(
+                        decision="approved",
+                        reviewer="human-reviewer",
+                        rationale="Attempting to approve after a frame integrity change.",
+                    ),
+                    session,
+                )
+            except Exception as exc:
+                assert getattr(exc, "status_code", None) == 409
+            else:
+                raise AssertionError("Approval must fail when the source frame hash changes.")
     finally:
         engine.dispose()

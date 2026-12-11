@@ -1,0 +1,83 @@
+# Video Layer Completion Roadmap
+
+This document is the source of truth for the staged completion of the video intelligence
+layer. A feature is not production-ready merely because its module exists: it must be
+integrated, tested, observable, and validated against representative real media.
+
+## Architecture contract
+
+A supported video URL or uploaded video must enter the same durable processing pipeline:
+
+`URL / Upload -> Provider Validation -> Metadata + Content Identity -> Durable Job Queue
+-> Download / Local Storage -> Media Probe -> Frame Timeline + Audio Extraction
+-> ASR -> Transcript Analysis -> OCR + Chart Geometry + Vision
+-> Audio/Visual/Market Evidence Ledger -> Zone Evidence JSON -> Human Review`.
+
+All stages must be idempotent and checkpointed. Missing evidence, failed model calls,
+unmapped timestamps, and uncertain chart calibration must remain explicit. AI-generated
+interpretations are hypotheses, not ground truth and never directly authorize execution.
+
+## Phase tracking
+
+| Phase | Scope | Current status | Exit criteria |
+|---|---|---|---|
+| 0 | Architecture and reuse audit | Complete | Existing importer, queue, worker, checkpoints, ASR, vision, and ledger mapped |
+| 1 | URL ingestion and orchestration | In progress | Allowlisted provider adapters, URL safety, idempotency, recovery, end-to-end tests |
+| 2 | Transcript coverage and ASR quality | In progress | Every valid segment accounted for; failed chunks explicit; real WER/CER and latency benchmarks |
+| 3 | Zone evidence and provenance | In progress | JSON evidence contains original frame references, SHA-256, speech context, reasoning, and review state |
+| 4 | Human review and correction history | Not started | Append-only corrections, reviewer identity, before/after evidence, version history |
+| 5 | Pattern knowledge registry | Not started | Versioned definitions, positive/negative examples, approvals, provenance |
+| 6 | Detector factory and evaluation | Not started | Generated code sandboxed, tested, held-out evaluation, shadow mode, human activation |
+| 7 | Live video and market synchronization | Not started | Capture, shared clock domain, freshness/skew gates, reconnect and soak tests |
+| 8 | Production validation | Not started | Real-video benchmark suite, crash recovery, resource limits, security, monitoring, release gates |
+
+## Current implementation notes
+
+### Transcript analysis
+
+Qwen transcript interpretation now uses sequential bounded chunks across all valid
+transcript segments rather than selecting a small evenly spaced sample. Long segments
+are split into adjacent text excerpts. Evidence quotes are still checked against the
+original full segment text. The result reports submitted, successfully covered, failed,
+and excluded segment indices. Partial coverage must not be represented as complete.
+
+The setting previously named `ollama_text_max_segments` now acts as an upper bound
+on excerpts per request chunk, together with `ollama_text_chunk_segments`. The
+`ollama_text_max_characters` setting is a per-chunk character budget. This increases
+model work for long transcripts; end-to-end latency and memory must be benchmarked
+before choosing production defaults.
+
+### Zone evidence
+
+Automatic processing writes `processed/video_<id>/zone_evidence.json` next to the
+observation ledger. Each zone record includes the source event, frame index, relative
+frame path and SHA-256 (when the frame exists), visual reasoning, calibrated-price
+candidates, nearby transcript segments, model/provider, confidence, and explicit
+unverified/pending-review status.
+
+Read the document through `GET /api/v1/videos/{video_id}/zone-evidence`. The API
+validates the storage-root boundary and document schema before returning it.
+
+### URL ingestion
+
+`POST /api/v1/videos/import` and the backward-compatible
+`POST /api/v1/videos/import-youtube` route currently accept validated YouTube URLs.
+Arbitrary hosts and direct media URLs remain rejected. New providers must use explicit
+host allowlists and provider-specific adapters; never pass arbitrary user URLs directly
+to a downloader.
+
+## Non-negotiable validation gates
+
+- Do not claim full transcript coverage unless every valid source segment has a successful
+  analysis chunk or an explicit exclusion/failure reason.
+- Do not use video playback timestamps as market timestamps without independently verified
+  recording-time anchors and clock-domain conversion.
+- Do not reuse a zone across frames unless symbol, timeframe, calibration signature,
+  geometry, and memory confidence checks all pass.
+- Do not turn a model explanation into a verified zone without independent evidence.
+- Keep user corrections append-only and versioned; never overwrite original model output.
+- Generated detectors must run in an isolated sandbox and pass historical/held-out
+  evaluation before shadow mode or human activation.
+- No detector or video interpretation may place broker orders.
+- Run representative real TradingView videos and live-stream soak tests before production
+  readiness is claimed.

@@ -306,7 +306,7 @@ def test_qwen_does_not_mark_split_segment_covered_when_one_excerpt_fails():
         "segment_index": 12,
         "start_ms": 0,
         "end_ms": 1000,
-        "text": "abcdefghijklmnopqrstuvwxyz",
+        "text": "a" * 250,
     }
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
@@ -320,7 +320,7 @@ def test_qwen_does_not_mark_split_segment_covered_when_one_excerpt_fails():
             [segment],
             base_url="http://localhost:11434",
             max_segments=1,
-            max_characters=10,
+            max_characters=100,
             max_retries=0,
             timeout_seconds=1,
         )

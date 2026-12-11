@@ -1326,13 +1326,16 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "analyze_transcript",
                     {
                         "transcript_sha256": transcript_records[0]["sha256"],
-                        "analyzer_version": "transcript-analysis-v2-smc-ict",
+                        "analyzer_version": "transcript-analysis-v3-qwen-chunked",
                         "qwen_text_enabled": settings.ollama_text_analysis_enabled,
                         "qwen_text_model": settings.ollama_text_model,
                         "qwen_text_base_url": settings.ollama_base_url,
                         "qwen_text_timeout_seconds": settings.ollama_text_timeout_seconds,
                         "qwen_text_max_segments": settings.ollama_text_max_segments,
                         "qwen_text_max_characters": settings.ollama_text_max_characters,
+                        "qwen_text_chunk_segments": settings.ollama_text_chunk_segments,
+                        "qwen_text_num_predict": settings.ollama_text_num_predict,
+                        "qwen_text_max_retries": settings.ollama_text_max_retries,
                     },
                 )
                 if analyze_should_execute:

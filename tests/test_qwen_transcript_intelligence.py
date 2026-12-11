@@ -57,8 +57,11 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
     assert segments[0]["text"] == "Buy gold near 4200."
 
 
-def test_qwen_input_is_bounded():
-    segments = [{"start_ms": i, "end_ms": i + 1, "text": "x" * 100} for i in range(20)]
+def test_qwen_samples_the_full_timeline_evenly_and_respects_character_budget():
+    segments = [
+        {"segment_index": i, "start_ms": i * 1000, "end_ms": i * 1000 + 500, "text": f"segment-{i}"}
+        for i in range(20)
+    ]
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response('{"hypotheses": []}'),
@@ -70,11 +73,15 @@ def test_qwen_input_is_bounded():
             max_characters=150,
         )
 
-    request = mocked.call_args.args[0]
-    payload = json.loads(request.data.decode("utf-8"))
-    prompt = payload["messages"][0]["content"]
-    assert result["selected_segment_count"] == 2
-    assert len(prompt) < 2_000
+    payload = json.loads(mocked.call_args.args[0].data.decode("utf-8"))
+    selected = json.loads(payload["messages"][0]["content"].split("\n\n", 1)[1])
+    assert result["selected_segment_count"] == 3
+    assert result["selected_segment_indices"] == [0, 10, 19]
+    assert result["sampling_strategy"] == "even_temporal_coverage"
+    assert [item["segment_index"] for item in selected] == [0, 10, 19]
+    assert sum(len(item["text"]) for item in selected) <= 150
+    assert selected[0]["start_ms"] == 0
+    assert selected[-1]["end_ms"] == 19_500
 
 
 def test_qwen_invalid_response_fails_closed():

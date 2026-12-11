@@ -108,54 +108,6 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
     )
 
 
-def _select_temporal_segments(
-    segments: list[dict[str, Any]], *, max_segments: int, max_characters: int
-) -> list[dict[str, Any]]:
-    """Select evenly spaced valid segments across the complete transcript timeline."""
-    valid: list[tuple[int, dict[str, Any], str, int, int]] = []
-    for index, segment in enumerate(segments):
-        if not isinstance(segment, dict):
-            continue
-        text = segment.get("text") or segment.get("original_text")
-        start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
-        if (
-            not isinstance(text, str)
-            or not text.strip()
-            or type(start_ms) is not int
-            or type(end_ms) is not int
-            or start_ms < 0
-            or end_ms < start_ms
-        ):
-            continue
-        valid.append((index, segment, text.strip(), start_ms, end_ms))
-
-    valid.sort(key=lambda item: (item[3], item[4], item[0]))
-    count = min(max_segments, len(valid))
-    if not count:
-        return []
-
-    if count == 1:
-        positions = [len(valid) // 2]
-    else:
-        positions = [round(i * (len(valid) - 1) / (count - 1)) for i in range(count)]
-
-    base_budget, extra = divmod(max_characters, count)
-    selected: list[dict[str, Any]] = []
-    for slot, position in enumerate(positions):
-        index, segment, text, start_ms, end_ms = valid[position]
-        budget = base_budget + (1 if slot < extra else 0)
-        excerpt = text[:budget]
-        selected.append(
-            {
-                "segment_index": segment.get("segment_index", index),
-                "start_ms": start_ms,
-                "end_ms": end_ms,
-                "text": excerpt,
-            }
-        )
-    return selected
-
-
 def _build_full_coverage_chunks(
     segments: list[dict[str, Any]],
     *,

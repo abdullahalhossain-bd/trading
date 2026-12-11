@@ -1556,13 +1556,21 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 target.append(item)
 
             speech = []
-            if transcript_path is not None and transcript_path.is_file():
+            if (
+                transcript_path is not None
+                and storage.root in transcript_path.parents
+                and transcript_path.is_file()
+            ):
                 data = json.loads(transcript_path.read_text(encoding="utf-8"))
                 speech = [
                     segment for segment in data.get("segments", []) if isinstance(segment, dict)
                 ]
             speech_hypotheses = []
-            if analysis_path is not None and analysis_path.is_file():
+            if (
+                analysis_path is not None
+                and storage.root in analysis_path.parents
+                and analysis_path.is_file()
+            ):
                 analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
                 qwen_document = analysis_document.get("qwen_text_intelligence") or {}
                 speech_hypotheses = [

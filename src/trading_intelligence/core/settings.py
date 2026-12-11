@@ -49,9 +49,12 @@ class Settings(BaseSettings):
     ollama_vision_model: str = "qwen3-vl:8b"
     ollama_text_model: str = "qwen3:14b"
     ollama_text_analysis_enabled: bool = True
-    ollama_text_timeout_seconds: int = Field(default=30, ge=5, le=90)
-    ollama_text_max_segments: int = Field(default=40, ge=1, le=200)
+    ollama_text_timeout_seconds: int = Field(default=180, ge=5, le=600)
+    ollama_text_max_segments: int = Field(default=80, ge=1, le=200)
     ollama_text_max_characters: int = Field(default=12000, ge=100, le=50000)
+    ollama_text_chunk_segments: int = Field(default=40, ge=1, le=80)
+    ollama_text_num_predict: int = Field(default=4096, ge=256, le=8192)
+    ollama_text_max_retries: int = Field(default=1, ge=0, le=2)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
     openrouter_muse_model: str = "meta/muse-ember-1.1:free"

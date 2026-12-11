@@ -77,8 +77,7 @@ def build_prompt(selected: list[dict[str, Any]]) -> str:
         "that a trade was executed. Never assign numeric mentions to price, entry, stop loss, "
         "take profit, or lot size unless the words explicitly say so; even then mark it "
         "unverified. Do not claim chart confirmation, market direction, or a verified SMC/ICT "
-        "event. If unclear, omit the hypothesis.\n\n"
-        + json.dumps(selected, ensure_ascii=False)
+        "event. If unclear, omit the hypothesis.\n\n" + json.dumps(selected, ensure_ascii=False)
     )
 
 

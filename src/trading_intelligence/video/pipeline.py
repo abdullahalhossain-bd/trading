@@ -48,6 +48,7 @@ from trading_intelligence.video.strategy_research import build_strategy_research
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_evidence import build_zone_evidence_document
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
+from trading_intelligence.video.speech_visual_fusion import reconcile_zone_speech_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -1528,6 +1529,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "transcript_sha256": transcript_sha,
                     "transcript_analysis_sha256": analysis_sha,
                     "zone_evidence_schema": "video_zone_evidence_v1",
+                    "speech_visual_fusion_version": "zone-speech-fusion-v1",
                 },
             )
 
@@ -1604,6 +1606,22 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 transcript_segments=speech,
                 transcript_hypotheses=speech_hypotheses,
             )
+            fusion_settings = get_settings()
+            if fusion_settings.ollama_text_analysis_enabled and speech_hypotheses:
+                zone_evidence = reconcile_zone_speech_evidence(
+                    zone_evidence,
+                    base_url=fusion_settings.ollama_base_url,
+                    model=fusion_settings.ollama_text_model,
+                    timeout_seconds=min(fusion_settings.ollama_text_timeout_seconds, 90),
+                )
+            else:
+                zone_evidence["speech_visual_fusion"] = {
+                    "status": "not_required",
+                    "model": fusion_settings.ollama_text_model,
+                    "assessed_zone_count": 0,
+                    "unassessed_zone_ids": [],
+                    "chunk_count": 0,
+                }
             zone_evidence_path = output_dir / "zone_evidence.json"
             write_json_atomic(zone_evidence_path, zone_evidence)
             ledger_result = {
@@ -1614,6 +1632,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "zone_evidence_path": zone_evidence_path.relative_to(storage.root).as_posix(),
                 "zone_evidence_count": zone_evidence["evidence_count"],
                 "zone_evidence_schema": zone_evidence["schema_version"],
+                "speech_visual_fusion_status": zone_evidence["speech_visual_fusion"]["status"],
+                "speech_visual_fusion_assessed_count": zone_evidence["speech_visual_fusion"][
+                    "assessed_zone_count"
+                ],
             }
             finish_stage(
                 "build_observation_ledger",
@@ -1683,6 +1705,12 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "path": ledger_result.get("zone_evidence_path"),
                 "evidence_count": ledger_result.get("zone_evidence_count", 0),
                 "schema_version": ledger_result.get("zone_evidence_schema"),
+                "speech_visual_fusion_status": ledger_result.get(
+                    "speech_visual_fusion_status", "not_required"
+                ),
+                "speech_visual_fusion_assessed_count": ledger_result.get(
+                    "speech_visual_fusion_assessed_count", 0
+                ),
                 "ground_truth": False,
             }
             metadata["strategy_research"] = {

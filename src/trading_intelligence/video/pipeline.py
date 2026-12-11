@@ -1343,32 +1343,28 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
                         analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
                     if settings.ollama_text_analysis_enabled:
+                        analysis_document = json.loads(
+                            analysis_path.read_text(encoding="utf-8")
+                        )
                         try:
-                            analysis_document = json.loads(
-                                analysis_path.read_text(encoding="utf-8")
-                            )
-                            analysis_document["qwen_text_intelligence"] = (
-                                interpret_transcript_with_ollama(
-                                    analysis_document.get("segments", []),
-                                    base_url=settings.ollama_base_url,
-                                    model=settings.ollama_text_model,
-                                    timeout_seconds=settings.ollama_text_timeout_seconds,
-                                    max_segments=settings.ollama_text_max_segments,
-                                    max_characters=settings.ollama_text_max_characters,
-                                )
+                            qwen_result = interpret_transcript_with_ollama(
+                                analysis_document.get("segments", []),
+                                base_url=settings.ollama_base_url,
+                                model=settings.ollama_text_model,
+                                timeout_seconds=settings.ollama_text_timeout_seconds,
+                                max_segments=settings.ollama_text_max_segments,
+                                max_characters=settings.ollama_text_max_characters,
                             )
                         except (
                             TranscriptInterpretationUnavailable,
                             OSError,
-                            json.JSONDecodeError,
+                            ValueError,
+                            TypeError,
                         ) as exc:
                             logger.warning(
                                 "Optional Qwen transcript interpretation unavailable: %s", exc
                             )
-                            analysis_document = json.loads(
-                                analysis_path.read_text(encoding="utf-8")
-                            )
-                            analysis_document["qwen_text_intelligence"] = {
+                            qwen_result = {
                                 "status": "unavailable",
                                 "provider": "ollama",
                                 "model": settings.ollama_text_model,
@@ -1377,6 +1373,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                 "hypotheses": [],
                                 "source_transcript_modified": False,
                             }
+                        analysis_document["qwen_text_intelligence"] = qwen_result
                         write_json_atomic(analysis_path, analysis_document)
                     finish_stage(
                         "analyze_transcript",

@@ -147,9 +147,7 @@ def main() -> int:
 
     total_seconds = time.perf_counter() - started
     chunks = interpretation.get("chunk_results", [])
-    completed_chunks = [
-        item for item in chunks if item.get("status") == "completed"
-    ]
+    completed_chunks = [item for item in chunks if item.get("status") == "completed"]
     total_eval_count = sum(
         item.get("ollama_eval_count") or 0
         for item in completed_chunks
@@ -179,9 +177,7 @@ def main() -> int:
         "segment_coverage_percent": round(
             100 * covered_segment_count / max(1, valid_segment_count), 2
         ),
-        "character_coverage_percent": round(
-            100 * covered_characters / max(1, valid_characters), 2
-        ),
+        "character_coverage_percent": round(100 * covered_characters / max(1, valid_characters), 2),
         "coverage_status": interpretation.get("coverage_status", "unavailable"),
         "failed_segment_indices": interpretation.get("failed_segment_indices", []),
         "excluded_input_positions": interpretation.get("excluded_input_positions", []),
@@ -201,9 +197,7 @@ def main() -> int:
             if chunks
             else None
         ),
-        "first_chunk_seconds": (
-            chunks[0].get("duration_seconds") if chunks else None
-        ),
+        "first_chunk_seconds": (chunks[0].get("duration_seconds") if chunks else None),
         "ollama_eval_count": total_eval_count,
         "tokens_per_second": tokens_per_second,
         "peak_local_process_rss_mb": (

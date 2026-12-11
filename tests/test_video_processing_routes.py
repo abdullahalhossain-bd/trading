@@ -2,6 +2,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
+
 from trading_intelligence.api.routes import (
     get_video_zone_evidence,
     get_video_zone_evidence_frame,
@@ -15,7 +17,6 @@ from trading_intelligence.api.video_processing_routes import (
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoSource
-from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 
 

@@ -343,7 +343,7 @@ def review_video_zone_evidence(
         if (
             storage.root not in frame_path.parents
             or not frame_path.is_file()
-            or VideoStorage.sha256_file(frame_path) != frame_reference["sha256"]
+            or storage.sha256_file(frame_path) != frame_reference["sha256"]
         ):
             raise HTTPException(
                 status_code=409,

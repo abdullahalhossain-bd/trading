@@ -187,6 +187,15 @@ def approve_pattern_definition(
         raise PatternRegistryError("Pattern definition version does not exist.")
     if version_number != pattern["current_version"]:
         raise PatternRegistryError("Only the current pattern version can be approved.")
+    if (
+        not pattern.get("definition")
+        or not pattern.get("required_features")
+        or not pattern.get("positive_examples")
+        or not pattern.get("negative_examples")
+    ):
+        raise PatternRegistryError(
+            "Approval requires a definition, required features, and positive/negative examples."
+        )
 
     now = datetime.now(UTC).isoformat()
     version["approval"] = {

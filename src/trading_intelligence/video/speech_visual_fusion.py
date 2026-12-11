@@ -28,9 +28,7 @@ class SpeechVisualFusionUnavailable(RuntimeError):
     """Raised when the bounded speech/visual reconciliation call cannot be trusted."""
 
 
-def _validate_assessments(
-    raw: str, records: list[dict[str, Any]]
-) -> dict[str, dict[str, Any]]:
+def _validate_assessments(raw: str, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -59,8 +57,7 @@ def _validate_assessments(
             for hypothesis in record.get("trader_speech_hypotheses", [])
         }
         speech_quotes.update(
-            str(segment.get("text") or "")
-            for segment in record.get("trader_speech_evidence", [])
+            str(segment.get("text") or "") for segment in record.get("trader_speech_evidence", [])
         )
         visual_quotes = {
             str(record.get("reasoning_summary") or ""),
@@ -171,8 +168,7 @@ def reconcile_zone_speech_evidence(
             record["fusion_decision"] = "ambiguous"
             continue
         if current and (
-            len(current) >= max_zones_per_chunk
-            or current_size + size > max_characters_per_chunk
+            len(current) >= max_zones_per_chunk or current_size + size > max_characters_per_chunk
         ):
             batches.append(current)
             current = []
@@ -273,17 +269,11 @@ def reconcile_zone_speech_evidence(
             )
 
     unassessed = sorted(
-        failed_zone_ids.union(oversized).union(budget_exhausted_ids).union(
-            {record["zone_id"] for record in pending} - completed_zone_ids - failed_zone_ids
-        )
+        failed_zone_ids.union(oversized)
+        .union(budget_exhausted_ids)
+        .union({record["zone_id"] for record in pending} - completed_zone_ids - failed_zone_ids)
     )
-    status = (
-        "completed"
-        if not unassessed
-        else "partial"
-        if completed_zone_ids
-        else "unavailable"
-    )
+    status = "completed" if not unassessed else "partial" if completed_zone_ids else "unavailable"
     document["speech_visual_fusion"] = {
         "status": status,
         "model": model,

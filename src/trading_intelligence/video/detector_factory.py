@@ -54,8 +54,25 @@ def generate_detector_module(
 
     rules = version.get("rules") or []
     required_features = version.get("required_features") or []
-    if not rules or not required_features:
-        raise DetectorFactoryError("Approved detector version has no machine-readable rules.")
+    if (
+        type(version_number) is not int
+        or version_number < 1
+        or not rules
+        or not required_features
+        or not version.get("positive_examples")
+        or not version.get("negative_examples")
+    ):
+        raise DetectorFactoryError("Approved detector version has incomplete machine-readable evidence.")
+
+    allowed_operators = {"eq", "ne", "gt", "gte", "lt", "lte", "between", "contains", "exists"}
+    for rule in rules:
+        if (
+            not isinstance(rule, dict)
+            or not isinstance(rule.get("feature"), str)
+            or rule["feature"] not in required_features
+            or rule.get("operator") not in allowed_operators
+        ):
+            raise DetectorFactoryError("Approved detector contains an invalid declarative rule.")
 
     slug = pattern_id.lower().replace("-", "_")
     module_name = f"{slug}_v{version_number}.py"

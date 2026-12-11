@@ -35,11 +35,7 @@ def generate_detector_module(
         raise DetectorFactoryError(f"Pattern {pattern_id} does not exist.")
     version_number = pattern.get("current_version")
     version = next(
-        (
-            item
-            for item in pattern.get("versions", [])
-            if item.get("version") == version_number
-        ),
+        (item for item in pattern.get("versions", []) if item.get("version") == version_number),
         None,
     )
     if (

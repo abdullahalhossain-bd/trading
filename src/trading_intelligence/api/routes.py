@@ -365,9 +365,7 @@ def review_video_zone_evidence(
         "source_event_id": record.get("source_event_id"),
         "source_frame_sha256": (record.get("frame_reference") or {}).get("sha256"),
         "source_video_sha256": record.get("video_sha256"),
-        "reanalysis_status": (
-            "pending" if payload.decision == "corrected" else "not_required"
-        ),
+        "reanalysis_status": ("pending" if payload.decision == "corrected" else "not_required"),
     }
     event = VideoEvent(
         video_id=video_id,

@@ -1,0 +1,163 @@
+"""Evidence-first JSON records for chart zones observed in video frames."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = "video_zone_evidence_v1"
+SPEECH_CONTEXT_WINDOW_MS = 15_000
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _safe_relative_file(path: Path, root: Path) -> dict[str, Any]:
+    resolved_root = root.resolve()
+    resolved_path = path.resolve()
+    if resolved_root not in resolved_path.parents or not resolved_path.is_file():
+        return {
+            "status": "missing",
+            "path": None,
+            "sha256": None,
+            "reason": "evidence_file_missing_or_outside_storage_root",
+        }
+    return {
+        "status": "available",
+        "path": resolved_path.relative_to(resolved_root).as_posix(),
+        "sha256": _sha256(resolved_path),
+        "reason": None,
+    }
+
+
+def build_zone_evidence_document(
+    *,
+    video_id: int,
+    video_sha256: str | None,
+    zone_events: list[dict[str, Any]],
+    frame_dir: Path,
+    storage_root: Path,
+    transcript_segments: list[dict[str, Any]] | None = None,
+    speech_window_ms: int = SPEECH_CONTEXT_WINDOW_MS,
+) -> dict[str, Any]:
+    """Create auditable zone evidence with frame hashes and nearby speech references.
+
+    This function records observations only. It never upgrades model confidence,
+    infers market time, or treats an AI explanation as verified ground truth.
+    """
+    if video_id < 1:
+        raise ValueError("video_id must be positive.")
+    if speech_window_ms < 0:
+        raise ValueError("speech_window_ms cannot be negative.")
+
+    speech = transcript_segments or []
+    records: list[dict[str, Any]] = []
+    for event in sorted(
+        zone_events,
+        key=lambda item: (int(item.get("timestamp_ms") or 0), int(item.get("event_id") or 0)),
+    ):
+        payload = event.get("payload") or {}
+        zone = payload.get("zone") or {}
+        if not isinstance(zone, dict):
+            continue
+        frame_index = payload.get("frame_index")
+        if type(frame_index) is not int or frame_index < 1:
+            frame_reference = {
+                "status": "missing",
+                "path": None,
+                "sha256": None,
+                "reason": "invalid_frame_index",
+            }
+        else:
+            frame_reference = _safe_relative_file(
+                frame_dir / f"frame_{frame_index:06d}.jpg",
+                storage_root,
+            )
+
+        timestamp_ms = event.get("timestamp_ms")
+        if type(timestamp_ms) is not int or timestamp_ms < 0:
+            timestamp_ms = None
+        nearby_speech = []
+        if timestamp_ms is not None:
+            for segment_position, segment in enumerate(speech):
+                if not isinstance(segment, dict):
+                    continue
+                start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
+                if type(start_ms) is not int or type(end_ms) is not int or end_ms < start_ms:
+                    continue
+                if (
+                    end_ms >= timestamp_ms - speech_window_ms
+                    and start_ms <= timestamp_ms + speech_window_ms
+                ):
+                    nearby_speech.append(
+                        {
+                            "segment_index": segment.get("segment_index", segment_position),
+                            "start_ms": start_ms,
+                            "end_ms": end_ms,
+                            "text": str(segment.get("text") or segment.get("original_text") or ""),
+                        }
+                    )
+
+        zone_id = (
+            f"video-{video_id}-event-{event.get('event_id')}"
+            if event.get("event_id") is not None
+            else f"video-{video_id}-frame-{frame_index}-zone-{len(records)}"
+        )
+        records.append(
+            {
+                "zone_id": zone_id,
+                "video_id": video_id,
+                "video_sha256": video_sha256,
+                "pattern_id": zone.get("pattern_id"),
+                "pattern_name": zone.get("name") or zone.get("kind") or "unknown",
+                "pattern_version": zone.get("pattern_version"),
+                "zone_kind": zone.get("kind", "unknown"),
+                "timestamp_ms": timestamp_ms,
+                "timestamp_basis": payload.get("timestamp_basis", "video_playback_time"),
+                "frame_index": frame_index,
+                "frame_reference": frame_reference,
+                "zone_coordinates": zone.get("coordinates"),
+                "price_level": zone.get("price_level"),
+                "price_range": zone.get("price_range"),
+                "price_axis_candidates": zone.get("price_axis_candidates", []),
+                "reasoning_summary": str(zone.get("reasoning_summary") or zone.get("description") or ""),
+                "chart_context": str(payload.get("chart_context") or ""),
+                "trader_speech_evidence": nearby_speech,
+                "model": payload.get("ai_model"),
+                "provider": payload.get("ai_provider"),
+                "confidence": zone.get("confidence"),
+                "intent_status": zone.get("intent_status", "unknown"),
+                "observation_status": payload.get("interpretation_status", "unverified_ai_observation"),
+                "review_status": "pending_review",
+                "verification": {
+                    "frame_integrity": frame_reference["status"],
+                    "price_calibration": zone.get("price_axis_mapping_status", "unverified"),
+                    "market_time": "not_established",
+                    "human_approved": False,
+                },
+                "source_event_id": event.get("event_id"),
+                "memory_key": payload.get("memory_key"),
+            }
+        )
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "video_id": video_id,
+        "video_sha256": video_sha256,
+        "evidence_count": len(records),
+        "evidence_status": "unverified_observations",
+        "speech_context_window_ms": speech_window_ms,
+        "records": records,
+        "limitations": [
+            "AI reasoning is an unverified explanation, not ground truth.",
+            "Video playback timestamps are not market timestamps.",
+            "Price-axis candidates require independent calibration and market verification.",
+            "Human corrections must be appended as versioned review events, not overwrite source evidence.",
+        ],
+    }

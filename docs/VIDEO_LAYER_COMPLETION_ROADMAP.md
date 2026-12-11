@@ -72,7 +72,9 @@ Qwen text reconciliation stage now assesses whether speech supports, contradicts
 only contextualizes the visual observation. It cannot create or alter zones, and any
 support/contradiction decision must include exact quotes from both speech and visual
 evidence. Invalid or unavailable assessments remain ambiguous and lower pipeline quality.
-All fusion outputs remain research-only, not ground truth.
+All fusion outputs remain research-only, not ground truth. Fusion is bounded to
+8 zones per request and 32 zones per video by default; skipped/failed zones are explicitly
+marked ambiguous or budget-exhausted rather than silently treated as aligned.
 
 Read the document through `GET /api/v1/videos/{video_id}/zone-evidence`. The API
 validates the storage-root boundary and document schema before returning it. Original

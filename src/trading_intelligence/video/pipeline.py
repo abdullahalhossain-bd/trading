@@ -26,6 +26,10 @@ from trading_intelligence.video.frame_timeline import (
 )
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.qwen_transcript_intelligence import (
+    TranscriptInterpretationUnavailable,
+    interpret_transcript_with_ollama,
+)
 from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
@@ -1323,6 +1327,12 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     {
                         "transcript_sha256": transcript_records[0]["sha256"],
                         "analyzer_version": "transcript-analysis-v2-smc-ict",
+                        "qwen_text_enabled": settings.ollama_text_analysis_enabled,
+                        "qwen_text_model": settings.ollama_text_model,
+                        "qwen_text_base_url": settings.ollama_base_url,
+                        "qwen_text_timeout_seconds": settings.ollama_text_timeout_seconds,
+                        "qwen_text_max_segments": settings.ollama_text_max_segments,
+                        "qwen_text_max_characters": settings.ollama_text_max_characters,
                     },
                 )
                 if analyze_should_execute:
@@ -1332,6 +1342,32 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         video = session.get(Video, video_id)
                         analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
                         analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
+                    if settings.ollama_text_analysis_enabled:
+                        try:
+                            analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                            analysis_document["qwen_text_intelligence"] = (
+                                interpret_transcript_with_ollama(
+                                    analysis_document.get("segments", []),
+                                    base_url=settings.ollama_base_url,
+                                    model=settings.ollama_text_model,
+                                    timeout_seconds=settings.ollama_text_timeout_seconds,
+                                    max_segments=settings.ollama_text_max_segments,
+                                    max_characters=settings.ollama_text_max_characters,
+                                )
+                            )
+                        except (TranscriptInterpretationUnavailable, OSError, json.JSONDecodeError) as exc:
+                            logger.warning("Optional Qwen transcript interpretation unavailable: %s", exc)
+                            analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                            analysis_document["qwen_text_intelligence"] = {
+                                "status": "unavailable",
+                                "provider": "ollama",
+                                "model": settings.ollama_text_model,
+                                "error": str(exc)[:300],
+                                "interpretation_status": "research_only_unverified",
+                                "hypotheses": [],
+                                "source_transcript_modified": False,
+                            }
+                        write_json_atomic(analysis_path, analysis_document)
                     finish_stage(
                         "analyze_transcript",
                         analyze_fingerprint,

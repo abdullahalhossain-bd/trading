@@ -59,6 +59,12 @@ video and enqueues a durable job; the worker claims queued jobs, executes the st
 pipeline and records progress. If the worker is offline, jobs remain queued and resume
 when a worker starts. Do not rely on API process startup to run the worker implicitly.
 
+For Windows, the same two processes can be launched in separate console windows with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
+```
+
 Open `http://127.0.0.1:8000/docs` and use:
 
 1. `POST /api/v1/videos/upload` — upload an MP4/MOV/M4V/MKV/WebM file.

@@ -16,7 +16,7 @@ def _response(content: str) -> io.BytesIO:
         {"message": {"content": content[max(1, len(content) // 2) :]} , "done": False},
         {"message": {"content": ""}, "done": True},
     ]
-    return io.BytesIO(b"".join(json.dumps(event).encode("utf-8") + b"\\n" for event in events))
+    return io.BytesIO(b"".join(json.dumps(event).encode("utf-8") + b"\n" for event in events))
 
 
 def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
@@ -90,7 +90,7 @@ def test_qwen_invalid_response_fails_closed():
 
 def test_qwen_stream_without_done_event_fails_closed():
     response = io.BytesIO(
-        json.dumps({"message": {"content": '{"hypotheses": []}'}, "done": False}).encode() + b"\\n"
+        json.dumps({"message": {"content": '{"hypotheses": []}'}, "done": False}).encode() + b"\n"
     )
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
@@ -106,7 +106,7 @@ def test_qwen_stream_without_done_event_fails_closed():
 def test_qwen_malformed_ndjson_fails_closed():
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
-        return_value=io.BytesIO(b"not-json\\n"),
+        return_value=io.BytesIO(b"not-json\n"),
     ):
         with pytest.raises(TranscriptInterpretationUnavailable):
             interpret_transcript_with_ollama(

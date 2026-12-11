@@ -64,6 +64,11 @@ def get_transcript_analysis(
         "terminology_counts": result.get("terminology_counts", {}),
         "trade_event_candidate_count": result.get("trade_event_candidate_count", 0),
         "limitations": result.get("limitations", []),
+        "qwen_text_intelligence": result.get("qwen_text_intelligence", {
+            "status": "not_configured",
+            "interpretation_status": "research_only_unverified",
+            "hypotheses": [],
+        }),
         "segments_included": False,
     }
 

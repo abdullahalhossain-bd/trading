@@ -268,10 +268,11 @@ def interpret_transcript_with_ollama(
         chunk_hypotheses: list[dict[str, Any]] = []
         used_tokens = num_predict
         attempts = 0
+        terminal: dict[str, Any] = {}
 
         for attempt in range(max_retries + 1):
             attempts = attempt + 1
-            terminal: dict[str, Any] = {}
+            terminal = {}
             deadline = time.monotonic() + timeout_seconds
             try:
                 with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
@@ -336,6 +337,12 @@ def interpret_transcript_with_ollama(
                 "num_predict_used": used_tokens,
                 "hypothesis_count": len(chunk_hypotheses),
                 "duration_seconds": round(time.monotonic() - chunk_started, 3),
+                "ollama_prompt_eval_count": terminal.get("prompt_eval_count"),
+                "ollama_eval_count": terminal.get("eval_count"),
+                "ollama_eval_duration_ns": terminal.get("eval_duration"),
+                "ollama_total_duration_ns": terminal.get("total_duration"),
+                "ollama_load_duration_ns": terminal.get("load_duration"),
+                "done_reason": terminal.get("done_reason"),
                 "error": chunk_error,
             }
         )

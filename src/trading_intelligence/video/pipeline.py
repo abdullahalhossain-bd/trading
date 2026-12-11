@@ -46,8 +46,8 @@ from trading_intelligence.video.stage_checkpoints import (
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
-from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 from trading_intelligence.video.zone_evidence import build_zone_evidence_document
+from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
 

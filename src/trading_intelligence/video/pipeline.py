@@ -35,6 +35,7 @@ from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
 )
+from trading_intelligence.video.speech_visual_fusion import reconcile_zone_speech_evidence
 from trading_intelligence.video.stage_checkpoints import (
     begin_stage,
     collect_artifact_records,
@@ -46,7 +47,6 @@ from trading_intelligence.video.stage_checkpoints import (
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
-from trading_intelligence.video.speech_visual_fusion import reconcile_zone_speech_evidence
 from trading_intelligence.video.zone_evidence import build_zone_evidence_document
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
@@ -1759,7 +1759,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "chunk_quality_status": "partial" if failed_chunks else "completed",
                 "quality_status": (
                     "partial"
-                    if ocr_errors or transcript_coverage_incomplete or speech_visual_fusion_incomplete
+                    if (
+                        ocr_errors
+                        or transcript_coverage_incomplete
+                        or speech_visual_fusion_incomplete
+                    )
                     else "completed"
                 ),
                 "transcript_coverage_status": qwen_quality.get("coverage_status", "not_run"),

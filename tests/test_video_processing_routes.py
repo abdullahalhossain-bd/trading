@@ -2,7 +2,10 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from trading_intelligence.api.routes import get_video_zone_evidence
+from trading_intelligence.api.routes import (
+    get_video_zone_evidence,
+    get_video_zone_evidence_frame,
+)
 from trading_intelligence.api.video_processing_routes import (
     get_video_job_status,
     get_video_processing_status,
@@ -169,6 +172,10 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
     try:
         evidence_dir = tmp_path / "processed" / "video_1"
         evidence_dir.mkdir(parents=True)
+        frame_dir = evidence_dir / "frames"
+        frame_dir.mkdir()
+        frame_path = frame_dir / "frame_000001.jpg"
+        frame_path.write_bytes(b"frame")
         document = {
             "schema_version": "video_zone_evidence_v1",
             "video_id": 1,
@@ -199,7 +206,10 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
                 metadata_json={
                     "zone_evidence": {
                         "path": "processed/video_1/zone_evidence.json"
-                    }
+                    },
+                    "frame_extraction": {
+                        "output_dir": "processed/video_1/frames"
+                    },
                 },
             )
             session.add(video)
@@ -208,5 +218,10 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             result = get_video_zone_evidence(video.id, session)
             assert result["schema_version"] == "video_zone_evidence_v1"
             assert result["video_id"] == video.id
+
+            served_frame = get_video_zone_evidence_frame(
+                video.id, "frame_000001.jpg", session
+            )
+            assert served_frame.path == frame_path
     finally:
         engine.dispose()

@@ -103,7 +103,9 @@ and returns `match`, `no_match`, or `unknown` with explicit mismatch reason code
 `detector_factory.py` generates a deterministic Python wrapper only for the exact
 currently human-approved definition version. It does not accept model-authored Python,
 execute generated source, or activate the detector. Generated modules delegate to the
-safe declarative runtime. Historical/held-out evaluation, sandbox soak tests, shadow mode,
+safe declarative runtime. `detector_evaluator.py` reports held-out confusion matrices,
+precision/recall/specificity, unknown-feature coverage, and false-positive/false-negative
+evidence references. Historical/held-out evaluation, sandbox soak tests, shadow mode,
 rollback, and production activation remain future gates. I-BOS currently has no rules or
 approved examples, so no I-BOS detector is generated.
 

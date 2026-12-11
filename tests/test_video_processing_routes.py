@@ -290,9 +290,7 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 title="Review",
                 status="needs_review",
                 storage_uri="local-video://review.mp4",
-                metadata_json={
-                    "zone_evidence": {"path": "processed/video_1/zone_evidence.json"}
-                },
+                metadata_json={"zone_evidence": {"path": "processed/video_1/zone_evidence.json"}},
             )
             session.add(video)
             session.commit()

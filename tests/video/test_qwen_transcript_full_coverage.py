@@ -22,11 +22,7 @@ def test_full_coverage_chunking_includes_every_valid_segment() -> None:
         max_characters_per_chunk=12_000,
     )
 
-    covered = {
-        item["segment_index"]
-        for chunk in chunks
-        for item in chunk
-    }
+    covered = {item["segment_index"] for chunk in chunks for item in chunk}
     assert covered == set(range(205))
     assert len(source_text) == 205
     assert excluded == []
@@ -43,11 +39,7 @@ def test_full_coverage_chunking_splits_long_segments_without_losing_text() -> No
         max_characters_per_chunk=100,
     )
 
-    excerpts = [
-        item
-        for chunk in chunks
-        for item in chunk
-    ]
+    excerpts = [item for chunk in chunks for item in chunk]
     assert "".join(item["text"] for item in excerpts) == original
     assert all(len(item["text"]) <= 100 for item in excerpts)
     assert all(item["is_partial_segment"] for item in excerpts)
@@ -88,9 +80,7 @@ def test_evidence_quote_is_validated_against_full_original_segment() -> None:
         '"evidence_quote":"price reclaimed the level",'
         '"uncertainty":"context not independently verified"}]}'
     )
-    valid, schema_valid, invalid_quotes = _validate_chunk_hypotheses(
-        hypothesis, source_text
-    )
+    valid, schema_valid, invalid_quotes = _validate_chunk_hypotheses(hypothesis, source_text)
 
     assert schema_valid is True
     assert invalid_quotes == 0

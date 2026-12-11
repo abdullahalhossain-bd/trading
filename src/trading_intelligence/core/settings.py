@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = "qwen3-vl:8b"
     ollama_text_model: str = "qwen3:14b"
+    ollama_text_analysis_enabled: bool = True
+    ollama_text_timeout_seconds: int = Field(default=30, ge=5, le=90)
+    ollama_text_max_segments: int = Field(default=40, ge=1, le=200)
+    ollama_text_max_characters: int = Field(default=12000, ge=100, le=50000)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
     openrouter_muse_model: str = "meta/muse-ember-1.1:free"

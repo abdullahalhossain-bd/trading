@@ -109,6 +109,14 @@ def build_zone_evidence_document(
             if event.get("event_id") is not None
             else f"video-{video_id}-frame-{frame_index}-zone-{len(records)}"
         )
+        if frame_reference["status"] == "available":
+            frame_reference["url"] = (
+                f"/api/v1/videos/{video_id}/zone-evidence/frames/"
+                f"frame_{frame_index:06d}.jpg"
+            )
+        else:
+            frame_reference["url"] = None
+
         records.append(
             {
                 "zone_id": zone_id,

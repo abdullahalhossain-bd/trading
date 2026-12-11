@@ -23,7 +23,7 @@ def evaluate_pattern_examples(
     selected = [
         item
         for item in examples
-        if isinstance(item, dict) and item.get("split", "holdout") == split
+        if isinstance(item, dict) and item.get("split") == split
     ]
     predictions = []
     true_positive = false_positive = true_negative = false_negative = unknown = 0

@@ -1343,9 +1343,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
                         analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
                     if settings.ollama_text_analysis_enabled:
-                        analysis_document = json.loads(
-                            analysis_path.read_text(encoding="utf-8")
-                        )
+                        analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
                         try:
                             qwen_result = interpret_transcript_with_ollama(
                                 analysis_document.get("segments", []),

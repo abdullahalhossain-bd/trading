@@ -245,8 +245,7 @@ def interpret_transcript_with_ollama(
 
     for chunk_index, chunk in enumerate(chunks):
         allowed = {
-            item["segment_index"]: source_text_by_index[item["segment_index"]]
-            for item in chunk
+            item["segment_index"]: source_text_by_index[item["segment_index"]] for item in chunk
         }
         payload = {
             "model": model,
@@ -357,9 +356,7 @@ def interpret_transcript_with_ollama(
             for index in item["segment_indices"]
         }
     )
-    completed_segment_indices = sorted(
-        set(covered_segment_indices) - set(failed_segment_indices)
-    )
+    completed_segment_indices = sorted(set(covered_segment_indices) - set(failed_segment_indices))
     coverage_complete = (
         not excluded_input_positions
         and not failed_segment_indices

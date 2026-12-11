@@ -9,10 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from trading_intelligence.video.pattern_registry import (
-    PatternRegistryError,
-    load_pattern_registry,
-)
+from trading_intelligence.video.pattern_registry import load_pattern_registry
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 
 

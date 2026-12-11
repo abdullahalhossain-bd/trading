@@ -1346,8 +1346,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         video = session.get(Video, video_id)
                         analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
                         analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
+                    analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                    qwen_result = {
+                        "status": "disabled",
+                        "coverage_status": "not_run",
+                        "interpretation_status": "research_only_unverified",
+                        "hypotheses": [],
+                        "source_transcript_modified": False,
+                    }
                     if settings.ollama_text_analysis_enabled:
-                        analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
                         try:
                             qwen_result = interpret_transcript_with_ollama(
                                 analysis_document.get("segments", []),
@@ -1371,6 +1378,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             )
                             qwen_result = {
                                 "status": "unavailable",
+                                "coverage_status": "unavailable",
                                 "provider": "ollama",
                                 "model": settings.ollama_text_model,
                                 "error": str(exc)[:300],
@@ -1378,8 +1386,30 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                 "hypotheses": [],
                                 "source_transcript_modified": False,
                             }
-                        analysis_document["qwen_text_intelligence"] = qwen_result
-                        write_json_atomic(analysis_path, analysis_document)
+                    analysis_document["qwen_text_intelligence"] = qwen_result
+                    write_json_atomic(analysis_path, analysis_document)
+                    with factory() as session:
+                        video = session.get(Video, video_id)
+                        if video is None:
+                            raise ValueError(f"Video {video_id} was not found.")
+                        metadata = dict(video.metadata_json or {})
+                        metadata["qwen_transcript_intelligence"] = {
+                            key: qwen_result.get(key)
+                            for key in (
+                                "status",
+                                "coverage_status",
+                                "input_segment_count",
+                                "valid_segment_count",
+                                "covered_segment_count",
+                                "failed_segment_indices",
+                                "excluded_input_positions",
+                                "chunk_count",
+                                "completed_chunk_count",
+                                "failed_chunk_count",
+                            )
+                        }
+                        video.metadata_json = metadata
+                        session.commit()
                     finish_stage(
                         "analyze_transcript",
                         analyze_fingerprint,

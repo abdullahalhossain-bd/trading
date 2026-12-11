@@ -66,8 +66,10 @@ Ollama models; CI does not prove the one-hour processing-time target.
 Automatic processing writes `processed/video_<id>/zone_evidence.json` next to the
 observation ledger. Each zone record includes the source event, frame index, relative
 frame path and SHA-256 (when the frame exists), visual reasoning, calibrated-price
-candidates, nearby transcript segments, model/provider, confidence, and explicit
-unverified/pending-review status.
+candidates, nearby transcript segments, exact-quote-validated Qwen speech hypotheses,
+model/provider, confidence, and explicit unverified/pending-review status. The current
+speech/visual fusion record links the two evidence sources but deliberately leaves
+`fusion_decision=not_assessed`; a validated semantic reconciliation model is a later gate.
 
 Read the document through `GET /api/v1/videos/{video_id}/zone-evidence`. The API
 validates the storage-root boundary and document schema before returning it. Original

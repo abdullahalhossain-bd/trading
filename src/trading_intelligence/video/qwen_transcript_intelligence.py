@@ -156,6 +156,85 @@ def _select_temporal_segments(
     return selected
 
 
+def _build_full_coverage_chunks(
+    segments: list[dict[str, Any]],
+    *,
+    max_segments_per_chunk: int,
+    max_characters_per_chunk: int,
+) -> tuple[list[list[dict[str, Any]]], dict[int, str], list[int]]:
+    """Pack every valid transcript segment into bounded chunks without temporal sampling.
+
+    Long segments are split into adjacent text windows. The original full segment text
+    remains the evidence-validation source, so a model quote must still match the
+    original transcript exactly.
+    """
+    valid: list[tuple[int, int, int, str]] = []
+    source_text_by_index: dict[int, str] = {}
+    excluded_indices: list[int] = []
+    used_indices: set[int] = set()
+
+    for position, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            excluded_indices.append(position)
+            continue
+        text = segment.get("text") or segment.get("original_text")
+        start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or type(start_ms) is not int
+            or type(end_ms) is not int
+            or start_ms < 0
+            or end_ms < start_ms
+        ):
+            excluded_indices.append(position)
+            continue
+
+        raw_index = segment.get("segment_index", position)
+        segment_index = raw_index if type(raw_index) is int and raw_index >= 0 else position
+        if segment_index in used_indices:
+            segment_index = position
+        if segment_index in used_indices:
+            excluded_indices.append(position)
+            continue
+        used_indices.add(segment_index)
+        normalized_text = text.strip()
+        source_text_by_index[segment_index] = normalized_text
+        valid.append((segment_index, start_ms, end_ms, normalized_text))
+
+    valid.sort(key=lambda item: (item[1], item[2], item[0]))
+    chunks: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    current_characters = 0
+
+    for segment_index, start_ms, end_ms, text in valid:
+        for offset in range(0, len(text), max_characters_per_chunk):
+            excerpt = text[offset : offset + max_characters_per_chunk]
+            item = {
+                "segment_index": segment_index,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "excerpt_char_start": offset,
+                "excerpt_char_end": offset + len(excerpt),
+                "is_partial_segment": offset > 0 or offset + len(excerpt) < len(text),
+                "text": excerpt,
+            }
+            exceeds_count = len(current) >= max_segments_per_chunk
+            exceeds_characters = current and (
+                current_characters + len(excerpt) > max_characters_per_chunk
+            )
+            if exceeds_count or exceeds_characters:
+                chunks.append(current)
+                current = []
+                current_characters = 0
+            current.append(item)
+            current_characters += len(excerpt)
+
+    if current:
+        chunks.append(current)
+    return chunks, source_text_by_index, excluded_indices
+
+
 def interpret_transcript_with_ollama(
     segments: list[dict[str, Any]],
     *,
@@ -187,28 +266,35 @@ def interpret_transcript_with_ollama(
     if not 0 <= max_retries <= 2:
         raise ValueError("max_retries must be between 0 and 2.")
 
-    selected = _select_temporal_segments(
-        segments, max_segments=max_segments, max_characters=max_characters
+    effective_chunk_segments = min(max_segments, chunk_segments)
+    chunks, source_text_by_index, excluded_segment_indices = _build_full_coverage_chunks(
+        segments,
+        max_segments_per_chunk=effective_chunk_segments,
+        max_characters_per_chunk=max_characters,
     )
-    if not selected:
+    if not chunks:
         return {
             "status": "skipped",
             "reason": "no_valid_transcript_segments",
+            "input_segment_count": len(segments),
+            "valid_segment_count": 0,
+            "excluded_segment_indices": excluded_segment_indices,
+            "coverage_status": "unavailable",
             "interpretation_status": "research_only_unverified",
             "hypotheses": [],
         }
 
-    chunks = [
-        selected[offset : offset + chunk_segments]
-        for offset in range(0, len(selected), chunk_segments)
-    ]
+    covered_segment_indices = sorted(source_text_by_index)
     all_hypotheses: list[dict[str, Any]] = []
     chunk_results: list[dict[str, Any]] = []
     dedup_keys: set[tuple[int, str, str]] = set()
     invalid_evidence_quote_count = 0
 
     for chunk_index, chunk in enumerate(chunks):
-        allowed = {item["segment_index"]: item["text"] for item in chunk}
+        allowed = {
+            item["segment_index"]: source_text_by_index[item["segment_index"]]
+            for item in chunk
+        }
         payload = {
             "model": model,
             "stream": True,
@@ -317,9 +403,14 @@ def interpret_transcript_with_ollama(
         "status": status,
         "provider": "ollama",
         "model": model,
-        "selected_segment_count": len(selected),
-        "selected_segment_indices": [item["segment_index"] for item in selected],
-        "sampling_strategy": "even_temporal_coverage",
+        "input_segment_count": len(segments),
+        "valid_segment_count": len(covered_segment_indices),
+        "covered_segment_count": len(covered_segment_indices),
+        "covered_segment_indices": covered_segment_indices,
+        "excluded_segment_indices": excluded_segment_indices,
+        "coverage_status": "complete" if not excluded_segment_indices else "partial",
+        "chunk_segment_excerpt_count": sum(len(chunk) for chunk in chunks),
+        "sampling_strategy": "full_transcript_sequential_chunking",
         "chunk_count": len(chunks),
         "completed_chunk_count": completed_chunks,
         "failed_chunk_count": failed_chunks,

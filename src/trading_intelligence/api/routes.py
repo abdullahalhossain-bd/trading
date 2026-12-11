@@ -438,7 +438,7 @@ def get_video_zone_evidence_frame(
     frame_path = (frame_dir / frame_name).resolve()
     if frame_path.parent != frame_dir or not frame_path.is_file():
         raise HTTPException(status_code=404, detail="Evidence frame not found.")
-    return FileResponse(frame_path, media_type="image/jpeg")
+    return FileResponse(frame_path, media_type="image/jpeg", content_disposition_type="inline")
 
 
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)

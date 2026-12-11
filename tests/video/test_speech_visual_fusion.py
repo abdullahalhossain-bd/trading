@@ -104,9 +104,7 @@ def test_speech_visual_fusion_skips_model_when_no_speech_hypotheses_exist() -> N
     document = _zone_document()
     document["records"][0]["trader_speech_hypotheses"] = []
 
-    with patch(
-        "trading_intelligence.video.speech_visual_fusion.urllib.request.urlopen"
-    ) as mocked:
+    with patch("trading_intelligence.video.speech_visual_fusion.urllib.request.urlopen") as mocked:
         result = reconcile_zone_speech_evidence(
             document,
             base_url="http://localhost:11434",
@@ -145,7 +143,5 @@ def test_speech_visual_fusion_has_a_per_video_work_budget() -> None:
 
     assert mocked.call_count == 1
     assert result["speech_visual_fusion"]["status"] == "partial"
-    assert result["speech_visual_fusion"]["budget_exhausted_zone_ids"] == [
-        "video-3-event-42"
-    ]
+    assert result["speech_visual_fusion"]["budget_exhausted_zone_ids"] == ["video-3-event-42"]
     assert result["records"][1]["fusion_status"] == "budget_exhausted"

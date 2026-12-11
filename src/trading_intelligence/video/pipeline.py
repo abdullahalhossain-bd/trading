@@ -1352,6 +1352,9 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                 timeout_seconds=settings.ollama_text_timeout_seconds,
                                 max_segments=settings.ollama_text_max_segments,
                                 max_characters=settings.ollama_text_max_characters,
+                                chunk_segments=settings.ollama_text_chunk_segments,
+                                num_predict=settings.ollama_text_num_predict,
+                                max_retries=settings.ollama_text_max_retries,
                             )
                         except (
                             TranscriptInterpretationUnavailable,

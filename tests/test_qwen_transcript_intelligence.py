@@ -299,3 +299,33 @@ def test_qwen_retries_when_ollama_reports_output_token_limit():
     assert result["status"] == "completed"
     assert result["chunk_results"][0]["attempts"] == 2
     assert result["hypothesis_count"] == 1
+
+
+def test_qwen_does_not_mark_split_segment_covered_when_one_excerpt_fails():
+    segment = {
+        "segment_index": 12,
+        "start_ms": 0,
+        "end_ms": 1000,
+        "text": "abcdefghijklmnopqrstuvwxyz",
+    }
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        side_effect=[
+            TimeoutError("first excerpt timed out"),
+            _response('{"hypotheses": []}'),
+            _response('{"hypotheses": []}'),
+        ],
+    ):
+        result = interpret_transcript_with_ollama(
+            [segment],
+            base_url="http://localhost:11434",
+            max_segments=1,
+            max_characters=10,
+            max_retries=0,
+            timeout_seconds=1,
+        )
+
+    assert result["status"] == "partial"
+    assert result["coverage_status"] == "partial"
+    assert result["covered_segment_count"] == 0
+    assert result["failed_segment_indices"] == [12]

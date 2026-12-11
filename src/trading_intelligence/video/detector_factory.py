@@ -59,7 +59,9 @@ def generate_detector_module(
         or not version.get("positive_examples")
         or not version.get("negative_examples")
     ):
-        raise DetectorFactoryError("Approved detector version has incomplete machine-readable evidence.")
+        raise DetectorFactoryError(
+            "Approved detector version has incomplete machine-readable evidence."
+        )
 
     allowed_operators = {"eq", "ne", "gt", "gte", "lt", "lte", "between", "contains", "exists"}
     for rule in rules:

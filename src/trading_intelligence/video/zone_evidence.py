@@ -169,8 +169,7 @@ def build_zone_evidence_document(
         )
         if frame_reference["status"] == "available":
             frame_reference["url"] = (
-                f"/api/v1/videos/{video_id}/zone-evidence/frames/"
-                f"frame_{frame_index:06d}.jpg"
+                f"/api/v1/videos/{video_id}/zone-evidence/frames/frame_{frame_index:06d}.jpg"
             )
         else:
             frame_reference["url"] = None

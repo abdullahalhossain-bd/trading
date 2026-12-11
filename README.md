@@ -50,9 +50,22 @@ deployment approvals are implemented and tested.
     Copy-Item .env.example .env
     alembic upgrade head
 
-## Run the API
+## Run the API and automatic video worker
+
+The durable video queue requires both the API and the separate worker process. Keep
+both running in two PowerShell terminals.
+
+Terminal 1 — API:
 
     uvicorn trading_intelligence.api.main:app --reload
+
+Terminal 2 — durable video worker:
+
+    python -m trading_intelligence.video.worker
+
+The API validates a YouTube URL and enqueues the video job. The worker claims that job,
+runs the complete configured pipeline, persists checkpoints and updates processing status.
+If the worker is stopped, new jobs remain safely queued until it starts again.
 
 Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 

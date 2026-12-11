@@ -278,7 +278,7 @@ def interpret_transcript_with_ollama(
             "reason": "no_valid_transcript_segments",
             "input_segment_count": len(segments),
             "valid_segment_count": 0,
-            "excluded_segment_indices": excluded_segment_indices,
+            "excluded_input_positions": excluded_segment_indices,
             "coverage_status": "unavailable",
             "interpretation_status": "research_only_unverified",
             "hypotheses": [],

@@ -218,7 +218,9 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
     if not isinstance(relative_path, str) or not relative_path:
         raise HTTPException(
             status_code=409,
-            detail="Zone evidence is not available; automatic video processing may still be running.",
+            detail=(
+                "Zone evidence is not available; automatic video processing may still be running."
+            ),
         )
 
     storage = VideoStorage()

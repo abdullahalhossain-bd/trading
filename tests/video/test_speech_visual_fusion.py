@@ -116,3 +116,36 @@ def test_speech_visual_fusion_skips_model_when_no_speech_hypotheses_exist() -> N
     assert mocked.call_count == 0
     assert result["speech_visual_fusion"]["status"] == "not_required"
     assert result["records"][0]["fusion_decision"] == "no_speech_evidence"
+
+
+def test_speech_visual_fusion_has_a_per_video_work_budget() -> None:
+    document = _zone_document()
+    second = dict(document["records"][0])
+    second["zone_id"] = "video-3-event-42"
+    document["records"].append(second)
+    assessment = {
+        "zone_id": "video-3-event-41",
+        "alignment": "ambiguous",
+        "reasoning": "The available speech does not uniquely identify the visual zone.",
+        "speech_quote": "",
+        "visual_quote": "",
+        "uncertainty": "The speaker may refer to another nearby chart level.",
+    }
+
+    with patch(
+        "trading_intelligence.video.speech_visual_fusion.urllib.request.urlopen",
+        return_value=_ollama_response(assessment),
+    ) as mocked:
+        result = reconcile_zone_speech_evidence(
+            document,
+            base_url="http://localhost:11434",
+            model="qwen3:14b",
+            max_zones_per_video=1,
+        )
+
+    assert mocked.call_count == 1
+    assert result["speech_visual_fusion"]["status"] == "partial"
+    assert result["speech_visual_fusion"]["budget_exhausted_zone_ids"] == [
+        "video-3-event-42"
+    ]
+    assert result["records"][1]["fusion_status"] == "budget_exhausted"

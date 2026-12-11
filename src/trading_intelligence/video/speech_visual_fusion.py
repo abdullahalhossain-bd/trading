@@ -67,6 +67,12 @@ def _validate_assessments(
             continue
         if visual_quote and not any(visual_quote in quote for quote in visual_quotes):
             continue
+        if alignment in {"supports_visual", "contradicts_visual"} and (
+            not speech_quote or not visual_quote
+        ):
+            continue
+        if alignment == "context_only" and not speech_quote:
+            continue
         reasoning = item.get("reasoning")
         uncertainty = item.get("uncertainty")
         if not isinstance(reasoning, str) or not isinstance(uncertainty, str):

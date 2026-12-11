@@ -239,7 +239,9 @@ def interpret_transcript_with_ollama(
                     raw = _read_streaming_chat_response(
                         response, deadline=deadline, terminal=terminal
                     )
-                parsed_hypotheses, schema_valid, invalid_quotes = _validate_chunk_hypotheses(raw, allowed)
+                parsed_hypotheses, schema_valid, invalid_quotes = _validate_chunk_hypotheses(
+                    raw, allowed
+                )
                 invalid_evidence_quote_count += invalid_quotes
                 done_reason = terminal.get("done_reason")
                 if schema_valid and done_reason != "length":
@@ -301,7 +303,18 @@ def interpret_transcript_with_ollama(
 
     completed_chunks = sum(item["status"] == "completed" for item in chunk_results)
     failed_chunks = len(chunk_results) - completed_chunks
-    status = "completed" if failed_chunks == 0 else ("partial" if completed_chunks else "unavailable")
+    status = (
+        "completed"
+        if failed_chunks == 0
+        else ("partial" if completed_chunks else "unavailable")
+    )
+    if completed_chunks == 0:
+        errors = [item["error"] for item in chunk_results if item.get("error")]
+        detail = errors[-1] if errors else "No chunk produced a valid response."
+        raise TranscriptInterpretationUnavailable(
+            f"Qwen transcript interpretation failed closed: {detail}"
+        )
+
     return {
         "status": status,
         "provider": "ollama",

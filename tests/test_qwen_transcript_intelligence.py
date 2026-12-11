@@ -131,3 +131,117 @@ def test_qwen_skips_empty_transcript_without_network_call():
 
     mocked.assert_not_called()
     assert result["status"] == "skipped"
+
+
+def test_qwen_processes_selected_segments_in_sequential_bounded_chunks():
+    segments = [
+        {
+            "segment_index": i,
+            "start_ms": i * 1000,
+            "end_ms": i * 1000 + 500,
+            "text": f"gold mention {i}",
+        }
+        for i in range(45)
+    ]
+    outputs = [
+        {"hypotheses": [{
+            "segment_index": 0,
+            "topic": "instrument mention",
+            "summary": "Speaker mentions gold.",
+            "evidence_quote": "gold mention 0",
+            "uncertainty": "ASR not independently verified.",
+        }]},
+        {"hypotheses": [{
+            "segment_index": 44,
+            "topic": "instrument mention",
+            "summary": "Speaker mentions gold.",
+            "evidence_quote": "gold mention 44",
+            "uncertainty": "ASR not independently verified.",
+        }]},
+    ]
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        side_effect=[_response(json.dumps(item)) for item in outputs],
+    ) as mocked:
+        result = interpret_transcript_with_ollama(
+            segments,
+            base_url="http://localhost:11434",
+            max_segments=45,
+            max_characters=4500,
+            chunk_segments=40,
+            timeout_seconds=10,
+        )
+
+    assert mocked.call_count == 2
+    assert result["status"] == "completed"
+    assert result["chunk_count"] == 2
+    assert result["completed_chunk_count"] == 2
+    assert [item["segment_count"] for item in result["chunk_results"]] == [40, 5]
+    assert result["hypothesis_count"] == 2
+    assert result["hypotheses"][0]["segment_index"] == 0
+    assert result["hypotheses"][1]["segment_index"] == 44
+    assert result["source_transcript_modified"] is False
+
+
+def test_qwen_retries_invalid_schema_once_with_a_larger_output_budget():
+    segments = [{"segment_index": 3, "start_ms": 0, "end_ms": 100, "text": "gold setup"}]
+    valid = {
+        "hypotheses": [{
+            "segment_index": 3,
+            "topic": "instrument",
+            "summary": "Speaker mentions gold.",
+            "evidence_quote": "gold setup",
+            "uncertainty": "Unverified speech.",
+        }]
+    }
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        side_effect=[_response('{"invalid": []}'), _response(json.dumps(valid))],
+    ) as mocked:
+        result = interpret_transcript_with_ollama(
+            segments,
+            base_url="http://localhost:11434",
+            num_predict=1024,
+            max_retries=1,
+        )
+
+    first_payload = json.loads(mocked.call_args_list[0].args[0].data.decode("utf-8"))
+    second_payload = json.loads(mocked.call_args_list[1].args[0].data.decode("utf-8"))
+    assert first_payload["options"]["num_predict"] == 1024
+    assert second_payload["options"]["num_predict"] == 2048
+    assert result["status"] == "completed"
+    assert result["chunk_results"][0]["attempts"] == 2
+    assert result["hypothesis_count"] == 1
+
+
+def test_qwen_rejects_and_counts_invalid_evidence_quotes():
+    segments = [{"segment_index": 2, "start_ms": 0, "end_ms": 100, "text": "gold entry"}]
+    output = {
+        "hypotheses": [
+            {
+                "segment_index": 2,
+                "topic": "valid",
+                "summary": "Mentions gold.",
+                "evidence_quote": "gold",
+                "uncertainty": "Unverified.",
+            },
+            {
+                "segment_index": 2,
+                "topic": "invalid",
+                "summary": "Invented quote.",
+                "evidence_quote": "entered at 4200",
+                "uncertainty": "Unverified.",
+            },
+        ]
+    }
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        return_value=_response(json.dumps(output)),
+    ):
+        result = interpret_transcript_with_ollama(
+            segments, base_url="http://localhost:11434"
+        )
+
+    assert result["hypothesis_count"] == 1
+    assert result["invalid_evidence_quote_count"] == 1
+    assert result["hypotheses"][0]["evidence_quote"] == "gold"

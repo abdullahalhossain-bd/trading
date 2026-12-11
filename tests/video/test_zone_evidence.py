@@ -46,6 +46,16 @@ def test_zone_evidence_keeps_frame_hash_reasoning_and_nearby_speech(tmp_path: Pa
                 "text": "This is the demand zone.",
             }
         ],
+        transcript_hypotheses=[
+            {
+                "segment_index": 9,
+                "topic": "zone discussion",
+                "summary": "Speaker refers to a demand zone.",
+                "evidence_quote": "the demand zone",
+                "uncertainty": "ASR and intent remain unverified.",
+                "status": "research_only_unverified",
+            }
+        ],
     )
 
     record = document["records"][0]
@@ -61,6 +71,9 @@ def test_zone_evidence_keeps_frame_hash_reasoning_and_nearby_speech(tmp_path: Pa
         "candidate_mapping_requires_visual_review"
     )
     assert record["trader_speech_evidence"][0]["segment_index"] == 9
+    assert record["trader_speech_hypotheses"][0]["topic"] == "zone discussion"
+    assert record["speech_visual_fusion_status"] == "speech_hypothesis_available"
+    assert record["fusion_decision"] == "not_assessed"
     assert record["review_status"] == "pending_review"
     assert record["verification"]["human_approved"] is False
     assert record["verification"]["market_time"] == "not_established"

@@ -105,7 +105,9 @@ def evaluate_pattern_examples(
             "true_negative": true_negative,
             "false_negative": false_negative,
         },
-        "precision": (round(true_positive / precision_denominator, 4) if precision_denominator else None),
+        "precision": (
+            round(true_positive / precision_denominator, 4) if precision_denominator else None
+        ),
         "recall": (round(true_positive / recall_denominator, 4) if recall_denominator else None),
         "specificity": (
             round(true_negative / specificity_denominator, 4) if specificity_denominator else None

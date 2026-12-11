@@ -67,8 +67,8 @@ def test_only_current_pattern_version_can_be_approved(tmp_path) -> None:
             pattern_id="I-BOS",
             definition=definition,
             required_features=["feature"],
-            positive_examples=[],
-            negative_examples=[],
+            positive_examples=[{"evidence_ref": "positive-example"}],
+            negative_examples=[{"evidence_ref": "negative-example"}],
             exceptions=[],
             authored_by="human",
         )

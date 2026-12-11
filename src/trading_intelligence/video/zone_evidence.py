@@ -44,6 +44,7 @@ def build_zone_evidence_document(
     frame_dir: Path,
     storage_root: Path,
     transcript_segments: list[dict[str, Any]] | None = None,
+    transcript_hypotheses: list[dict[str, Any]] | None = None,
     speech_window_ms: int = SPEECH_CONTEXT_WINDOW_MS,
 ) -> dict[str, Any]:
     """Create auditable zone evidence with frame hashes and nearby speech references.
@@ -57,6 +58,7 @@ def build_zone_evidence_document(
         raise ValueError("speech_window_ms cannot be negative.")
 
     speech = transcript_segments or []
+    hypotheses = transcript_hypotheses or []
     records: list[dict[str, Any]] = []
     for event in sorted(
         zone_events,
@@ -104,6 +106,50 @@ def build_zone_evidence_document(
                         }
                     )
 
+        speech_hypotheses = []
+        if timestamp_ms is not None:
+            for hypothesis in hypotheses:
+                if not isinstance(hypothesis, dict):
+                    continue
+                hypothesis_index = hypothesis.get("segment_index")
+                if type(hypothesis_index) is not int:
+                    continue
+                source_segment = next(
+                    (
+                        segment
+                        for position, segment in enumerate(speech)
+                        if isinstance(segment, dict)
+                        and segment.get("segment_index", position) == hypothesis_index
+                    ),
+                    None,
+                )
+                if source_segment is None:
+                    continue
+                speech_start, speech_end = (
+                    source_segment.get("start_ms"),
+                    source_segment.get("end_ms"),
+                )
+                if (
+                    type(speech_start) is not int
+                    or type(speech_end) is not int
+                    or speech_end < speech_start
+                    or speech_end < timestamp_ms - speech_window_ms
+                    or speech_start > timestamp_ms + speech_window_ms
+                ):
+                    continue
+                speech_hypotheses.append(
+                    {
+                        "segment_index": hypothesis_index,
+                        "start_ms": speech_start,
+                        "end_ms": speech_end,
+                        "topic": hypothesis.get("topic"),
+                        "summary": hypothesis.get("summary"),
+                        "evidence_quote": hypothesis.get("evidence_quote"),
+                        "uncertainty": hypothesis.get("uncertainty"),
+                        "status": hypothesis.get("status", "research_only_unverified"),
+                    }
+                )
+
         zone_id = (
             f"video-{video_id}-event-{event.get('event_id')}"
             if event.get("event_id") is not None
@@ -146,6 +192,15 @@ def build_zone_evidence_document(
                 "contradicting_evidence": zone.get("contradicting_evidence", []),
                 "assumptions": zone.get("assumptions", []),
                 "trader_speech_evidence": nearby_speech,
+                "trader_speech_hypotheses": speech_hypotheses,
+                "speech_visual_fusion_status": (
+                    "speech_hypothesis_available"
+                    if speech_hypotheses
+                    else "transcript_available_no_aligned_hypothesis"
+                    if nearby_speech
+                    else "no_aligned_speech_evidence"
+                ),
+                "fusion_decision": "not_assessed",
                 "model": payload.get("ai_model"),
                 "provider": payload.get("ai_provider"),
                 "confidence": zone.get("confidence"),

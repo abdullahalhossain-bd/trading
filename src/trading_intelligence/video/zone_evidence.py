@@ -134,14 +134,18 @@ def build_zone_evidence_document(
                 "price_level": zone.get("price_level"),
                 "price_range": zone.get("price_range"),
                 "price_axis_candidates": zone.get("price_axis_candidates", []),
-                "reasoning_summary": str(zone.get("reasoning_summary") or zone.get("description") or ""),
+                "reasoning_summary": str(
+                    zone.get("reasoning_summary") or zone.get("description") or ""
+                ),
                 "chart_context": str(payload.get("chart_context") or ""),
                 "trader_speech_evidence": nearby_speech,
                 "model": payload.get("ai_model"),
                 "provider": payload.get("ai_provider"),
                 "confidence": zone.get("confidence"),
                 "intent_status": zone.get("intent_status", "unknown"),
-                "observation_status": payload.get("interpretation_status", "unverified_ai_observation"),
+                "observation_status": payload.get(
+                    "interpretation_status", "unverified_ai_observation"
+                ),
                 "review_status": "pending_review",
                 "verification": {
                     "frame_integrity": frame_reference["status"],
@@ -166,6 +170,9 @@ def build_zone_evidence_document(
             "AI reasoning is an unverified explanation, not ground truth.",
             "Video playback timestamps are not market timestamps.",
             "Price-axis candidates require independent calibration and market verification.",
-            "Human corrections must be appended as versioned review events, not overwrite source evidence.",
+            (
+                "Human corrections must be appended as versioned review events, "
+                "not overwrite source evidence."
+            ),
         ],
     }

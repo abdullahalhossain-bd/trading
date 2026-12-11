@@ -2,6 +2,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from trading_intelligence.api.routes import get_video_zone_evidence
 from trading_intelligence.api.video_processing_routes import (
     get_video_job_status,
     get_video_processing_status,
@@ -154,5 +155,58 @@ def test_progress_retry_resets_stale_timestamps_and_error():
             assert state["started_at"] != "old-start"
             assert "finished_at" not in state
             assert state["error"] is None
+    finally:
+        engine.dispose()
+
+
+def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import trading_intelligence.api.routes as api_routes
+
+    engine = _database()
+    try:
+        evidence_dir = tmp_path / "processed" / "video_1"
+        evidence_dir.mkdir(parents=True)
+        document = {
+            "schema_version": "video_zone_evidence_v1",
+            "video_id": 1,
+            "evidence_count": 0,
+            "records": [],
+        }
+        (evidence_dir / "zone_evidence.json").write_text(
+            json.dumps(document), encoding="utf-8"
+        )
+        monkeypatch.setattr(
+            api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path)
+        )
+
+        with Session(engine, expire_on_commit=False) as session:
+            source = VideoSource(
+                source_type="upload",
+                source_uri="upload-sha256://evidence",
+                title="Evidence",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                title="Evidence",
+                status="needs_review",
+                storage_uri="local-video://evidence.mp4",
+                metadata_json={
+                    "zone_evidence": {
+                        "path": "processed/video_1/zone_evidence.json"
+                    }
+                },
+            )
+            session.add(video)
+            session.commit()
+
+            result = get_video_zone_evidence(video.id, session)
+            assert result["schema_version"] == "video_zone_evidence_v1"
+            assert result["video_id"] == video.id
     finally:
         engine.dispose()

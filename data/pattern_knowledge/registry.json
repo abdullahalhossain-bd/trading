@@ -9,6 +9,7 @@
       "current_version": 0,
       "definition": null,
       "required_features": [],
+      "rules": [],
       "positive_examples": [],
       "negative_examples": [],
       "exceptions": [],

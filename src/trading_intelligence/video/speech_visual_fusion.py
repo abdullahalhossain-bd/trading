@@ -96,6 +96,7 @@ def reconcile_zone_speech_evidence(
     timeout_seconds: float = 60,
     max_zones_per_chunk: int = 8,
     max_characters_per_chunk: int = 10_000,
+    max_zones_per_video: int = 32,
 ) -> dict[str, Any]:
     """Attach a bounded, quote-validated alignment assessment; never mutate zone identity."""
     records = document.get("records")
@@ -121,6 +122,17 @@ def reconcile_zone_speech_evidence(
             "chunk_count": 0,
         }
         return document
+    if max_zones_per_video < 1:
+        raise ValueError("max_zones_per_video must be positive.")
+
+    budget_exhausted = pending[max_zones_per_video:]
+    pending = pending[:max_zones_per_video]
+    budget_exhausted_ids = []
+    for record in budget_exhausted:
+        zone_id = str(record.get("zone_id"))
+        budget_exhausted_ids.append(zone_id)
+        record["fusion_status"] = "budget_exhausted"
+        record["fusion_decision"] = "ambiguous"
 
     batches: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
@@ -247,7 +259,7 @@ def reconcile_zone_speech_evidence(
             )
 
     unassessed = sorted(
-        failed_zone_ids.union(oversized).union(
+        failed_zone_ids.union(oversized).union(budget_exhausted_ids).union(
             {record["zone_id"] for record in pending} - completed_zone_ids - failed_zone_ids
         )
     )
@@ -266,6 +278,7 @@ def reconcile_zone_speech_evidence(
         "chunk_count": len(batches),
         "chunk_results": chunk_results,
         "oversized_zone_ids": sorted(oversized),
+        "budget_exhausted_zone_ids": sorted(budget_exhausted_ids),
         "ground_truth": False,
     }
     return document

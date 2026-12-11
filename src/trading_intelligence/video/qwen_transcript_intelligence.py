@@ -114,6 +114,7 @@ def interpret_transcript_with_ollama(
     payload = {
         "model": model,
         "stream": True,
+        "think": False,
         "format": "json",
         "options": {"temperature": 0, "num_predict": 1200},
         "messages": [{"role": "user", "content": prompt}],

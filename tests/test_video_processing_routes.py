@@ -222,6 +222,6 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             served_frame = get_video_zone_evidence_frame(
                 video.id, "frame_000001.jpg", session
             )
-            assert served_frame.path == frame_path
+            assert str(served_frame.path) == str(frame_path)
     finally:
         engine.dispose()

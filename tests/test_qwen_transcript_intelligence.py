@@ -79,7 +79,7 @@ def test_qwen_analyzes_every_transcript_segment_in_bounded_chunks():
     submitted = []
     for call in mocked.call_args_list:
         payload = json.loads(call.args[0].data.decode("utf-8"))
-        chunk = json.loads(payload["messages"][0]["content"].split("\\n\\n", 1)[1])
+        chunk = json.loads(payload["messages"][0]["content"].split("\n\n", 1)[1])
         assert len(chunk) <= 3
         assert sum(len(item["text"]) for item in chunk) <= 150
         submitted.extend(item["segment_index"] for item in chunk)

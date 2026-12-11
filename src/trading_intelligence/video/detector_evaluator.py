@@ -105,18 +105,10 @@ def evaluate_pattern_examples(
             "true_negative": true_negative,
             "false_negative": false_negative,
         },
-        "precision": (
-            round(true_positive / precision_denominator, 4)
-            if precision_denominator
-            else None
-        ),
-        "recall": (
-            round(true_positive / recall_denominator, 4) if recall_denominator else None
-        ),
+        "precision": (round(true_positive / precision_denominator, 4) if precision_denominator else None),
+        "recall": (round(true_positive / recall_denominator, 4) if recall_denominator else None),
         "specificity": (
-            round(true_negative / specificity_denominator, 4)
-            if specificity_denominator
-            else None
+            round(true_negative / specificity_denominator, 4) if specificity_denominator else None
         ),
         "accuracy": (
             round((true_positive + true_negative) / classified, 4) if classified else None
@@ -124,14 +116,12 @@ def evaluate_pattern_examples(
         "false_positive_evidence_refs": [
             item["evidence_ref"]
             for item in predictions
-            if item.get("predicted_status") == "match"
-            and item.get("expected_match") is False
+            if item.get("predicted_status") == "match" and item.get("expected_match") is False
         ],
         "false_negative_evidence_refs": [
             item["evidence_ref"]
             for item in predictions
-            if item.get("predicted_status") == "no_match"
-            and item.get("expected_match") is True
+            if item.get("predicted_status") == "no_match" and item.get("expected_match") is True
         ],
         "predictions": predictions,
         "ground_truth_source": "human_labeled_examples",

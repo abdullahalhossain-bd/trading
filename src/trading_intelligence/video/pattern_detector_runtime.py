@@ -10,7 +10,7 @@ _FEATURE_PATH = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 
 
 def _resolve_feature(features: dict[str, Any], path: str) -> tuple[bool, Any]:
-    if not _FEATURE_PATH.fullmatch(path):
+    if not isinstance(path, str) or not _FEATURE_PATH.fullmatch(path):
         return False, None
     value: Any = features
     for part in path.split("."):
@@ -26,7 +26,11 @@ def _numeric(value: Any) -> bool:
     )
 
 
-def _evaluate_rule(actual: Any, operator: str, expected: Any) -> tuple[bool | None, str | None]:
+def _evaluate_rule(
+    actual: Any, operator: str, expected: Any
+) -> tuple[bool | None, str | None]:
+    if not isinstance(operator, str):
+        return None, "UNSUPPORTED_OPERATOR"
     if operator == "exists":
         return actual is not None, None
     if operator == "eq":

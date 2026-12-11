@@ -23,10 +23,17 @@ Start the API on localhost:
 
 Send a single video URL:
 
-    POST http://127.0.0.1:8000/api/v1/videos/import-youtube
+    POST http://127.0.0.1:8000/api/v1/videos/import
     Content-Type: application/json
 
     {"url":"https://www.youtube.com/watch?v=VIDEO_ID"}
+
+The shorter `/import` route is the unified URL-ingestion entry point. The legacy
+`/import-youtube` route remains available and follows the exact same pipeline.
+At this stage, URL ingestion intentionally supports validated YouTube video URLs
+(watch, shorts, live replay, embed and youtu.be); arbitrary hosts and direct media URLs
+are rejected rather than fetched, to prevent unsafe server-side URL access. Additional
+providers must be added through explicit host validation and provider-specific adapters.
 
 The endpoint:
 - accepts HTTPS URLs from supported YouTube hostnames only;

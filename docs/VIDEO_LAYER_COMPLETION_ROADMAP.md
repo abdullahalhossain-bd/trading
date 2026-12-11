@@ -67,9 +67,12 @@ Automatic processing writes `processed/video_<id>/zone_evidence.json` next to th
 observation ledger. Each zone record includes the source event, frame index, relative
 frame path and SHA-256 (when the frame exists), visual reasoning, calibrated-price
 candidates, nearby transcript segments, exact-quote-validated Qwen speech hypotheses,
-model/provider, confidence, and explicit unverified/pending-review status. The current
-speech/visual fusion record links the two evidence sources but deliberately leaves
-`fusion_decision=not_assessed`; a validated semantic reconciliation model is a later gate.
+model/provider, confidence, and explicit unverified/pending-review status. A bounded
+Qwen text reconciliation stage now assesses whether speech supports, contradicts, or
+only contextualizes the visual observation. It cannot create or alter zones, and any
+support/contradiction decision must include exact quotes from both speech and visual
+evidence. Invalid or unavailable assessments remain ambiguous and lower pipeline quality.
+All fusion outputs remain research-only, not ground truth.
 
 Read the document through `GET /api/v1/videos/{video_id}/zone-evidence`. The API
 validates the storage-root boundary and document schema before returning it. Original

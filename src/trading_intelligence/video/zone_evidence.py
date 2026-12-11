@@ -138,6 +138,13 @@ def build_zone_evidence_document(
                     zone.get("reasoning_summary") or zone.get("description") or ""
                 ),
                 "chart_context": str(payload.get("chart_context") or ""),
+                "uncertain_items": payload.get("uncertain_items", []),
+                "geometry_detector": payload.get("geometry_detector"),
+                "geometry_candidate_count": payload.get("geometry_candidate_count", 0),
+                "price_axis_mapping": payload.get("price_axis_mapping", {}),
+                "supporting_evidence": zone.get("supporting_evidence", []),
+                "contradicting_evidence": zone.get("contradicting_evidence", []),
+                "assumptions": zone.get("assumptions", []),
                 "trader_speech_evidence": nearby_speech,
                 "model": payload.get("ai_model"),
                 "provider": payload.get("ai_provider"),

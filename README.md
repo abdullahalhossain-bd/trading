@@ -59,7 +59,8 @@ Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 ## Video and speech intelligence
 
 A local video can be uploaded using POST /api/v1/videos/upload. A user-provided YouTube
-video URL can be imported using POST /api/v1/videos/import-youtube with JSON
+video URL can be imported using POST /api/v1/videos/import (or the backward-compatible
+/api/v1/videos/import-youtube alias) with JSON
 {"url":"https://www.youtube.com/watch?v=VIDEO_ID"}. The YouTube importer uses optional
 yt-dlp locally, rejects non-YouTube hosts and playlists, stores a generated local filename,
 records a SHA-256 checksum, and is idempotent by YouTube video ID.
@@ -71,7 +72,7 @@ After import, use the returned video_id with:
 - POST /api/v1/videos/{id}/analyze-transcript to extract timestamped trading terminology.
 - GET /api/v1/videos/{id}/timeline to combine transcript and persisted visual events.
 
-The YouTube importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
+The unified URL importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
 
 The YouTube importer does not bypass DRM, sign-in restrictions or private-video access controls.
 Only import videos you have permission to download and store. YouTube availability and download

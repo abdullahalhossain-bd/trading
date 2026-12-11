@@ -26,7 +26,7 @@ interpretations are hypotheses, not ground truth and never directly authorize ex
 | 2 | Transcript coverage and ASR quality | In progress | Every valid segment accounted for; failed chunks explicit; real WER/CER and latency benchmarks |
 | 3 | Zone evidence and provenance | In progress | JSON evidence contains original frame references, SHA-256, speech context, reasoning, and review state |
 | 4 | Human review and correction history | In progress | Append-only corrections, reviewer identity, before/after evidence, version history |
-| 5 | Pattern knowledge registry | Not started | Versioned definitions, positive/negative examples, approvals, provenance |
+| 5 | Pattern knowledge registry | In progress | Versioned definitions, positive/negative examples, approvals, provenance |
 | 6 | Detector factory and evaluation | Not started | Generated code sandboxed, tested, held-out evaluation, shadow mode, human activation |
 | 7 | Live video and market synchronization | Not started | Capture, shared clock domain, freshness/skew gates, reconnect and soak tests |
 | 8 | Production validation | Not started | Real-video benchmark suite, crash recovery, resource limits, security, monitoring, release gates |
@@ -63,8 +63,16 @@ frame images are served through the validated
 Human decisions and corrections are appended as `zone_human_review` video events and
 included as `review_history` / `latest_review` in the evidence API response. The
 original AI evidence file is never overwritten. A correction is currently marked
-`pending` for reanalysis; automated correction-driven model reanalysis and registry
-versioning remain future work.
+`pending` for reanalysis; automated correction-driven model reanalysis remains future
+work.
+
+### Pattern registry
+
+`src/trading_intelligence/video/pattern_registry.py` provides append-only definition
+versions, positive/negative example slots, explicit exceptions, and human approval gates.
+`data/pattern_knowledge/registry.json` contains an intentionally empty I-BOS draft.
+Its semantics are not inferred from the standard BOS concept. The user's exact definition
+and labeled examples are required before approval or detector generation.
 
 ### URL ingestion
 

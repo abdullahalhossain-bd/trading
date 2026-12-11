@@ -1574,9 +1574,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
                 qwen_document = analysis_document.get("qwen_text_intelligence") or {}
                 speech_hypotheses = [
-                    item
-                    for item in qwen_document.get("hypotheses", [])
-                    if isinstance(item, dict)
+                    item for item in qwen_document.get("hypotheses", []) if isinstance(item, dict)
                 ]
 
             ledger = build_observation_ledger(

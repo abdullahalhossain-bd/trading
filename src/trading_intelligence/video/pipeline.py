@@ -26,11 +26,11 @@ from trading_intelligence.video.frame_timeline import (
 )
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.qwen_transcript_intelligence import (
     TranscriptInterpretationUnavailable,
     interpret_transcript_with_ollama,
 )
-from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
@@ -1344,7 +1344,9 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
                     if settings.ollama_text_analysis_enabled:
                         try:
-                            analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                            analysis_document = json.loads(
+                                analysis_path.read_text(encoding="utf-8")
+                            )
                             analysis_document["qwen_text_intelligence"] = (
                                 interpret_transcript_with_ollama(
                                     analysis_document.get("segments", []),
@@ -1355,9 +1357,17 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                     max_characters=settings.ollama_text_max_characters,
                                 )
                             )
-                        except (TranscriptInterpretationUnavailable, OSError, json.JSONDecodeError) as exc:
-                            logger.warning("Optional Qwen transcript interpretation unavailable: %s", exc)
-                            analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                        except (
+                            TranscriptInterpretationUnavailable,
+                            OSError,
+                            json.JSONDecodeError,
+                        ) as exc:
+                            logger.warning(
+                                "Optional Qwen transcript interpretation unavailable: %s", exc
+                            )
+                            analysis_document = json.loads(
+                                analysis_path.read_text(encoding="utf-8")
+                            )
                             analysis_document["qwen_text_intelligence"] = {
                                 "status": "unavailable",
                                 "provider": "ollama",

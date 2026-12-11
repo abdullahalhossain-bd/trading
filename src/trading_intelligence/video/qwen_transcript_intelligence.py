@@ -75,8 +75,7 @@ def interpret_transcript_with_ollama(
         "that a trade was executed. Never assign numeric mentions to price, entry, stop loss, "
         "take profit, or lot size unless the words explicitly say so; even then mark it "
         "unverified. Do not claim chart confirmation, market direction, or a verified SMC/ICT "
-        "event. If unclear, omit the hypothesis.\n\n"
-        + json.dumps(selected, ensure_ascii=False)
+        "event. If unclear, omit the hypothesis.\n\n" + json.dumps(selected, ensure_ascii=False)
     )
     payload = {
         "model": model,
@@ -96,8 +95,17 @@ def interpret_transcript_with_ollama(
             body = json.loads(response.read().decode("utf-8"))
         raw = body.get("message", {}).get("content", "")
         parsed = json.loads(raw)
-    except (urllib.error.URLError, TimeoutError, OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError) as exc:
-        raise TranscriptInterpretationUnavailable(f"Ollama transcript request failed: {exc}") from exc
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        AttributeError,
+    ) as exc:
+        raise TranscriptInterpretationUnavailable(
+            f"Ollama transcript request failed: {exc}"
+        ) from exc
 
     hypotheses = parsed.get("hypotheses") if isinstance(parsed, dict) else None
     if not isinstance(hypotheses, list):

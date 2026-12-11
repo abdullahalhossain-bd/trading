@@ -16,9 +16,7 @@ def _response(content: str) -> io.BytesIO:
 
 
 def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
-    segments = [
-        {"segment_index": 7, "start_ms": 100, "end_ms": 900, "text": "Buy gold near 4200."}
-    ]
+    segments = [{"segment_index": 7, "start_ms": 100, "end_ms": 900, "text": "Buy gold near 4200."}]
     output = {
         "hypotheses": [
             {
@@ -41,9 +39,7 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response(json.dumps(output)),
     ):
-        result = interpret_transcript_with_ollama(
-            segments, base_url="http://localhost:11434"
-        )
+        result = interpret_transcript_with_ollama(segments, base_url="http://localhost:11434")
 
     assert result["hypothesis_count"] == 1
     hypothesis = result["hypotheses"][0]
@@ -55,10 +51,7 @@ def test_qwen_hypotheses_require_exact_source_quote_and_remain_unverified():
 
 
 def test_qwen_input_is_bounded():
-    segments = [
-        {"start_ms": i, "end_ms": i + 1, "text": "x" * 100}
-        for i in range(20)
-    ]
+    segments = [{"start_ms": i, "end_ms": i + 1, "text": "x" * 100} for i in range(20)]
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response('{"hypotheses": []}'),

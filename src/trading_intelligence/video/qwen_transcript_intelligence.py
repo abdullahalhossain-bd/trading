@@ -303,11 +303,7 @@ def interpret_transcript_with_ollama(
 
     completed_chunks = sum(item["status"] == "completed" for item in chunk_results)
     failed_chunks = len(chunk_results) - completed_chunks
-    status = (
-        "completed"
-        if failed_chunks == 0
-        else ("partial" if completed_chunks else "unavailable")
-    )
+    status = "completed" if failed_chunks == 0 else ("partial" if completed_chunks else "unavailable")
     if completed_chunks == 0:
         errors = [item["error"] for item in chunk_results if item.get("error")]
         detail = errors[-1] if errors else "No chunk produced a valid response."

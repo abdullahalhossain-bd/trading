@@ -30,6 +30,7 @@ from trading_intelligence.api.schemas import (
     VideoEventCreate,
     VideoEventRead,
     VideoRead,
+    ZoneEvidenceReviewRequest,
     VideoSourceCreate,
     VideoSourceRead,
 )
@@ -238,7 +239,156 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
         or not isinstance(document.get("records"), list)
     ):
         raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
+
+    review_events = list(
+        session.scalars(
+            select(VideoEvent)
+            .where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type == "zone_human_review",
+            )
+            .order_by(VideoEvent.timestamp_ms, VideoEvent.id)
+        ).all()
+    )
+    reviews_by_zone: dict[str, list[dict]] = {}
+    for event in review_events:
+        payload = event.payload or {}
+        zone_id = payload.get("zone_id")
+        if isinstance(zone_id, str):
+            reviews_by_zone.setdefault(zone_id, []).append(
+                {
+                    "review_event_id": event.id,
+                    "decision": payload.get("decision"),
+                    "reviewer": payload.get("reviewer"),
+                    "rationale": payload.get("rationale"),
+                    "correction": payload.get("correction") or {},
+                    "reanalysis_status": payload.get("reanalysis_status"),
+                    "created_at": event.created_at.isoformat(),
+                }
+            )
+    for record in document["records"]:
+        history = reviews_by_zone.get(record.get("zone_id"), [])
+        record["review_history"] = history
+        record["latest_review"] = history[-1] if history else None
+        if history:
+            decision = history[-1]["decision"]
+            record["review_status"] = {
+                "approved": "human_approved",
+                "rejected": "human_rejected",
+                "corrected": "correction_submitted_needs_reanalysis",
+            }.get(decision, "pending_review")
     return document
+
+
+@router.post(
+    "/videos/{video_id}/zone-evidence/{zone_id}/review",
+    status_code=status.HTTP_201_CREATED,
+)
+def review_video_zone_evidence(
+    video_id: int,
+    zone_id: str,
+    payload: ZoneEvidenceReviewRequest,
+    session: Session = Depends(get_db),
+) -> dict:
+    """Append a human decision/correction without modifying original AI evidence."""
+    import json
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    evidence_meta = (video.metadata_json or {}).get("zone_evidence") or {}
+    relative_path = evidence_meta.get("path")
+    if not isinstance(relative_path, str) or not relative_path:
+        raise HTTPException(status_code=409, detail="Zone evidence is not available.")
+
+    storage = VideoStorage()
+    evidence_path = (storage.root / relative_path).resolve()
+    if evidence_path == storage.root or storage.root not in evidence_path.parents:
+        raise HTTPException(status_code=422, detail="Invalid zone evidence path metadata.")
+    if not evidence_path.is_file():
+        raise HTTPException(status_code=404, detail="Zone evidence file was not found.")
+    try:
+        document = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Zone evidence file is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+        or not isinstance(document.get("records"), list)
+    ):
+        raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
+
+    record = next(
+        (item for item in document["records"] if item.get("zone_id") == zone_id),
+        None,
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Zone evidence record not found.")
+    if payload.decision == "approved" and (
+        (record.get("frame_reference") or {}).get("status") != "available"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Zone evidence cannot be approved without its original frame.",
+        )
+    if payload.decision == "corrected" and not payload.correction:
+        raise HTTPException(
+            status_code=422,
+            detail="A non-empty correction object is required for corrected decisions.",
+        )
+
+    event_payload = {
+        "schema_version": "zone_review_event_v1",
+        "zone_id": zone_id,
+        "decision": payload.decision,
+        "reviewer": payload.reviewer,
+        "rationale": payload.rationale,
+        "correction": payload.correction,
+        "source_event_id": record.get("source_event_id"),
+        "source_frame_sha256": (record.get("frame_reference") or {}).get("sha256"),
+        "source_video_sha256": record.get("video_sha256"),
+        "reanalysis_status": (
+            "pending" if payload.decision == "corrected" else "not_required"
+        ),
+    }
+    event = VideoEvent(
+        video_id=video_id,
+        event_type="zone_human_review",
+        timestamp_ms=record.get("timestamp_ms") or 0,
+        description=f"Zone {zone_id} {payload.decision} by {payload.reviewer}"[:1000],
+        payload=event_payload,
+    )
+    session.add(event)
+    _flush(session)
+    append_audit(
+        session,
+        actor=payload.reviewer,
+        action=f"zone_evidence.{payload.decision}",
+        entity_type="video_event",
+        entity_id=event.id,
+        details={
+            "video_id": video_id,
+            "zone_id": zone_id,
+            "source_event_id": record.get("source_event_id"),
+            "rationale": payload.rationale,
+        },
+    )
+    _commit(session)
+    session.refresh(event)
+    return {
+        "video_id": video_id,
+        "zone_id": zone_id,
+        "review_event_id": event.id,
+        "decision": payload.decision,
+        "review_status": {
+            "approved": "human_approved",
+            "rejected": "human_rejected",
+            "corrected": "correction_submitted_needs_reanalysis",
+        }[payload.decision],
+        "reanalysis_status": event_payload["reanalysis_status"],
+        "original_evidence_preserved": True,
+    }
 
 
 @router.get("/videos/{video_id}/zone-evidence/frames/{frame_name}")

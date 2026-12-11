@@ -267,7 +267,7 @@ def interpret_transcript_with_ollama(
         raise ValueError("max_retries must be between 0 and 2.")
 
     effective_chunk_segments = min(max_segments, chunk_segments)
-    chunks, source_text_by_index, excluded_segment_indices = _build_full_coverage_chunks(
+    chunks, source_text_by_index, excluded_input_positions = _build_full_coverage_chunks(
         segments,
         max_segments_per_chunk=effective_chunk_segments,
         max_characters_per_chunk=max_characters,
@@ -278,7 +278,7 @@ def interpret_transcript_with_ollama(
             "reason": "no_valid_transcript_segments",
             "input_segment_count": len(segments),
             "valid_segment_count": 0,
-            "excluded_input_positions": excluded_segment_indices,
+            "excluded_input_positions": excluded_input_positions,
             "coverage_status": "unavailable",
             "interpretation_status": "research_only_unverified",
             "hypotheses": [],
@@ -401,7 +401,7 @@ def interpret_transcript_with_ollama(
         set(covered_segment_indices) - set(failed_segment_indices)
     )
     coverage_complete = (
-        not excluded_segment_indices
+        not excluded_input_positions
         and not failed_segment_indices
         and set(completed_segment_indices) == set(covered_segment_indices)
     )
@@ -429,7 +429,7 @@ def interpret_transcript_with_ollama(
         "covered_segment_count": len(completed_segment_indices),
         "covered_segment_indices": completed_segment_indices,
         "failed_segment_indices": failed_segment_indices,
-        "excluded_segment_indices": excluded_segment_indices,
+        "excluded_input_positions": excluded_input_positions,
         "coverage_status": "complete" if coverage_complete else "partial",
         "chunk_segment_excerpt_count": sum(len(chunk) for chunk in chunks),
         "sampling_strategy": "full_transcript_sequential_chunking",

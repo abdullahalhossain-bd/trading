@@ -143,3 +143,25 @@ def test_pattern_approval_requires_positive_and_negative_examples(tmp_path) -> N
             reviewer="reviewer",
             rationale="The examples are not available yet.",
         )
+
+
+def test_pattern_examples_require_evidence_references(tmp_path) -> None:
+    path = tmp_path / "registry.json"
+    create_pattern_draft(
+        path,
+        pattern_id="I-BOS",
+        display_name="I-BOS",
+        created_by="human",
+    )
+
+    with pytest.raises(PatternRegistryError, match="evidence_ref"):
+        append_pattern_definition_version(
+            path,
+            pattern_id="I-BOS",
+            definition="An evidence-grounded pattern definition.",
+            required_features=["feature"],
+            positive_examples=[{"description": "no source link"}],
+            negative_examples=[{"evidence_ref": "frames/negative-1.jpg"}],
+            exceptions=[],
+            authored_by="human",
+        )

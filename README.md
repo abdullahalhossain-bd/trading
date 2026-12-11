@@ -67,6 +67,10 @@ The API validates a YouTube URL and enqueues the video job. The worker claims th
 runs the complete configured pipeline, persists checkpoints and updates processing status.
 If the worker is stopped, new jobs remain safely queued until it starts again.
 
+For a one-command Windows startup that opens both processes in separate console windows:
+
+    powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
+
 Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 
 ## Video and speech intelligence

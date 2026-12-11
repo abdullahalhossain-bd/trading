@@ -118,6 +118,11 @@ def append_pattern_definition_version(
         raise PatternRegistryError("required_features must contain non-empty strings.")
     if any(not isinstance(item, dict) for item in positive_examples + negative_examples):
         raise PatternRegistryError("Pattern examples must be JSON objects.")
+    if any(
+        not isinstance(item.get("evidence_ref"), str) or not item["evidence_ref"].strip()
+        for item in positive_examples + negative_examples
+    ):
+        raise PatternRegistryError("Every positive/negative example requires an evidence_ref.")
     if any(not isinstance(item, str) or not item.strip() for item in exceptions):
         raise PatternRegistryError("exceptions must contain non-empty strings.")
 

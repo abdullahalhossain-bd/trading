@@ -67,9 +67,7 @@ def test_zone_evidence_keeps_frame_hash_reasoning_and_nearby_speech(tmp_path: Pa
     assert record["chart_context"] == "Price compressed before the reaction."
     assert record["uncertain_items"] == ["The lower boundary is partly obscured."]
     assert record["geometry_candidate_count"] == 7
-    assert record["price_axis_mapping"]["status"] == (
-        "candidate_mapping_requires_visual_review"
-    )
+    assert record["price_axis_mapping"]["status"] == ("candidate_mapping_requires_visual_review")
     assert record["trader_speech_evidence"][0]["segment_index"] == 9
     assert record["trader_speech_hypotheses"][0]["topic"] == "zone discussion"
     assert record["speech_visual_fusion_status"] == "speech_hypothesis_available"

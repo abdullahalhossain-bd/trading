@@ -389,16 +389,16 @@ def interpret_transcript_with_ollama(
 
     completed_chunks = sum(item["status"] == "completed" for item in chunk_results)
     failed_chunks = len(chunk_results) - completed_chunks
-    completed_segment_indices = sorted(
+    failed_segment_indices = sorted(
         {
             index
             for item in chunk_results
-            if item["status"] == "completed"
+            if item["status"] != "completed"
             for index in item["segment_indices"]
         }
     )
-    failed_segment_indices = sorted(
-        set(covered_segment_indices) - set(completed_segment_indices)
+    completed_segment_indices = sorted(
+        set(covered_segment_indices) - set(failed_segment_indices)
     )
     coverage_complete = (
         not excluded_segment_indices

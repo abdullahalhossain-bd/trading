@@ -1326,7 +1326,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "analyze_transcript",
                     {
                         "transcript_sha256": transcript_records[0]["sha256"],
-                        "analyzer_version": "transcript-analysis-v3-qwen-chunked",
+                        "analyzer_version": "transcript-analysis-v4-full-coverage",
                         "qwen_text_enabled": settings.ollama_text_analysis_enabled,
                         "qwen_text_model": settings.ollama_text_model,
                         "qwen_text_base_url": settings.ollama_base_url,

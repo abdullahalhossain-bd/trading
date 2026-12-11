@@ -70,9 +70,19 @@ def generate_detector_module(
             not isinstance(rule, dict)
             or not isinstance(rule.get("feature"), str)
             or rule["feature"] not in required_features
+            or not isinstance(rule.get("operator"), str)
             or rule.get("operator") not in allowed_operators
         ):
             raise DetectorFactoryError("Approved detector contains an invalid declarative rule.")
+        if rule["operator"] == "between" and (
+            not isinstance(rule.get("value"), list)
+            or len(rule["value"]) != 2
+            or any(
+                not isinstance(value, (int, float)) or isinstance(value, bool)
+                for value in rule["value"]
+            )
+        ):
+            raise DetectorFactoryError("Approved detector has invalid between bounds.")
 
     slug = pattern_id.lower().replace("-", "_")
     module_name = f"{slug}_v{version_number}.py"

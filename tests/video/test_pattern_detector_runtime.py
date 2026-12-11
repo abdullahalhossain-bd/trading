@@ -36,7 +36,7 @@ def test_pattern_detector_returns_all_mismatch_reasons() -> None:
         features={"close_price": 99.0, "swing_high": 101.0},
     )
 
-    assert result["status"] == "unknown"
+    assert result["status"] == "no_match"
     assert result["matched"] is False
     assert [item["code"] for item in result["mismatch_reasons"]] == [
         "REQUIRED_FEATURE_MISSING",

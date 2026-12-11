@@ -147,20 +147,28 @@ def test_qwen_processes_selected_segments_in_sequential_bounded_chunks():
         for i in range(45)
     ]
     outputs = [
-        {"hypotheses": [{
-            "segment_index": 0,
-            "topic": "instrument mention",
-            "summary": "Speaker mentions gold.",
-            "evidence_quote": "gold mention 0",
-            "uncertainty": "ASR not independently verified.",
-        }]},
-        {"hypotheses": [{
-            "segment_index": 44,
-            "topic": "instrument mention",
-            "summary": "Speaker mentions gold.",
-            "evidence_quote": "gold mention 44",
-            "uncertainty": "ASR not independently verified.",
-        }]},
+        {
+            "hypotheses": [
+                {
+                    "segment_index": 0,
+                    "topic": "instrument mention",
+                    "summary": "Speaker mentions gold.",
+                    "evidence_quote": "gold mention 0",
+                    "uncertainty": "ASR not independently verified.",
+                }
+            ]
+        },
+        {
+            "hypotheses": [
+                {
+                    "segment_index": 44,
+                    "topic": "instrument mention",
+                    "summary": "Speaker mentions gold.",
+                    "evidence_quote": "gold mention 44",
+                    "uncertainty": "ASR not independently verified.",
+                }
+            ]
+        },
     ]
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
@@ -189,13 +197,15 @@ def test_qwen_processes_selected_segments_in_sequential_bounded_chunks():
 def test_qwen_retries_invalid_schema_once_with_a_larger_output_budget():
     segments = [{"segment_index": 3, "start_ms": 0, "end_ms": 100, "text": "gold setup"}]
     valid = {
-        "hypotheses": [{
-            "segment_index": 3,
-            "topic": "instrument",
-            "summary": "Speaker mentions gold.",
-            "evidence_quote": "gold setup",
-            "uncertainty": "Unverified speech.",
-        }]
+        "hypotheses": [
+            {
+                "segment_index": 3,
+                "topic": "instrument",
+                "summary": "Speaker mentions gold.",
+                "evidence_quote": "gold setup",
+                "uncertainty": "Unverified speech.",
+            }
+        ]
     }
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
@@ -241,9 +251,7 @@ def test_qwen_rejects_and_counts_invalid_evidence_quotes():
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
         return_value=_response(json.dumps(output)),
     ):
-        result = interpret_transcript_with_ollama(
-            segments, base_url="http://localhost:11434"
-        )
+        result = interpret_transcript_with_ollama(segments, base_url="http://localhost:11434")
 
     assert result["hypothesis_count"] == 1
     assert result["invalid_evidence_quote_count"] == 1
@@ -253,13 +261,15 @@ def test_qwen_rejects_and_counts_invalid_evidence_quotes():
 def test_qwen_retries_when_ollama_reports_output_token_limit():
     segments = [{"segment_index": 9, "start_ms": 0, "end_ms": 100, "text": "gold breakout"}]
     valid = {
-        "hypotheses": [{
-            "segment_index": 9,
-            "topic": "market discussion",
-            "summary": "Speaker mentions a gold breakout.",
-            "evidence_quote": "gold breakout",
-            "uncertainty": "Transcript evidence only.",
-        }]
+        "hypotheses": [
+            {
+                "segment_index": 9,
+                "topic": "market discussion",
+                "summary": "Speaker mentions a gold breakout.",
+                "evidence_quote": "gold breakout",
+                "uncertainty": "Transcript evidence only.",
+            }
+        ]
     }
     with patch(
         "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",

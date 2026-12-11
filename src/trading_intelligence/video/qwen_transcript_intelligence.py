@@ -389,8 +389,28 @@ def interpret_transcript_with_ollama(
 
     completed_chunks = sum(item["status"] == "completed" for item in chunk_results)
     failed_chunks = len(chunk_results) - completed_chunks
+    completed_segment_indices = sorted(
+        {
+            index
+            for item in chunk_results
+            if item["status"] == "completed"
+            for index in item["segment_indices"]
+        }
+    )
+    failed_segment_indices = sorted(
+        set(covered_segment_indices) - set(completed_segment_indices)
+    )
+    coverage_complete = (
+        not excluded_segment_indices
+        and not failed_segment_indices
+        and set(completed_segment_indices) == set(covered_segment_indices)
+    )
     status = (
-        "completed" if failed_chunks == 0 else ("partial" if completed_chunks else "unavailable")
+        "completed"
+        if coverage_complete and failed_chunks == 0
+        else "partial"
+        if completed_chunks
+        else "unavailable"
     )
     if completed_chunks == 0:
         errors = [item["error"] for item in chunk_results if item.get("error")]
@@ -405,10 +425,12 @@ def interpret_transcript_with_ollama(
         "model": model,
         "input_segment_count": len(segments),
         "valid_segment_count": len(covered_segment_indices),
-        "covered_segment_count": len(covered_segment_indices),
-        "covered_segment_indices": covered_segment_indices,
+        "submitted_segment_count": len(covered_segment_indices),
+        "covered_segment_count": len(completed_segment_indices),
+        "covered_segment_indices": completed_segment_indices,
+        "failed_segment_indices": failed_segment_indices,
         "excluded_segment_indices": excluded_segment_indices,
-        "coverage_status": "complete" if not excluded_segment_indices else "partial",
+        "coverage_status": "complete" if coverage_complete else "partial",
         "chunk_segment_excerpt_count": sum(len(chunk) for chunk in chunks),
         "sampling_strategy": "full_transcript_sequential_chunking",
         "chunk_count": len(chunks),

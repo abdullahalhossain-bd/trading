@@ -21,14 +21,14 @@ def _resolve_feature(features: dict[str, Any], path: str) -> tuple[bool, Any]:
 
 
 def _numeric(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(
-        float(value)
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
     )
 
 
-def _evaluate_rule(
-    actual: Any, operator: str, expected: Any
-) -> tuple[bool | None, str | None]:
+def _evaluate_rule(actual: Any, operator: str, expected: Any) -> tuple[bool | None, str | None]:
     if not isinstance(operator, str):
         return None, "UNSUPPORTED_OPERATOR"
     if operator == "exists":
@@ -110,8 +110,7 @@ def evaluate_pattern_rules(
         if not exists:
             unknown_rule = True
             if not any(
-                item.get("code") == "REQUIRED_FEATURE_MISSING"
-                and item.get("feature") == feature
+                item.get("code") == "REQUIRED_FEATURE_MISSING" and item.get("feature") == feature
                 for item in mismatch_reasons
             ):
                 mismatch_reasons.append(

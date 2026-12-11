@@ -59,6 +59,30 @@ def build_zone_evidence_document(
 
     speech = transcript_segments or []
     hypotheses = transcript_hypotheses or []
+    speech_by_index: dict[int, dict[str, Any]] = {}
+    used_speech_indices: set[int] = set()
+    for position, segment in enumerate(speech):
+        if not isinstance(segment, dict):
+            continue
+        text = segment.get("text") or segment.get("original_text")
+        start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or type(start_ms) is not int
+            or type(end_ms) is not int
+            or start_ms < 0
+            or end_ms < start_ms
+        ):
+            continue
+        raw_index = segment.get("segment_index", position)
+        segment_index = raw_index if type(raw_index) is int and raw_index >= 0 else position
+        if segment_index in used_speech_indices:
+            segment_index = position
+        if segment_index in used_speech_indices:
+            continue
+        used_speech_indices.add(segment_index)
+        speech_by_index[segment_index] = segment
     records: list[dict[str, Any]] = []
     for event in sorted(
         zone_events,
@@ -87,19 +111,15 @@ def build_zone_evidence_document(
             timestamp_ms = None
         nearby_speech = []
         if timestamp_ms is not None:
-            for segment_position, segment in enumerate(speech):
-                if not isinstance(segment, dict):
-                    continue
-                start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
-                if type(start_ms) is not int or type(end_ms) is not int or end_ms < start_ms:
-                    continue
+            for segment_index, segment in speech_by_index.items():
+                start_ms, end_ms = segment["start_ms"], segment["end_ms"]
                 if (
                     end_ms >= timestamp_ms - speech_window_ms
                     and start_ms <= timestamp_ms + speech_window_ms
                 ):
                     nearby_speech.append(
                         {
-                            "segment_index": segment.get("segment_index", segment_position),
+                            "segment_index": segment_index,
                             "start_ms": start_ms,
                             "end_ms": end_ms,
                             "text": str(segment.get("text") or segment.get("original_text") or ""),
@@ -114,15 +134,7 @@ def build_zone_evidence_document(
                 hypothesis_index = hypothesis.get("segment_index")
                 if type(hypothesis_index) is not int:
                     continue
-                source_segment = next(
-                    (
-                        segment
-                        for position, segment in enumerate(speech)
-                        if isinstance(segment, dict)
-                        and segment.get("segment_index", position) == hypothesis_index
-                    ),
-                    None,
-                )
+                source_segment = speech_by_index.get(hypothesis_index)
                 if source_segment is None:
                     continue
                 speech_start, speech_end = (

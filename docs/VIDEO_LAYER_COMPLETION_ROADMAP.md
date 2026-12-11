@@ -45,7 +45,21 @@ The setting previously named `ollama_text_max_segments` now acts as an upper bou
 on excerpts per request chunk, together with `ollama_text_chunk_segments`. The
 `ollama_text_max_characters` setting is a per-chunk character budget. This increases
 model work for long transcripts; end-to-end latency and memory must be benchmarked
-before choosing production defaults.
+before choosing production defaults. The Qwen benchmark harness now calls the same
+production interpreter rather than a separate sampled one-shot prompt. It reports full
+segment/character coverage, per-chunk latency, aggregate Ollama token throughput and local
+process RSS. Example:
+
+```powershell
+python scripts/benchmark_qwen_transcript.py `
+  .\data\videos\processed\video_3\transcript_analysis.json `
+  --model qwen3:14b --timeout 180 --chunk-segments 40 `
+  --max-segments 80 --max-characters 12000 `
+  --output .\reports\video_3-qwen-full-coverage.json
+```
+
+A benchmark is still required on the target Windows machine with the real transcript and
+Ollama models; CI does not prove the one-hour processing-time target.
 
 ### Zone evidence
 

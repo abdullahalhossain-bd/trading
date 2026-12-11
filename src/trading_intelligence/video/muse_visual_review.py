@@ -57,9 +57,7 @@ def _extract_response_text(body: dict[str, Any], provider: str) -> str:
             else None
         )
     if isinstance(content, list):
-        content = "\n".join(
-            str(part.get("text", "")) for part in content if isinstance(part, dict)
-        )
+        content = "\n".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
     if not isinstance(content, str) or not content.strip():
         raise MuseReviewError(f"{provider} vision response did not contain review text.")
     return content.strip()
@@ -131,9 +129,7 @@ def review_uncertain_chart_frame(
         key = api_key or os.getenv("OPENROUTER_API_KEY")
         if not key:
             return {"status": "skipped", "reason": "OPENROUTER_API_KEY_not_configured"}
-        selected_model = model or os.getenv(
-            "OPENROUTER_MUSE_MODEL", DEFAULT_OPENROUTER_MODEL
-        )
+        selected_model = model or os.getenv("OPENROUTER_MUSE_MODEL", DEFAULT_OPENROUTER_MODEL)
         data_url = f"data:{mime_type};base64,{image_base64}"
         payload = {
             "model": selected_model,

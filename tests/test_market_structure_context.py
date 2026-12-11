@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from trading_intelligence.video.market_structure_context import analyze_frame_market_structure
 
 
 def _candles(count=21):
-    start = datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
     rows = []
     for index in range(count):
         base = 4200 + (index % 5) * 2

@@ -12,9 +12,7 @@ def test_knowledge_library_recognizes_smc_ict_concepts_with_evidence_rules():
     concepts = {item["concept_id"]: item for item in matches}
 
     assert {"LIQUIDITY_SWEEP", "DISPLACEMENT", "MSS", "FVG"} <= set(concepts)
-    assert "close back across pool" in " ".join(
-        concepts["LIQUIDITY_SWEEP"]["required_evidence"]
-    )
+    assert "close back across pool" in " ".join(concepts["LIQUIDITY_SWEEP"]["required_evidence"])
     assert concepts["MSS"]["status"] == "knowledge_reference_only"
 
 

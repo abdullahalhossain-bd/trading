@@ -252,9 +252,7 @@ def analyze_frame_zones(
         return result
     try:
         if selected_backend == "ollama":
-            interpretation = _ollama_interpret(
-                frame_path, model, ollama_base_url, timeout_seconds
-            )
+            interpretation = _ollama_interpret(frame_path, model, ollama_base_url, timeout_seconds)
         else:
             interpretation = _openrouter_interpret(frame_path, model, api_key)
         result.update(interpretation)

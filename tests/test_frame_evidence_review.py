@@ -55,10 +55,13 @@ def test_frame_review_uses_candle_as_context_and_calls_muse(monkeypatch) -> None
     monkeypatch.setattr(
         review_module,
         "review_uncertain_chart_frame",
-        lambda *args, **kwargs: seen.update(kwargs) or {
-            "status": "completed",
-            "review_status": "ai_explanation_only",
-        },
+        lambda *args, **kwargs: (
+            seen.update(kwargs)
+            or {
+                "status": "completed",
+                "review_status": "ai_explanation_only",
+            }
+        ),
     )
     result = review_frame_evidence(
         image_path=Path("frame.jpg"),

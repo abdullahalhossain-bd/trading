@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -70,17 +70,15 @@ def review_frame_evidence(
     if timing.get("frame_time_utc") and candle_provider is not None:
         frame_time = datetime.fromisoformat(timing["frame_time_utc"])
         lookback_seconds = (
-            timeframe_seconds * structure_lookback_bars
-            if analyze_structure
-            else timeframe_seconds
+            timeframe_seconds * structure_lookback_bars if analyze_structure else timeframe_seconds
         )
         start = frame_time - timedelta(seconds=lookback_seconds)
         end = frame_time + timedelta(seconds=timeframe_seconds)
         try:
             candles = candle_provider.fetch_candles(
                 symbol=symbol,
-                start_utc=start.astimezone(timezone.utc),
-                end_utc=end.astimezone(timezone.utc),
+                start_utc=start.astimezone(UTC),
+                end_utc=end.astimezone(UTC),
                 timeframe=timeframe,
             )
             candle_match = match_historical_candle(

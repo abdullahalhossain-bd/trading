@@ -114,9 +114,7 @@ def _right_axis_ocr_candidates(result: dict[str, Any]) -> list[dict[str, Any]]:
         elif "," in normalized:
             decimal_digits = len(normalized.rsplit(",", 1)[-1])
             normalized = (
-                normalized.replace(",", ".")
-                if decimal_digits != 3
-                else normalized.replace(",", "")
+                normalized.replace(",", ".") if decimal_digits != 3 else normalized.replace(",", "")
             )
         try:
             price = float(normalized)
@@ -487,9 +485,7 @@ def _process_multimodal_chunk(
             source_metadata = dict(market_video.source.metadata_json or {})
             video_metadata = dict(market_video.metadata_json or {})
             raw_market_context = video_metadata.get("market_context")
-            market_context = (
-                raw_market_context if isinstance(raw_market_context, dict) else {}
-            )
+            market_context = raw_market_context if isinstance(raw_market_context, dict) else {}
             market_metadata = {
                 "recording_started_at": (
                     _market_timestamp_iso(market_context.get("recording_started_at"))
@@ -509,8 +505,7 @@ def _process_multimodal_chunk(
                     or "UTC"
                 ),
                 "dealing_range": (
-                    market_context.get("dealing_range")
-                    or video_metadata.get("dealing_range")
+                    market_context.get("dealing_range") or video_metadata.get("dealing_range")
                 ),
                 "fibonacci_anchors": (
                     market_context.get("fibonacci_anchors")
@@ -525,9 +520,7 @@ def _process_multimodal_chunk(
     if muse_review_limit > 0 and selected_indices:
         sample_count = min(muse_review_limit, len(selected_indices))
         muse_review_indices = {
-            selected_indices[
-                round(index * (len(selected_indices) - 1) / max(sample_count - 1, 1))
-            ]
+            selected_indices[round(index * (len(selected_indices) - 1) / max(sample_count - 1, 1))]
             for index in range(sample_count)
         }
     timeframe_seconds_map = {
@@ -588,9 +581,7 @@ def _process_multimodal_chunk(
                     try:
                         market_candle_provider = MetaTrader5HistoricalCandleProvider()
                     except Exception as provider_error:
-                        logger.warning(
-                            "Historical candle provider unavailable: %s", provider_error
-                        )
+                        logger.warning("Historical candle provider unavailable: %s", provider_error)
                 try:
                     review = review_frame_evidence(
                         image_path=frame_path,
@@ -605,9 +596,7 @@ def _process_multimodal_chunk(
                         upload_published_at=market_metadata.get("upload_published_at"),
                         allow_upload_time_proxy=True,
                         candle_provider=(
-                            market_candle_provider
-                            if symbol and timeframe_seconds
-                            else None
+                            market_candle_provider if symbol and timeframe_seconds else None
                         ),
                         muse_api_key=get_settings().openrouter_api_key,
                         muse_model=(
@@ -736,11 +725,11 @@ def _process_multimodal_chunk(
                 frame_index=frame_index,
             )
             frame_calibration = frame_calibrations.get(frame_index)
-            if (
-                isinstance(frame_calibration, dict)
-                and frame_calibration.get("status")
-                in {"calibrated_needs_visual_review", "calibrated", "verified"}
-            ):
+            if isinstance(frame_calibration, dict) and frame_calibration.get("status") in {
+                "calibrated_needs_visual_review",
+                "calibrated",
+                "verified",
+            }:
                 geometry = zone_result.get("geometry") or {}
                 mapped_lines = []
                 for segment in geometry.get("segments", []):
@@ -775,8 +764,7 @@ def _process_multimodal_chunk(
                     if not y_values:
                         continue
                     mapped = [
-                        map_normalized_y_to_price(frame_calibration, value)
-                        for value in y_values
+                        map_normalized_y_to_price(frame_calibration, value) for value in y_values
                     ]
                     zone["price_axis_candidates"] = mapped
                     zone["price_axis_mapping_status"] = "requires_visual_review"
@@ -1298,9 +1286,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 stream_pool.submit(run_transcription) if transcribe_should_execute else None
             )
             multimodal_future = (
-                stream_pool.submit(run_multimodal_analysis)
-                if multimodal_should_execute
-                else None
+                stream_pool.submit(run_multimodal_analysis) if multimodal_should_execute else None
             )
             stream_error: Exception | None = None
             failed_stream_stage: str | None = None
@@ -1314,9 +1300,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         "transcribe",
                         transcribe_fingerprint,
                         [audio_dir],
-                        result_json={
-                            "audio_dir": audio_dir.relative_to(storage.root).as_posix()
-                        },
+                        result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
                     )
                 completed.append("transcribe")
 
@@ -1331,12 +1315,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     if not transcript_relative:
                         raise ValueError("Transcription did not produce a transcript path.")
                     transcript_path = (storage.root / transcript_relative).resolve()
-                    transcript_records = collect_artifact_records(
-                        storage.root, [transcript_path]
-                    )
-                    _progress(
-                        session, video_id, "processing", "analyze_transcript", completed
-                    )
+                    transcript_records = collect_artifact_records(storage.root, [transcript_path])
+                    _progress(session, video_id, "processing", "analyze_transcript", completed)
 
                 analyze_should_execute, analyze_fingerprint, _ = begin_stage_if_needed(
                     "analyze_transcript",
@@ -1350,12 +1330,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         analysis_result = analyze_stored_transcript(video_id, session)
                     with factory() as session:
                         video = session.get(Video, video_id)
-                        analysis_meta = (
-                            (video.metadata_json or {}).get("transcript_analysis") or {}
-                        )
-                        analysis_path = (
-                            storage.root / analysis_meta["analysis_path"]
-                        ).resolve()
+                        analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+                        analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
                     finish_stage(
                         "analyze_transcript",
                         analyze_fingerprint,

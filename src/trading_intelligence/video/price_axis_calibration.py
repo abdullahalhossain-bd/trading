@@ -290,9 +290,7 @@ def extract_price_axis_calibration(
             "candidate_anchors": candidate_anchors,
             "conflicting_rows": conflicting_rows,
         }
-    price_span = max(item["price"] for item in anchors) - min(
-        item["price"] for item in anchors
-    )
+    price_span = max(item["price"] for item in anchors) - min(item["price"] for item in anchors)
     if price_span <= 0:
         return {
             **rejected,
@@ -356,9 +354,7 @@ def extract_price_axis_calibration(
     ]
     identity = {
         "method": "right_axis_ocr_consensus_v2_pixel",
-        "anchors": [
-            [round(item["pixel_y"], 3), round(item["price"], 8)] for item in normalized
-        ],
+        "anchors": [[round(item["pixel_y"], 3), round(item["price"], 8)] for item in normalized],
     }
     calibration_id = hashlib.sha256(
         json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -388,9 +384,7 @@ def extract_price_axis_calibration(
             "max_inlier_error": fit["max_inlier_error"],
             "median_inlier_error": fit["median_inlier_error"],
             "rejected_anchor_indices": fit["rejected_anchor_indices"],
-            "mean_ocr_confidence": round(
-                median(item["confidence"] for item in inlier_anchors), 4
-            ),
+            "mean_ocr_confidence": round(median(item["confidence"] for item in inlier_anchors), 4),
             "vertical_coverage": round(vertical_coverage, 5),
             "conflicting_row_count": len(conflicting_rows),
         },

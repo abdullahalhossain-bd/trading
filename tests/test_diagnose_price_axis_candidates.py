@@ -45,9 +45,7 @@ def test_diagnose_record_explains_right_axis_candidate_stages() -> None:
 
 
 def test_diagnose_record_reports_missing_axis_labels() -> None:
-    result = diagnose_record(
-        _record([_word("2050.0", 100), _word("2045.0", 200)])
-    )
+    result = diagnose_record(_record([_word("2050.0", 100), _word("2045.0", 200)]))
 
     assert result["calibration_status"] == "rejected"
     assert result["calibration_reason"] == "fewer_than_three_distinct_axis_labels"
@@ -67,12 +65,8 @@ def test_build_report_is_diagnostic_only_and_groups_rejection_samples() -> None:
 
     assert report["status"] == "diagnostic_only"
     assert report["source_ocr_record_count"] == 2
-    assert report["rejection_reason_counts"] == {
-        "fewer_than_three_distinct_axis_labels": 2
-    }
-    assert len(
-        report["samples_by_rejection_reason"]["fewer_than_three_distinct_axis_labels"]
-    ) == 1
+    assert report["rejection_reason_counts"] == {"fewer_than_three_distinct_axis_labels": 2}
+    assert len(report["samples_by_rejection_reason"]["fewer_than_three_distinct_axis_labels"]) == 1
     assert "Zone Memory reuse" in report["warning"]
 
 

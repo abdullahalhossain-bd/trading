@@ -119,8 +119,7 @@ def test_analyzer_recognizes_extended_smc_ict_terminology():
         ]
     )
     matched = {
-        item["matched_text"].casefold()
-        for item in result["segments"][0]["terminology_candidates"]
+        item["matched_text"].casefold() for item in result["segments"][0]["terminology_candidates"]
     }
 
     assert {

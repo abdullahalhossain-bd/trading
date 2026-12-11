@@ -32,9 +32,7 @@ def _number(raw_text: Any) -> float | None:
     return value if value == value and abs(value) != float("inf") else None
 
 
-def diagnose_record(
-    record: dict[str, Any], *, min_confidence: float = 0.45
-) -> dict[str, Any]:
+def diagnose_record(record: dict[str, Any], *, min_confidence: float = 0.45) -> dict[str, Any]:
     evidence = record.get("evidence")
     evidence = evidence if isinstance(evidence, dict) else {}
     words = evidence.get("words")
@@ -68,10 +66,14 @@ def diagnose_record(
             except (KeyError, TypeError, ValueError):
                 counts["invalid_box"] += 1
                 continue
-            if not all(
-                value == value and abs(value) != float("inf")
-                for value in (left, top, width, height, confidence)
-            ) or width <= 0 or height <= 0:
+            if (
+                not all(
+                    value == value and abs(value) != float("inf")
+                    for value in (left, top, width, height, confidence)
+                )
+                or width <= 0
+                or height <= 0
+            ):
                 counts["invalid_box"] += 1
                 continue
             counts["valid_geometry"] += 1
@@ -128,8 +130,7 @@ def diagnose_record(
         elif len({round(item["price"], 10) for item in anchors}) < 3:
             local_reason = "fewer_than_three_distinct_prices"
         elif any(
-            anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"]
-            < image_height * 0.02
+            anchors[index + 1]["pixel_y"] - anchors[index]["pixel_y"] < image_height * 0.02
             for index in range(len(anchors) - 1)
         ):
             local_reason = "axis_labels_too_close"
@@ -168,9 +169,7 @@ def build_report(ledger: dict[str, Any], *, sample_limit: int = 5) -> dict[str, 
         item for item in records if isinstance(item, dict) and item.get("modality") == "ocr"
     ]
     diagnosed = [diagnose_record(record) for record in ocr_records]
-    rejection_counts = Counter(
-        str(item["calibration_reason"] or "none") for item in diagnosed
-    )
+    rejection_counts = Counter(str(item["calibration_reason"] or "none") for item in diagnosed)
     stage_totals: Counter[str] = Counter()
     for item in diagnosed:
         stage_totals.update(item["stage_counts"])

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -61,7 +61,7 @@ def resolve_frame_market_time(
             "market_time_exact": False,
         }
 
-    frame_time = origin.astimezone(timezone.utc) + timedelta(milliseconds=frame_timestamp_ms)
+    frame_time = origin.astimezone(UTC) + timedelta(milliseconds=frame_timestamp_ms)
     return {
         "status": status,
         "source": source,
@@ -86,20 +86,19 @@ def match_historical_candle(
     """Find the frame's candle and prior closed candle without hiding look-ahead risk."""
     if timeframe_seconds <= 0:
         raise MarketTimeError("timeframe_seconds must be positive.")
-    target = _aware_datetime(frame_time_utc, "frame_time_utc").astimezone(timezone.utc)
+    target = _aware_datetime(frame_time_utc, "frame_time_utc").astimezone(UTC)
     containing: list[tuple[datetime, dict[str, Any]]] = []
     prior_closed: list[tuple[datetime, dict[str, Any]]] = []
     for candle in candles:
         try:
             opened = _aware_datetime(str(candle["open_time"]), "candle.open_time")
-            opened = opened.astimezone(timezone.utc)
+            opened = opened.astimezone(UTC)
             values = {key: float(candle[key]) for key in ("open", "high", "low", "close")}
             volume = float(candle.get("volume", 0))
         except (KeyError, TypeError, ValueError, MarketTimeError):
             continue
         if not all(
-            value == value and abs(value) != float("inf")
-            for value in (*values.values(), volume)
+            value == value and abs(value) != float("inf") for value in (*values.values(), volume)
         ):
             continue
         if volume < 0:
@@ -124,16 +123,12 @@ def match_historical_candle(
     return {
         "status": "matched" if current else "matched_previous_closed_only",
         "candle": current_candle or previous_candle,
-        "candle_open_time_utc": (
-            current[0].isoformat() if current else previous[0].isoformat()
-        ),
+        "candle_open_time_utc": (current[0].isoformat() if current else previous[0].isoformat()),
         "containing_candle": current_candle,
         "previous_closed_candle": previous_candle,
         "frame_time_utc": target.isoformat(),
         "timeframe_seconds": timeframe_seconds,
-        "containing_candle_status": (
-            "forming_at_frame_time" if current else "not_available"
-        ),
+        "containing_candle_status": ("forming_at_frame_time" if current else "not_available"),
         "use": "independent_market_context_only",
         "warning": (
             "The candle containing the frame timestamp may include high/low/close "
@@ -141,6 +136,7 @@ def match_historical_candle(
             "no-look-ahead comparisons; the containing candle is visual context only."
         ),
     }
+
 
 def compare_axis_candidates_to_candle(
     candidates: list[dict[str, Any]], candle_match: dict[str, Any]

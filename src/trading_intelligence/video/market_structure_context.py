@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from trading_intelligence.market_structure import analyze_market_structure
@@ -29,7 +29,7 @@ def analyze_frame_market_structure(
         raise ValueError("frame_time_utc must be ISO-8601.") from exc
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("frame_time_utc must include a timezone.")
-    as_of = as_of.astimezone(timezone.utc)
+    as_of = as_of.astimezone(UTC)
 
     closed: list[dict[str, Any]] = []
     excluded_unclosed = 0
@@ -43,7 +43,7 @@ def analyze_frame_market_structure(
             continue
         if opened.tzinfo is None or opened.utcoffset() is None:
             continue
-        opened = opened.astimezone(timezone.utc)
+        opened = opened.astimezone(UTC)
         if opened + timedelta(seconds=timeframe_seconds) > as_of:
             excluded_unclosed += 1
             continue
@@ -151,8 +151,7 @@ def analyze_frame_market_structure(
                 )
                 or anchor_a == anchor_b
                 or not all(
-                    value == value and abs(value) != float("inf")
-                    for value in (anchor_a, anchor_b)
+                    value == value and abs(value) != float("inf") for value in (anchor_a, anchor_b)
                 )
             ):
                 fibonacci_context = {"status": "invalid_explicit_fibonacci_anchors"}

@@ -385,10 +385,7 @@ def test_zone_analysis_uses_local_ollama_without_api_key(monkeypatch, tmp_path) 
         zone_intelligence,
         "_ollama_interpret",
         lambda path, model, base_url, timeout: (
-            calls.update(
-                path=path, model=model, base_url=base_url, timeout=timeout
-            )
-            or expected
+            calls.update(path=path, model=model, base_url=base_url, timeout=timeout) or expected
         ),
     )
 

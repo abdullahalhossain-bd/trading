@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -91,7 +91,7 @@ def test_candle_match_requires_containing_interval_and_keeps_ocr_price_unchanged
 def test_no_candle_is_returned_for_time_outside_all_intervals() -> None:
     result = match_historical_candle(
         [],
-        frame_time_utc=datetime(2026, 12, 10, tzinfo=timezone.utc).isoformat(),
+        frame_time_utc=datetime(2026, 12, 10, tzinfo=UTC).isoformat(),
         timeframe_seconds=60,
     )
     assert result["status"] == "not_found"

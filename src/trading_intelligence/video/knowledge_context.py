@@ -188,8 +188,7 @@ CONCEPTS: dict[str, dict[str, Any]] = {
         "name": "Premium / Discount",
         "aliases": (r"\bpremium\b", r"\bdiscount\b", r"\bequilibrium\b"),
         "definition": (
-            "Price location relative to the 50% midpoint of an explicitly selected "
-            "dealing range."
+            "Price location relative to the 50% midpoint of an explicitly selected dealing range."
         ),
         "required_evidence": [
             "identified dealing-range high",
@@ -289,8 +288,10 @@ def build_knowledge_context(
             if not isinstance(record, dict) or type(record.get("timestamp_ms")) is not int:
                 continue
             record_time = record["timestamp_ms"]
-            distance = 0 if start_ms <= record_time <= end_ms else min(
-                abs(record_time - start_ms), abs(record_time - end_ms)
+            distance = (
+                0
+                if start_ms <= record_time <= end_ms
+                else min(abs(record_time - start_ms), abs(record_time - end_ms))
             )
             if distance > alignment_window_ms:
                 continue

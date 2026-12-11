@@ -21,6 +21,11 @@ def test_zone_evidence_keeps_frame_hash_reasoning_and_nearby_speech(tmp_path: Pa
                     "ai_model": "qwen3-vl:8b",
                     "ai_provider": "ollama",
                     "interpretation_status": "unverified_ai_observation",
+                    "chart_context": "Price compressed before the reaction.",
+                    "uncertain_items": ["The lower boundary is partly obscured."],
+                    "geometry_detector": "opencv_hough_line_segments_v1",
+                    "geometry_candidate_count": 7,
+                    "price_axis_mapping": {"status": "candidate_mapping_requires_visual_review"},
                     "zone": {
                         "kind": "demand",
                         "name": "possible demand",
@@ -49,6 +54,12 @@ def test_zone_evidence_keeps_frame_hash_reasoning_and_nearby_speech(tmp_path: Pa
     assert record["frame_reference"]["path"].endswith("frame_000012.jpg")
     assert len(record["frame_reference"]["sha256"]) == 64
     assert record["reasoning_summary"] == "Repeated reaction near the lower boundary."
+    assert record["chart_context"] == "Price compressed before the reaction."
+    assert record["uncertain_items"] == ["The lower boundary is partly obscured."]
+    assert record["geometry_candidate_count"] == 7
+    assert record["price_axis_mapping"]["status"] == (
+        "candidate_mapping_requires_visual_review"
+    )
     assert record["trader_speech_evidence"][0]["segment_index"] == 9
     assert record["review_status"] == "pending_review"
     assert record["verification"]["human_approved"] is False

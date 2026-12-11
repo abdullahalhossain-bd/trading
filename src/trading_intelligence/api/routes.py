@@ -327,13 +327,28 @@ def review_video_zone_evidence(
     )
     if record is None:
         raise HTTPException(status_code=404, detail="Zone evidence record not found.")
-    if payload.decision == "approved" and (
-        (record.get("frame_reference") or {}).get("status") != "available"
-    ):
-        raise HTTPException(
-            status_code=409,
-            detail="Zone evidence cannot be approved without its original frame.",
-        )
+    frame_reference = record.get("frame_reference") or {}
+    if payload.decision == "approved":
+        relative_frame_path = frame_reference.get("path")
+        if (
+            frame_reference.get("status") != "available"
+            or not isinstance(relative_frame_path, str)
+            or not isinstance(frame_reference.get("sha256"), str)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Zone evidence cannot be approved without its original frame.",
+            )
+        frame_path = (storage.root / relative_frame_path).resolve()
+        if (
+            storage.root not in frame_path.parents
+            or not frame_path.is_file()
+            or VideoStorage.sha256_file(frame_path) != frame_reference["sha256"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Original frame is missing or its SHA-256 integrity check failed.",
+            )
     if payload.decision == "corrected" and not payload.correction:
         raise HTTPException(
             status_code=422,

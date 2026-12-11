@@ -272,6 +272,8 @@ def main() -> int:
         ),
         "remote_colab_ram_vram_included": False,
         "terminal_done_event": True,
+        "done_reason": terminal.get("done_reason"),
+        "output_token_limit_reached": terminal.get("done_reason") == "length",
     }
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)

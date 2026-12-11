@@ -12,8 +12,8 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
 
 def _response(content: str) -> io.BytesIO:
     events = [
-        {"message": {"content": content[: max(1, len(content) // 2)]}}, "done": False},
-        {"message": {"content": content[max(1, len(content) // 2) :]} , "done": False},
+        {"message": {"content": content[: max(1, len(content) // 2)]}, "done": False},
+        {"message": {"content": content[max(1, len(content) // 2) :]}, "done": False},
         {"message": {"content": ""}, "done": True},
     ]
     return io.BytesIO(b"".join(json.dumps(event).encode("utf-8") + b"\n" for event in events))

@@ -830,6 +830,15 @@ def _process_multimodal_chunk(
                             "zone": zone,
                             "ai_model": zone_result.get("ai_model", vision_model),
                             "ai_provider": zone_result.get("ai_provider"),
+                            "chart_context": zone_result.get("chart_context", ""),
+                            "uncertain_items": zone_result.get("uncertain_items", []),
+                            "geometry_detector": (zone_result.get("geometry") or {}).get(
+                                "detector"
+                            ),
+                            "geometry_candidate_count": (zone_result.get("geometry") or {}).get(
+                                "candidate_count", 0
+                            ),
+                            "price_axis_mapping": zone_result.get("price_axis_mapping", {}),
                             "source": (
                                 "zone_memory"
                                 if zone_result["ai_status"] == "reused_from_memory"

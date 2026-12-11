@@ -62,7 +62,13 @@ def _validate_chunk_hypotheses(
             continue
         index = item.get("segment_index")
         quote = item.get("evidence_quote")
-        if type(index) is not int or index not in allowed or not isinstance(quote, str) or not quote or quote not in allowed.get(index, ""):
+        if (
+            type(index) is not int
+            or index not in allowed
+            or not isinstance(quote, str)
+            or not quote
+            or quote not in allowed.get(index, "")
+        ):
             invalid_quotes += 1
             continue
         if (

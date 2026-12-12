@@ -6,6 +6,7 @@ from trading_intelligence.video.live_capture import (
 )
 
 
+
 class FastCapture:
     def __init__(self, _source):
         self.released = False
@@ -20,6 +21,7 @@ class FastCapture:
 
     def release(self):
         self.released = True
+
 
 
 def test_live_capture_keeps_a_bounded_latest_frame_window():
@@ -54,6 +56,7 @@ def test_live_capture_keeps_a_bounded_latest_frame_window():
     assert newest.captured_at_utc.tzinfo is not None
 
 
+
 def test_live_capture_config_rejects_invalid_queue_size():
     for value in (True, 0, -1, 1.5):
         try:
@@ -80,9 +83,11 @@ def test_live_capture_config_rejects_non_finite_or_boolean_delays():
         raise AssertionError(f"{field} should reject {value!r}")
 
 
+
 class RaisingCapture(FastCapture):
     def isOpened(self):
         raise RuntimeError("adapter state failure")
+
 
 
 def test_live_capture_recovers_when_adapter_state_check_raises():

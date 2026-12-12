@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -13,8 +14,8 @@ from trading_intelligence.database.models import (
     DefinitionCandidate,
     DefinitionEvidence,
     DefinitionExample,
-    SpeakerProfile,
     DefinitionValidationRun,
+    SpeakerProfile,
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.learning.definition_learning import (

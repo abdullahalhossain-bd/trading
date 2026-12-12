@@ -25,6 +25,10 @@ from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
 )
+from trading_intelligence.video.market_clock_calibration import (
+    MarketClockCalibrationError,
+    enrich_observation_ledger_with_market_clock,
+)
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
@@ -1803,6 +1807,31 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 ocr_observations=ocr,
                 speech_segments=speech,
             )
+            clock_anchors = [
+                {
+                    "video_timestamp_ms": event.timestamp_ms,
+                    "market_time_utc": (event.payload or {}).get("market_time_utc"),
+                    "source_id": (event.payload or {}).get("source_id"),
+                    "verified": (event.payload or {}).get("verified") is True,
+                }
+                for event in events
+                if event.event_type == "market_clock_anchor_verified"
+            ]
+            try:
+                ledger = enrich_observation_ledger_with_market_clock(
+                    ledger,
+                    clock_anchors,
+                )
+            except MarketClockCalibrationError as exc:
+                ledger["market_time_mapping"] = "rejected"
+                ledger["market_clock_calibration"] = {
+                    "status": "rejected",
+                    "reason": "invalid_anchor_evidence",
+                    "detail": str(exc)[:300],
+                    "market_time_verified": False,
+                }
+                for record in ledger["records"]:
+                    record["market_time_status"] = "unresolved"
             output_dir = storage.root / "processed" / f"video_{video_id}"
             path = output_dir / "observation_ledger.json"
             write_json_atomic(path, ledger)
@@ -1857,7 +1886,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "path": path.relative_to(storage.root).as_posix(),
                 "observation_count": ledger["observation_count"],
                 "counts_by_modality": ledger["counts_by_modality"],
-                "market_time_mapping": "not_established",
+                "market_time_mapping": ledger["market_time_mapping"],
                 "zone_evidence_path": zone_evidence_path.relative_to(storage.root).as_posix(),
                 "zone_evidence_count": zone_evidence["evidence_count"],
                 "zone_evidence_schema": zone_evidence["schema_version"],

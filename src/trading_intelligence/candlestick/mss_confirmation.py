@@ -34,14 +34,18 @@ def confirm_mss_with_candlestick_displacement(
     true_ranges: list[float] = []
     for i, candle in enumerate(history):
         previous_close = history[i - 1].close if i else candle.close
-        true_ranges.append(max(
-            candle.high - candle.low,
-            abs(candle.high - previous_close),
-            abs(candle.low - previous_close),
-        ))
+        true_ranges.append(
+            max(
+                candle.high - candle.low,
+                abs(candle.high - previous_close),
+                abs(candle.low - previous_close),
+            )
+        )
     atr = sum(true_ranges[-atr_period:]) / len(true_ranges[-atr_period:])
     signal = detect_displacement(
-        candles[index], index, atr,
+        candles[index],
+        index,
+        atr,
         min_body_ratio=min_body_ratio,
         min_atr_multiple=min_atr_multiple,
     )
@@ -55,7 +59,9 @@ def confirm_mss_with_candlestick_displacement(
                 "direction": signal.direction,
                 "body_ratio": signal.body_ratio,
                 "atr_multiple": signal.atr_multiple,
-            } if signal else None
+            }
+            if signal
+            else None
         ),
         "candlestick_filter_status": "confirmed" if confirmed else "rejected",
         "interpretation_status": "ohlc_derived_unverified",

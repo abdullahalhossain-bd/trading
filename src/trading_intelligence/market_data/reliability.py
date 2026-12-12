@@ -218,6 +218,7 @@ def compare_candles(
     """Compare two feeds by exact UTC candle open time and OHLC price tolerance."""
     if tolerance < 0:
         raise ValueError("tolerance cannot be negative.")
+
     def index(
         items: Sequence[Mapping[str, object]],
     ) -> dict[datetime, Mapping[str, object]]:

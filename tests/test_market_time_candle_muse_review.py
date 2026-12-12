@@ -169,3 +169,28 @@ def test_candle_match_rejects_invalid_timeframe_seconds(timeframe_seconds) -> No
             frame_time_utc="2026-12-10T10:01:00Z",
             timeframe_seconds=timeframe_seconds,
         )
+
+
+
+def test_overlapping_containing_candle_intervals_fail_closed() -> None:
+    first = {
+        "open_time": "2026-12-10T10:00:00Z",
+        "open": 4200,
+        "high": 4210,
+        "low": 4190,
+        "close": 4205,
+        "volume": 10,
+    }
+    second = {
+        **first,
+        "open_time": "2026-12-10T10:01:00Z",
+        "close": 4206,
+    }
+    result = match_historical_candle(
+        [first, second],
+        frame_time_utc="2026-12-10T10:02:00Z",
+        timeframe_seconds=300,
+    )
+
+    assert result["status"] == "ambiguous"
+    assert result["reason"] == "overlapping_containing_candles"

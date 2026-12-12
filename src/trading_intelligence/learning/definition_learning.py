@@ -71,7 +71,7 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["break_direction"] = "upward"
     elif re.search(r"\b(below|under|lower than|breaks below)\b", lower):
         dimensions["break_direction"] = "downward"
-    swing = re.search(r"\b(swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
+    swing = re.search(r"\b(previous swing high|previous swing low|swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
     if swing:
         dimensions["swing_reference"] = swing.group(1)
     timeframes = sorted({item.upper() for item in _TIMEFRAME.findall(text)})
@@ -120,10 +120,13 @@ def extract_definition_observations(
         for concept_key, aliases in CONCEPT_ALIASES.items():
             if not any(re.search(alias, text, re.IGNORECASE) for alias in aliases):
                 continue
-            context_items = [
-                item for item in segments[max(0, index - 1): min(len(segments), index + 2)]
-                if isinstance(item, dict) and _segment_text(item)
-            ]
+            if _RULE_CUES.search(text) or _NEGATIVE.search(text):
+                context_items = [segment]
+            else:
+                context_items = [
+                    item for item in segments[max(0, index - 1): min(len(segments), index + 2)]
+                    if isinstance(item, dict) and _segment_text(item)
+                ]
             context_text = " ".join(_segment_text(item) for item in context_items)
             if not _RULE_CUES.search(context_text) and not _NEGATIVE.search(context_text):
                 ignored_mentions += 1

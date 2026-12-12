@@ -55,9 +55,7 @@ def test_pipeline_persists_unknown_recording_local_profile_without_fake_turns():
     try:
         with Session(engine) as session:
             video = _video(session, "unknown")
-            result = persist_video_speakers(
-                session, video_id=video.id, diarization_turns=[]
-            )
+            result = persist_video_speakers(session, video_id=video.id, diarization_turns=[])
             session.commit()
 
             assert result["identity_status"] == "awaiting_diarization"
@@ -136,22 +134,26 @@ def test_same_diarization_label_in_different_videos_never_merges_profiles():
             first = persist_video_speakers(
                 session,
                 video_id=first_video.id,
-                diarization_turns=[{
-                    "speaker_label": "SPEAKER_00",
-                    "start_ms": 0,
-                    "end_ms": 100,
-                    "text": "First recording",
-                }],
+                diarization_turns=[
+                    {
+                        "speaker_label": "SPEAKER_00",
+                        "start_ms": 0,
+                        "end_ms": 100,
+                        "text": "First recording",
+                    }
+                ],
             )
             second = persist_video_speakers(
                 session,
                 video_id=second_video.id,
-                diarization_turns=[{
-                    "speaker_label": "SPEAKER_00",
-                    "start_ms": 0,
-                    "end_ms": 100,
-                    "text": "Second recording",
-                }],
+                diarization_turns=[
+                    {
+                        "speaker_label": "SPEAKER_00",
+                        "start_ms": 0,
+                        "end_ms": 100,
+                        "text": "Second recording",
+                    }
+                ],
             )
             session.commit()
             assert first["speaker_ids"][0] != second["speaker_ids"][0]
@@ -170,23 +172,27 @@ def test_explicit_human_confirmation_links_same_speaker_across_videos():
                 session,
                 video_id=first_video.id,
                 human_confirmed_speaker_id="speaker-human-confirmed",
-                diarization_turns=[{
-                    "speaker_label": "SPEAKER_00",
-                    "start_ms": 0,
-                    "end_ms": 100,
-                    "text": "First",
-                }],
+                diarization_turns=[
+                    {
+                        "speaker_label": "SPEAKER_00",
+                        "start_ms": 0,
+                        "end_ms": 100,
+                        "text": "First",
+                    }
+                ],
             )
             second = persist_video_speakers(
                 session,
                 video_id=second_video.id,
                 human_confirmed_speaker_id="speaker-human-confirmed",
-                diarization_turns=[{
-                    "speaker_label": "SPEAKER_02",
-                    "start_ms": 200,
-                    "end_ms": 300,
-                    "text": "Second",
-                }],
+                diarization_turns=[
+                    {
+                        "speaker_label": "SPEAKER_02",
+                        "start_ms": 200,
+                        "end_ms": 300,
+                        "text": "Second",
+                    }
+                ],
             )
             session.commit()
             assert first["speaker_ids"] == second["speaker_ids"]
@@ -208,12 +214,14 @@ def test_api_ingests_diarization_and_returns_profile(monkeypatch):
             result = ingest_video_speakers(
                 video.id,
                 VideoSpeakerIngest(
-                    turns=[{
-                        "speaker_label": "SPEAKER_00",
-                        "start_ms": 10,
-                        "end_ms": 20,
-                        "text": "BOS",
-                    }],
+                    turns=[
+                        {
+                            "speaker_label": "SPEAKER_00",
+                            "start_ms": 10,
+                            "end_ms": 20,
+                            "text": "BOS",
+                        }
+                    ],
                     human_confirmed_speaker_id="speaker-api-confirmed",
                     display_name="Trader",
                     languages=["en", "bn"],
@@ -264,33 +272,52 @@ def test_profile_versions_are_immutable_database_snapshots():
             }
             from trading_intelligence.learning.speaker_identity import build_speaker_profile
 
-            first = build_speaker_profile(identity=identity, video_id=str(video.id), languages=["en"])
+            first = build_speaker_profile(
+                identity=identity, video_id=str(video.id), languages=["en"]
+            )
             profile = SpeakerProfile(
                 speaker_id=first["speaker_id"],
-                **{key: first[key] for key in (
-                    "identity_status", "identity_basis", "cross_video_link_allowed",
-                    "display_name", "languages", "source_video_ids", "identity_evidence",
-                    "teaching_observations", "teaching_style", "profile_version",
-                    "profile_status", "safety",
-                )},
+                **{
+                    key: first[key]
+                    for key in (
+                        "identity_status",
+                        "identity_basis",
+                        "cross_video_link_allowed",
+                        "display_name",
+                        "languages",
+                        "source_video_ids",
+                        "identity_evidence",
+                        "teaching_observations",
+                        "teaching_style",
+                        "profile_version",
+                        "profile_status",
+                        "safety",
+                    )
+                },
             )
             session.add(profile)
-            session.add(SpeakerProfileVersion(
-                speaker_id=profile.speaker_id,
-                version_number=first["profile_version"],
-                profile_json=first,
-            ))
+            session.add(
+                SpeakerProfileVersion(
+                    speaker_id=profile.speaker_id,
+                    version_number=first["profile_version"],
+                    profile_json=first,
+                )
+            )
             second = build_speaker_profile(
-                identity=identity, video_id=str(video.id), languages=["bn"],
+                identity=identity,
+                video_id=str(video.id),
+                languages=["bn"],
                 previous_profile=first,
             )
             profile.languages = second["languages"]
             profile.profile_version = second["profile_version"]
-            session.add(SpeakerProfileVersion(
-                speaker_id=profile.speaker_id,
-                version_number=second["profile_version"],
-                profile_json=second,
-            ))
+            session.add(
+                SpeakerProfileVersion(
+                    speaker_id=profile.speaker_id,
+                    version_number=second["profile_version"],
+                    profile_json=second,
+                )
+            )
             session.commit()
 
             versions = list_speaker_profile_versions(profile.speaker_id, session)

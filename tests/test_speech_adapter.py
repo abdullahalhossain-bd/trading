@@ -140,9 +140,7 @@ def test_adaptive_chunk_preserves_word_timestamp_source_offset(monkeypatch, tmp_
     class FakeModel:
         def transcribe(self, audio, **kwargs):
             assert kwargs["word_timestamps"] is True
-            return iter([FakeSegment()]), SimpleNamespace(
-                language="bn", language_probability=0.99
-            )
+            return iter([FakeSegment()]), SimpleNamespace(language="bn", language_probability=0.99)
 
     result = speech._transcribe_chunk_adaptive(
         FakeModel(),

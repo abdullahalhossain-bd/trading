@@ -4,7 +4,7 @@ from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
-from trading_intelligence.database.models.definitions import (
+from trading_intelligence.database.models import (
     DefinitionCandidate,
     DefinitionEvidence,
     DefinitionExample,

@@ -109,8 +109,7 @@ def detect_breaker_and_mitigation_blocks(
             (
                 index
                 for index in range(break_index + 1, len(normalized))
-                if normalized[index]["low"] <= zone_high
-                and normalized[index]["high"] >= zone_low
+                if normalized[index]["low"] <= zone_high and normalized[index]["high"] >= zone_low
             ),
             None,
         )

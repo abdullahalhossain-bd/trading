@@ -1655,7 +1655,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     continue
                 review_zone_id = review_payload.get("zone_id")
                 if isinstance(review_zone_id, str):
-                    latest_corrections[review_zone_id] = review_payload
+                    latest_corrections[review_zone_id] = {
+                        **review_payload,
+                        "review_event_id": review_event.id,
+                    }
             for zone_record in zone_evidence.get("records", []):
                 correction_event = latest_corrections.get(zone_record.get("zone_id"))
                 if correction_event is None:

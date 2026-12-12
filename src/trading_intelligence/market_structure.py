@@ -8,6 +8,11 @@ from trading_intelligence.breaker_mitigation_blocks import (
     OrderBlockInput,
     detect_breaker_and_mitigation_blocks,
 )
+from trading_intelligence.ifvg_and_bpr import (
+    FVGZone,
+    detect_balanced_price_ranges,
+    detect_inversion_fvgs,
+)
 
 
 def _mean(values: list[float]) -> float:
@@ -658,6 +663,42 @@ def analyze_market_structure(
 
     structure_breaks = _detect_structure_breaks(normalized, pivots)
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
+
+    fvg_zones = [
+        FVGZone(
+            index=gap["formation_index"],
+            kind="BULLISH_FVG" if gap["direction"] == "bullish" else "BEARISH_FVG",
+            gap_low=gap["lower_bound"],
+            gap_high=gap["upper_bound"],
+        )
+        for gap in fair_value_gaps
+    ]
+    inversion_fvgs = detect_inversion_fvgs(normalized, fvg_zones)
+    balanced_price_ranges = detect_balanced_price_ranges(fvg_zones)
+    inversion_fvg_events = [
+        {
+            "fvg_index": event.fvg_index,
+            "inversion_index": event.inversion_index,
+            "flipped_polarity": event.flipped_polarity,
+            "zone_low": event.zone_low,
+            "zone_high": event.zone_high,
+            "retested": event.retested,
+            "retest_index": event.retest_index,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in inversion_fvgs
+    ]
+    bpr_events = [
+        {
+            "bullish_fvg_index": event.bullish_fvg_index,
+            "bearish_fvg_index": event.bearish_fvg_index,
+            "overlap_low": event.overlap_low,
+            "overlap_high": event.overlap_high,
+            "dominant_bias": event.dominant_bias,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in balanced_price_ranges
+    ]
     order_blocks = _detect_order_blocks(normalized, structure_breaks)
     liquidity_pools, liquidity_sweeps = _detect_liquidity_pools_and_sweeps(
         normalized,
@@ -717,6 +758,8 @@ def analyze_market_structure(
         "detector": "confirmed_fractal_market_structure_v3",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
+        "inversion_fvgs": inversion_fvg_events,
+        "balanced_price_ranges": bpr_events,
         "order_blocks": order_blocks,
         "breaker_mitigation_blocks": breaker_blocks,
         "liquidity_pools": liquidity_pools,
@@ -751,6 +794,10 @@ def analyze_market_structure(
             "CHoCH": sum(item["event_type"] == "CHoCH" for item in structure_breaks),
             "structure_break_count": len(structure_breaks),
             "fair_value_gap_count": len(fair_value_gaps),
+            "inversion_fvg_count": len(inversion_fvg_events),
+            "bearish_ifvg_count": sum(item["flipped_polarity"] == "BEARISH_IFVG" for item in inversion_fvg_events),
+            "bullish_ifvg_count": sum(item["flipped_polarity"] == "BULLISH_IFVG" for item in inversion_fvg_events),
+            "balanced_price_range_count": len(bpr_events),
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
             "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
             "order_block_count": len(order_blocks),

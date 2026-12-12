@@ -35,9 +35,7 @@ def discover_symbols(mt5: Any, query: str, *, limit: int = 100) -> list[dict[str
                 "point": float(getattr(item, "point", 0.0) or 0.0),
                 "trade_mode": int(getattr(item, "trade_mode", 0) or 0),
                 "visible": bool(getattr(item, "visible", False)),
-                "trade_contract_size": float(
-                    getattr(item, "trade_contract_size", 0.0) or 0.0
-                ),
+                "trade_contract_size": float(getattr(item, "trade_contract_size", 0.0) or 0.0),
                 "volume_min": float(getattr(item, "volume_min", 0.0) or 0.0),
                 "volume_max": float(getattr(item, "volume_max", 0.0) or 0.0),
                 "volume_step": float(getattr(item, "volume_step", 0.0) or 0.0),

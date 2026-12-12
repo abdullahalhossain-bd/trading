@@ -308,12 +308,18 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             )
             assert result["original_evidence_preserved"] is True
             assert result["review_version"] == 1
-            assert result["reanalysis_status"] == "pending"
+            assert result["reanalysis_status"] == "queued"
+            assert isinstance(result["reanalysis_job_id"], int)
+            reanalysis_job = session.get(VideoProcessingJob, result["reanalysis_job_id"])
+            assert reanalysis_job is not None
+            assert reanalysis_job.status == "queued"
+            assert reanalysis_job.result_json["job_kind"] == "zone_correction_reanalysis"
 
             returned = get_video_zone_evidence(video.id, session)
             record = returned["records"][0]
             assert record["reasoning_summary"] == "Original AI explanation."
-            assert record["review_status"] == "correction_submitted_needs_reanalysis"
+            assert record["review_status"] == "correction_reanalysis_queued"
+            assert record["latest_review"]["reanalysis_status"] == "queued"
             assert record["latest_review"]["decision"] == "corrected"
             assert record["latest_review"]["review_version"] == 1
             assert record["latest_review"]["source_evidence_sha256"]

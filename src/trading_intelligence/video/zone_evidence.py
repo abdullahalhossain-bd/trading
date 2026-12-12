@@ -249,3 +249,52 @@ def build_zone_evidence_document(
             ),
         ],
     }
+
+
+
+def attach_human_corrections(
+    document: dict[str, Any],
+    review_events: list[dict[str, Any]],
+    *,
+    pipeline_version: str,
+) -> dict[str, Any]:
+    """Attach latest reviewer corrections as provenance without mutating AI observations."""
+    if not isinstance(pipeline_version, str) or not pipeline_version.strip():
+        raise ValueError("pipeline_version must be a non-empty string.")
+    result = dict(document)
+    records = [dict(item) for item in document.get("records", []) if isinstance(item, dict)]
+    latest: dict[str, dict[str, Any]] = {}
+    for event in review_events:
+        if not isinstance(event, dict):
+            continue
+        payload = event.get("payload") or {}
+        if not isinstance(payload, dict) or payload.get("decision") != "corrected":
+            continue
+        zone_id = payload.get("zone_id")
+        if isinstance(zone_id, str) and zone_id:
+            latest[zone_id] = {
+                **payload,
+                "review_event_id": event.get("event_id"),
+            }
+    for record in records:
+        correction_event = latest.get(record.get("zone_id"))
+        if correction_event is None:
+            continue
+        record["human_correction"] = {
+            "review_event_id": correction_event.get("review_event_id"),
+            "review_version": correction_event.get("review_version"),
+            "reviewer": correction_event.get("reviewer"),
+            "rationale": correction_event.get("rationale"),
+            "correction": correction_event.get("correction") or {},
+            "source_evidence_sha256": correction_event.get("source_evidence_sha256"),
+            "reanalysis_fingerprint": correction_event.get("reanalysis_fingerprint"),
+            "status": "reprocessed_pending_human_approval",
+        }
+        record["review_status"] = "correction_reprocessed_needs_approval"
+    result["records"] = records
+    result["reanalysis"] = {
+        "pipeline_version": pipeline_version,
+        "correction_count": len(latest),
+        "status": "corrections_attached" if latest else "no_corrections",
+    }
+    return result

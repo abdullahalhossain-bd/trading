@@ -136,7 +136,9 @@ def test_ranking_is_descending_and_stable_for_ties() -> None:
         _candidate(poi_id="top", has_smt_confluence=True),
     ]
     assert [item.poi_id for item in rank_pois(candidates, min_score=0)] == [
-        "top", "first", "second"
+        "top",
+        "first",
+        "second",
     ]
 
 

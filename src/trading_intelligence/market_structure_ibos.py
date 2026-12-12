@@ -207,8 +207,14 @@ def detect_internal_bos(
         "limitations": [
             "External and internal pivots are available only after right-side confirmation bars.",
             "i-BOS requires the close to remain strictly inside the active external range.",
-            "When wick mode is selected, wick penetration triggers the break but close must remain inside the external range.",
-            "The detector is OHLC-derived and has not been validated against labeled TradingView charts.",
+            (
+                "When wick mode is selected, wick penetration triggers the break but close must "
+                "remain inside the external range."
+            ),
+            (
+                "The detector is OHLC-derived and has not been validated against labeled "
+                "TradingView charts."
+            ),
             "This layer does not change the existing BOS/CHoCH detector or produce trade signals.",
         ],
     }

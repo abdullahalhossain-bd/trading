@@ -46,7 +46,7 @@ def _approved_candidate_session(status="approved"):
             "break_direction": "upward",
             "break_basis": "wick",
             "timeframe": ["H1"],
-            "trend_context": ["bullish"],
+            "trend_context": ["mixed_or_insufficient"],
             "exceptions": [],
         },
         evidence_count=2,

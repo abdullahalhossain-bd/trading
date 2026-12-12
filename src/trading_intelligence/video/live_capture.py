@@ -18,7 +18,6 @@ from typing import Any, Protocol
 logger = logging.getLogger(__name__)
 
 
-
 class CaptureAdapter(Protocol):
     def isOpened(self) -> bool: ...
 
@@ -56,7 +55,6 @@ class CapturedFrame:
     frame: Any
     captured_at_utc: datetime
     captured_at_monotonic: float
-
 
 
 class LiveVideoCapture:

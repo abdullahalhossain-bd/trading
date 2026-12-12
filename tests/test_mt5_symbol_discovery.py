@@ -58,3 +58,53 @@ def test_symbol_discovery_fails_closed_when_mt5_returns_none():
 
     with pytest.raises(RuntimeError, match="discovery failed"):
         discover_symbols(mt5, "BTCUSD")
+
+
+def test_exness_symbol_search_route_returns_exact_names_and_closes_adapter(monkeypatch):
+    from trading_intelligence.api import exness_market_data_routes as routes
+
+    fake = FakeMT5([
+        SimpleNamespace(name="XAUUSDm", description="Gold", digits=2, point=0.01),
+    ])
+
+    class FakeAdapter:
+        closed = False
+        _mt5 = fake
+
+        def connect(self):
+            return {"broker": "Exness-MT5Trial14"}
+
+        def close(self):
+            self.closed = True
+
+    adapter = FakeAdapter()
+    monkeypatch.setattr(routes, "MetaTrader5Adapter", lambda: adapter)
+
+    result = routes.search_exness_symbols("XAUUSD")
+
+    assert result["broker"] == "Exness-MT5Trial14"
+    assert result["symbols"][0]["name"] == "XAUUSDm"
+    assert result["read_only"] is True
+    assert adapter.closed is True
+
+
+def test_exness_symbol_search_refuses_non_exness_server(monkeypatch):
+    from fastapi import HTTPException
+
+    from trading_intelligence.api import exness_market_data_routes as routes
+
+    class FakeAdapter:
+        _mt5 = FakeMT5([])
+
+        def connect(self):
+            return {"broker": "OtherBroker-Live"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(routes, "MetaTrader5Adapter", FakeAdapter)
+
+    with pytest.raises(HTTPException) as exc_info:
+        routes.search_exness_symbols("BTCUSD")
+
+    assert exc_info.value.status_code == 409

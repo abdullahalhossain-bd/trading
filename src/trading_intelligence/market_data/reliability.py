@@ -5,7 +5,7 @@ the module deliberately does not assume that every broker/symbol trades 24/7.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import median
 from typing import Callable, Iterable, Mapping, Sequence
@@ -79,13 +79,12 @@ def validate_candles(
             missing = []
             cursor = previous
             while (current - cursor).total_seconds() > interval:
-                cursor = cursor.replace()  # keep datetime immutable; advance by seconds below
-                from datetime import timedelta
-                cursor += timedelta(seconds=interval)
-                if cursor >= current:
+                candidate = cursor + timedelta(seconds=interval)
+                if candidate >= current:
                     break
-                if expected_open is None or expected_open(previous, cursor):
-                    missing.append(cursor.isoformat())
+                if expected_open is None or expected_open(cursor, candidate):
+                    missing.append(candidate.isoformat())
+                cursor = candidate
             if missing:
                 gaps.append({
                     "from": previous.isoformat(),

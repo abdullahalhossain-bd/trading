@@ -6,6 +6,7 @@ from trading_intelligence.video.live_sync import (
 )
 
 
+
 def test_live_sync_is_ready_when_all_modalities_are_fresh_and_aligned() -> None:
     result = assess_live_synchronization(
         audio_timestamp_ms=10_000,
@@ -21,6 +22,7 @@ def test_live_sync_is_ready_when_all_modalities_are_fresh_and_aligned() -> None:
     assert result.clock_skew_ms == 200
 
 
+
 def test_live_sync_fails_closed_when_a_modality_is_missing() -> None:
     result = assess_live_synchronization(
         audio_timestamp_ms=10_000,
@@ -31,6 +33,7 @@ def test_live_sync_fails_closed_when_a_modality_is_missing() -> None:
 
     assert result.ready is False
     assert result.reason == "missing_modalities:video"
+
 
 
 def test_live_sync_rejects_stale_market_data() -> None:
@@ -46,6 +49,7 @@ def test_live_sync_rejects_stale_market_data() -> None:
     assert result.reason == "stale_modality_detected"
 
 
+
 def test_live_sync_rejects_excessive_clock_skew() -> None:
     result = assess_live_synchronization(
         audio_timestamp_ms=10_000,
@@ -59,6 +63,7 @@ def test_live_sync_rejects_excessive_clock_skew() -> None:
     assert result.reason == "modality_clock_skew_exceeded"
 
 
+
 def test_live_sync_rejects_future_timestamps() -> None:
     result = assess_live_synchronization(
         audio_timestamp_ms=10_000,
@@ -69,6 +74,7 @@ def test_live_sync_rejects_future_timestamps() -> None:
 
     assert result.ready is False
     assert result.reason == "future_timestamp_detected"
+
 
 
 @pytest.mark.parametrize(
@@ -90,9 +96,7 @@ def test_live_sync_policy_rejects_invalid_limits(
     ("audio_timestamp_ms", "observed_at_ms"),
     [(True, 100), (1.5, 100), (1, False), (1, 100.5)],
 )
-def test_live_sync_rejects_non_integer_timestamps(
-    audio_timestamp_ms, observed_at_ms
-) -> None:
+def test_live_sync_rejects_non_integer_timestamps(audio_timestamp_ms, observed_at_ms) -> None:
     with pytest.raises(ValueError, match="integer"):
         assess_live_synchronization(
             audio_timestamp_ms=audio_timestamp_ms,

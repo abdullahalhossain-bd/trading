@@ -212,8 +212,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         body_width = body_x1 - body_x0
         body_height = body_y1 - body_y0
         body_row_coverage = float(
-            np.count_nonzero(row_counts[body_top_local : body_bottom_local + 1] >= 2)
-            / body_height
+            np.count_nonzero(row_counts[body_top_local : body_bottom_local + 1] >= 2) / body_height
         )
         if body_fill_ratio >= 0.65:
             body_style = "solid_body_candidate"

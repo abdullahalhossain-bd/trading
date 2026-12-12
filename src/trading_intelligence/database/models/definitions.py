@@ -23,7 +23,9 @@ class DefinitionCandidate(TimestampMixin, Base):
     __tablename__ = "definition_candidates"
     __table_args__ = (
         UniqueConstraint(
-            "concept_key", "source_video_id", "version_number",
+            "concept_key",
+            "source_video_id",
+            "version_number",
             name="uq_definition_candidate_video_version",
         ),
         Index("ix_definition_candidates_concept_status", "concept_key", "status"),
@@ -46,8 +48,12 @@ class DefinitionCandidate(TimestampMixin, Base):
     evidence_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     definition_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
 
 
 class DefinitionEvidence(Base):
@@ -56,7 +62,10 @@ class DefinitionEvidence(Base):
     __tablename__ = "definition_evidence"
     __table_args__ = (
         UniqueConstraint(
-            "definition_id", "source_video_id", "segment_index", "evidence_kind",
+            "definition_id",
+            "source_video_id",
+            "segment_index",
+            "evidence_kind",
             name="uq_definition_evidence_segment_kind",
         ),
         Index("ix_definition_evidence_video_time", "source_video_id", "start_ms"),
@@ -78,7 +87,9 @@ class DefinitionEvidence(Base):
     evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
     dimensions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     chart_event_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
 
 
 class DefinitionExample(Base):
@@ -104,7 +115,9 @@ class DefinitionExample(Base):
     quote: Mapped[str] = mapped_column(Text, nullable=False)
     observed_conditions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     review_status: Mapped[str] = mapped_column(String(24), default="needs_review", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
 
 
 class DefinitionValidationRun(Base):
@@ -128,7 +141,9 @@ class DefinitionValidationRun(Base):
     negative_count: Mapped[int] = mapped_column(Integer, nullable=False)
     metrics: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
 
 
 class DefinitionApproval(Base):
@@ -144,4 +159,6 @@ class DefinitionApproval(Base):
     reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
     decision: Mapped[str] = mapped_column(String(24), nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

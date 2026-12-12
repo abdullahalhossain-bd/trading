@@ -46,9 +46,9 @@ def test_mapping_links_existing_bos_to_its_source_pivot_without_reclassification
         assert link["broken_level"] == event.get("broken_level")
         if event.get("pivot_index") is not None:
             assert link["source_pivot_id"] == (
-                f'pivot:high:{event["pivot_index"]}'
+                f"pivot:high:{event['pivot_index']}"
                 if event["direction"] == "bullish"
-                else f'pivot:low:{event["pivot_index"]}'
+                else f"pivot:low:{event['pivot_index']}"
             )
 
 

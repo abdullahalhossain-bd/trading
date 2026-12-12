@@ -39,9 +39,7 @@ def main() -> None:
         for symbol in symbols:
             for timeframe in timeframes:
                 candles = adapter.candles(symbol, timeframe, args.count, include_current=False)
-                report = validate_candles(
-                    candles, timeframe=timeframe, requested_count=args.count
-                )
+                report = validate_candles(candles, timeframe=timeframe, requested_count=args.count)
                 reports.append({"symbol": symbol, **report})
     finally:
         adapter.close()

@@ -318,14 +318,14 @@ def archive_zone_evidence(
         or any(character not in "0123456789abcdef" for character in expected_sha256)
     ):
         raise ValueError("expected_sha256 must be a lowercase SHA-256 hex digest.")
-    if not source_path.is_file() or _sha256(source_path) != expected_sha256:
-        raise ValueError("Source zone evidence is missing or no longer matches the reviewed hash.")
     archive_dir.mkdir(parents=True, exist_ok=True)
     destination = archive_dir / f"zone_evidence_{expected_sha256}.json"
     if destination.exists():
         if _sha256(destination) != expected_sha256:
             raise ValueError("Archived zone evidence failed its SHA-256 integrity check.")
         return destination
+    if not source_path.is_file() or _sha256(source_path) != expected_sha256:
+        raise ValueError("Source zone evidence is missing or no longer matches the reviewed hash.")
     temporary_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(

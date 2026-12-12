@@ -7,6 +7,7 @@ import logging
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
@@ -2015,8 +2016,6 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     ),
                     existing_knowledge=existing_knowledge,
                 )
-                from dataclasses import asdict
-
                 learning_result = {
                     **asdict(report),
                     "status": "completed",
@@ -2027,6 +2026,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "Verified evidence payload is incomplete or lacks verified sub-statuses."
                 )
         write_json_atomic(learning_path, learning_result)
+        completed.append("auto_self_learning")
 
         finished_at = datetime.now(UTC)
         with factory() as session:

@@ -8,6 +8,16 @@ The API accepts public HTTPS YouTube video links and routes the downloaded media
 pip install -e '.[youtube]'
 ```
 
+## Start the worker once
+
+Keep the durable video worker running in a separate terminal/service:
+
+```powershell
+python -m trading_intelligence.video.worker
+```
+
+This is a one-time service requirement, not a per-video step. The API queues the work; the worker claims jobs, renews leases, checkpoints stages, and retries eligible failures.
+
 ## Submit a video URL
 
 ```powershell

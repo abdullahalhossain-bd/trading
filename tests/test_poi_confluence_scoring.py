@@ -99,7 +99,6 @@ def test_wrong_premium_discount_context_blocks_tradability() -> None:
                 "in_ote_zone": True,
                 "idm_swept_before_poi": True,
                 "had_displacement_and_fvg": True,
-                "in_killzone": True,
             },
             85,
             "A+",

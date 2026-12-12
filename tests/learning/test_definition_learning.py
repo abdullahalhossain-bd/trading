@@ -66,6 +66,21 @@ def test_explicit_range_exclusion_is_preserved_as_definition_exception():
     assert "trend_context" not in evidence["dimensions"]
 
 
+
+def test_conflicting_bos_break_directions_are_marked_ambiguous():
+    result = extract_definition_observations(
+        [{
+            "start_ms": 11000,
+            "end_ms": 13000,
+            "text": "BOS can occur when price breaks above a swing high or below a swing low.",
+        }],
+        video_id=14,
+    )
+
+    evidence = result["concepts"]["bos"][0]
+    assert evidence["dimensions"]["break_direction"] == "ambiguous"
+
+
 def test_validation_metrics_require_positive_and_negative_held_out_examples():
     examples = (
         [{"detected": True, "ground_truth": True, "sample_id": f"p{i}"} for i in range(15)]

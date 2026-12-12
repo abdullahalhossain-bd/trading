@@ -121,6 +121,12 @@ def main() -> int:
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
     parser.add_argument("--model", choices=MODEL_CHOICES, default="tiny")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument(
+        "--compute-type",
+        choices=("int8", "int8_float16", "float16", "float32"),
+        default="int8",
+    )
     parser.add_argument(
         "--min-available-ram-mb",
         type=int,
@@ -207,8 +213,8 @@ def main() -> int:
         model_started = time.perf_counter()
         model = WhisperModel(
             args.model,
-            device="cpu",
-            compute_type="int8",
+            device=args.device,
+            compute_type=args.compute_type,
             cpu_threads=args.cpu_threads,
             num_workers=args.parallel_workers,
         )
@@ -257,8 +263,8 @@ def main() -> int:
     result = {
         "backend": "faster-whisper",
         "model": args.model,
-        "device": "cpu",
-        "compute_type": "int8",
+        "device": args.device,
+        "compute_type": args.compute_type,
         "language_requested": args.language,
         "language_detected": info.language,
         "language_probability": round(info.language_probability, 4),

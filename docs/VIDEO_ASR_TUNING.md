@@ -15,6 +15,7 @@ The application settings now expose:
 | `SPEECH_BEAM_SIZE` | `1` | Greedy decoding for faster first pass |
 | `SPEECH_CPU_THREADS` | `6` | Leave CPU headroom for Windows and other pipeline work |
 | `SPEECH_CHUNK_SECONDS` | `300` | Bounded-memory audio chunk length |
+| `SPEECH_WORD_TIMESTAMPS` | `true` | Store word-level timestamps and confidence when available |
 
 Beam size 1 is a speed-oriented first-pass default, not a claim that it is always the most
 accurate setting. Use beam size 3 or 5 when evaluating difficult speech or producing a
@@ -36,6 +37,11 @@ python scripts/benchmark_speech.py `
 
 Repeat with `--beam-size 3` and `--beam-size 5`. Compare `real_time_factor`, `elapsed_seconds`, detected language, and the text preview. A
 real-time factor below 1.0 means the sample was transcribed faster than its playback duration.
+Word alignment is enabled by default and contributes to inference time. Compare the same
+sample with `--no-word-timestamps` to quantify its latency cost; keep alignment enabled in
+the application when downstream speech-to-frame synchronization needs word boundaries.
+The benchmark also accepts `--device cuda --compute-type float16` on a compatible CUDA
+workstation; use `--device cpu --compute-type int8` for the default CPU profile.
 The benchmark includes model loading time; each invocation starts a fresh process, so compare
 like-for-like runs and do not interpret the result as a warm in-memory inference speed.
 

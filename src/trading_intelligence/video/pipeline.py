@@ -1176,10 +1176,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video is None or not video.storage_uri:
                 raise ValueError("Video not found or local media file is missing.")
             state = (video.metadata_json or {}).get("automatic_processing") or {}
-            if (
-                state.get("status") == "completed_needs_review"
-                and pipeline_version in {"video-pipeline-v1", "manual-run"}
-            ):
+            if state.get("status") == "completed_needs_review" and pipeline_version in {
+                "video-pipeline-v1",
+                "manual-run",
+            }:
                 return
             source_path = storage.resolve_uri(video.storage_uri)
             if video.sha256 and not storage.verify_integrity(video.storage_uri, video.sha256):
@@ -1395,12 +1395,16 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     transcript_path = (storage.root / transcript_relative).resolve()
                     transcript_records = collect_artifact_records(storage.root, [transcript_path])
                     diarization_path = (
-                        storage.root / "processed" / f"video_{video_id}" / "audio"
+                        storage.root
+                        / "processed"
+                        / f"video_{video_id}"
+                        / "audio"
                         / "speaker_diarization.json"
                     )
                     diarization_records = (
                         collect_artifact_records(storage.root, [diarization_path])
-                        if diarization_path.is_file() else []
+                        if diarization_path.is_file()
+                        else []
                     )
                     _progress(session, video_id, "processing", "speaker_attribution", completed)
 
@@ -1441,7 +1445,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         speaker_session.commit()
                     speaker_result["diarization_artifact"] = (
                         diarization_path.relative_to(storage.root).as_posix()
-                        if diarization_path.is_file() else None
+                        if diarization_path.is_file()
+                        else None
                     )
                     finish_stage(
                         "speaker_attribution",
@@ -1576,7 +1581,9 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         raise ValueError("Transcript analysis did not produce an analysis path.")
                     definition_analysis_path = (storage.root / definition_relative).resolve()
                     if storage.root not in definition_analysis_path.parents:
-                        raise ValueError("Invalid transcript-analysis path for definition learning.")
+                        raise ValueError(
+                            "Invalid transcript-analysis path for definition learning."
+                        )
                     definition_records = collect_artifact_records(
                         storage.root, [definition_analysis_path]
                     )
@@ -1609,14 +1616,20 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             "candidate_count": definition_result["candidate_count"],
                             "ignored_bare_mentions": definition_result["ignored_bare_mentions"],
                             "artifact_path": (
-                                storage.root / "processed" / f"video_{video_id}"
+                                storage.root
+                                / "processed"
+                                / f"video_{video_id}"
                                 / "definition_learning.json"
-                            ).relative_to(storage.root).as_posix(),
+                            )
+                            .relative_to(storage.root)
+                            .as_posix(),
                         }
                         video.metadata_json = metadata
                         session.commit()
                     definition_path = (
-                        storage.root / "processed" / f"video_{video_id}"
+                        storage.root
+                        / "processed"
+                        / f"video_{video_id}"
                         / "definition_learning.json"
                     )
                     write_json_atomic(definition_path, definition_result)

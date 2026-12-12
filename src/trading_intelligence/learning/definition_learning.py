@@ -194,15 +194,15 @@ def learn_definitions_from_analysis(
             start_value = evidence_item["start_ms"]
             end_value = evidence_item["end_ms"]
             if isinstance(start_value, int) and isinstance(end_value, int):
-                matched_speaker = session.scalar(
+                matched_speakers = set(session.scalars(
                     select(SpeakerTurn.speaker_id).where(
                         SpeakerTurn.video_id == video_id,
                         SpeakerTurn.start_ms <= end_value,
                         SpeakerTurn.end_ms >= start_value,
-                    ).order_by(SpeakerTurn.start_ms).limit(1)
-                )
-                if matched_speaker:
-                    source_speaker_ids.add(matched_speaker)
+                    )
+                ).all())
+                if len(matched_speakers) == 1:
+                    source_speaker_ids.update(matched_speakers)
                     matched_speaker_count += 1
         source_speaker_id = (
             next(iter(source_speaker_ids))
@@ -246,13 +246,14 @@ def learn_definitions_from_analysis(
             speaker_id = None
             start_ms, end_ms = item["start_ms"], item["end_ms"]
             if isinstance(start_ms, int) and isinstance(end_ms, int):
-                speaker_id = session.scalar(
+                overlapping_speakers = set(session.scalars(
                     select(SpeakerTurn.speaker_id).where(
                         SpeakerTurn.video_id == video_id,
                         SpeakerTurn.start_ms <= end_ms,
                         SpeakerTurn.end_ms >= start_ms,
-                    ).order_by(SpeakerTurn.start_ms).limit(1)
-                )
+                    )
+                ).all())
+                speaker_id = next(iter(overlapping_speakers)) if len(overlapping_speakers) == 1 else None
             visual_event_ids: list[int] = []
             if isinstance(start_ms, int) and isinstance(end_ms, int):
                 visual_event_ids = list(session.scalars(

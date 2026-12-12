@@ -27,6 +27,7 @@ def enqueue_video_processing(
     *,
     retry_failed: bool = False,
     max_attempts: int | None = None,
+    pipeline_version: str = PIPELINE_VERSION,
 ) -> tuple[VideoProcessingJob, bool]:
     """Insert one job in the caller's transaction; return (job, created)."""
     configured_attempts = (
@@ -38,7 +39,9 @@ def enqueue_video_processing(
         or configured_attempts < 1
     ):
         raise ValueError("max_attempts must be a positive integer.")
-    key = video_job_idempotency_key(video_id)
+    if not isinstance(pipeline_version, str) or not pipeline_version.strip() or len(pipeline_version) > 64:
+        raise ValueError("pipeline_version must contain 1 to 64 characters.")
+    key = video_job_idempotency_key(video_id, pipeline_version)
     existing = session.scalar(
         select(VideoProcessingJob).where(VideoProcessingJob.idempotency_key == key)
     )
@@ -60,7 +63,7 @@ def enqueue_video_processing(
 
     job = VideoProcessingJob(
         video_id=video_id,
-        pipeline_version=PIPELINE_VERSION,
+        pipeline_version=pipeline_version,
         idempotency_key=key,
         status="queued",
         attempts=0,

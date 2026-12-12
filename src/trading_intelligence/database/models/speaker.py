@@ -18,9 +18,7 @@ from trading_intelligence.database.models.mixins import TimestampMixin, utc_now
 
 class SpeakerProfile(TimestampMixin, Base):
     __tablename__ = "speaker_profiles"
-    __table_args__ = (
-        Index("ix_speaker_profiles_status", "identity_status"),
-    )
+    __table_args__ = (Index("ix_speaker_profiles_status", "identity_status"),)
 
     speaker_id: Mapped[str] = mapped_column(String(256), primary_key=True)
     identity_status: Mapped[str] = mapped_column(String(24), nullable=False)
@@ -47,8 +45,12 @@ class SpeakerTurn(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"), nullable=False)
-    speaker_id: Mapped[str] = mapped_column(ForeignKey("speaker_profiles.speaker_id"), nullable=False)
+    video_id: Mapped[int] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    speaker_id: Mapped[str] = mapped_column(
+        ForeignKey("speaker_profiles.speaker_id"), nullable=False
+    )
     turn_index: Mapped[int] = mapped_column(nullable=False)
     speaker_label: Mapped[str] = mapped_column(String(128), nullable=False)
     start_ms: Mapped[int] = mapped_column(nullable=False)
@@ -66,8 +68,12 @@ class SpeakerIdentityEvidence(TimestampMixin, Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    speaker_id: Mapped[str] = mapped_column(ForeignKey("speaker_profiles.speaker_id"), nullable=False)
-    source_video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"), nullable=False)
+    speaker_id: Mapped[str] = mapped_column(
+        ForeignKey("speaker_profiles.speaker_id"), nullable=False
+    )
+    source_video_id: Mapped[int] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
     evidence_type: Mapped[str] = mapped_column(String(48), nullable=False)
     value: Mapped[str] = mapped_column(String(512), nullable=False)
     start_ms: Mapped[int | None]
@@ -89,4 +95,6 @@ class SpeakerProfileVersion(Base):
     )
     version_number: Mapped[int] = mapped_column(nullable=False)
     profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )

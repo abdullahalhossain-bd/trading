@@ -48,9 +48,7 @@ def test_protected_high_can_confirm_bullish_shift():
     result = analyze_protected_levels(_candles(), left_bars=1, right_bars=1)
 
     shifts = result["trend_shifts"]
-    bullish_shift = next(
-        event for event in shifts if event["direction"] == "BULLISH_SHIFT"
-    )
+    bullish_shift = next(event for event in shifts if event["direction"] == "BULLISH_SHIFT")
     assert bullish_shift["index"] == 9
     assert bullish_shift["broken_protected_price"] == 12
 

@@ -91,8 +91,13 @@ def list_video_speakers(video_id: int, session: Session = Depends(get_db)) -> di
     turns = session.scalars(
         select(SpeakerTurn).where(SpeakerTurn.video_id == video_id).order_by(SpeakerTurn.start_ms)
     ).all()
-    speaker_ids = sorted({item.speaker_id for item in turns})
-    profiles = [session.get(SpeakerProfile, speaker_id) for speaker_id in speaker_ids]
+    speaker_ids = {item.speaker_id for item in turns}
+    speaker_ids.update(
+        profile.speaker_id
+        for profile in session.scalars(select(SpeakerProfile)).all()
+        if str(video_id) in (profile.source_video_ids or [])
+    )
+    profiles = [session.get(SpeakerProfile, speaker_id) for speaker_id in sorted(speaker_ids)]
     return {
         "video_id": video_id,
         "profiles": [_profile_dict(item) for item in profiles if item is not None],

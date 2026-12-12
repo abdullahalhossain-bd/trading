@@ -351,6 +351,50 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
     return document
 
 
+@router.get("/videos/{video_id}/zone-evidence/versions/{evidence_sha256}")
+def get_video_zone_evidence_version(
+    video_id: int,
+    evidence_sha256: str,
+    session: Session = Depends(get_db),
+) -> dict:
+    """Return an immutable archived zone-evidence snapshot by its SHA-256 identity."""
+    if (
+        len(evidence_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in evidence_sha256)
+    ):
+        raise HTTPException(status_code=404, detail="Evidence version not found.")
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    storage = VideoStorage()
+    archive_path = (
+        storage.root
+        / "processed"
+        / f"video_{video_id}"
+        / "zone_evidence.json"
+        / "versions"
+        / f"zone_evidence_{evidence_sha256}.json"
+    )
+    # The archive directory is a sibling of zone_evidence.json, not a child of it.
+    archive_path = archive_path.parent.parent / "versions" / f"zone_evidence_{evidence_sha256}.json"
+    resolved_path = archive_path.resolve()
+    if storage.root not in resolved_path.parents or not resolved_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence version not found.")
+    if storage.sha256_file(resolved_path) != evidence_sha256:
+        raise HTTPException(status_code=409, detail="Archived evidence integrity check failed.")
+    try:
+        document = json.loads(resolved_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Archived evidence is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+    ):
+        raise HTTPException(status_code=422, detail="Archived evidence has an invalid schema.")
+    return document
+
+
 @router.post(
     "/videos/{video_id}/zone-evidence/{zone_id}/review",
     status_code=status.HTTP_201_CREATED,

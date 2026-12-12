@@ -27,6 +27,7 @@ def test_bos_definition_extracts_swing_close_timeframe_and_context():
     evidence = result["concepts"]["bos"][0]
     assert evidence["label"] == "definition"
     assert evidence["dimensions"]["break_basis"] == "candle_close"
+    assert evidence["dimensions"]["break_direction"] == "upward"
     assert evidence["dimensions"]["swing_reference"] == "previous swing high"
     assert evidence["dimensions"]["timeframe"] == ["H1"]
     assert evidence["dimensions"]["trend_context"] == ["bullish"]

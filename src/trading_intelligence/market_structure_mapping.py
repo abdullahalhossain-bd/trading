@@ -35,7 +35,7 @@ def build_market_structure_map(
 
     legs: list[dict[str, Any]] = []
     ordered_pivots = sorted(pivots, key=lambda item: (item["pivot_index"], item["pivot_type"]))
-    for previous, current in zip(ordered_pivots, ordered_pivots[1:]):
+    for previous, current in zip(ordered_pivots, ordered_pivots[1:], strict=False):
         price_delta = current["price"] - previous["price"]
         legs.append(
             {

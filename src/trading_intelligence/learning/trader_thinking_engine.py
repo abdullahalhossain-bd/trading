@@ -5,10 +5,10 @@ this module never silently resolves contradictory rules or invents missing steps
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import isfinite
-import re
 from typing import Literal
 
 from trading_intelligence.learning.trader_behavioral_playbook import TranscriptTurn
@@ -66,6 +66,90 @@ def _validate(observations: list[DecisionObservation]) -> None:
             raise ValueError(f"observations[{index}].confidence must be between 0 and 1")
         if (item.rule_key is None) != (item.rule_value is None):
             raise ValueError(f"observations[{index}] rule_key and rule_value must be paired")
+
+
+
+
+_STAGE_PATTERNS = {
+    "MARKET_CONTEXT": re.compile(r"\b(context|daily bias|higher timeframe|htf)\b", re.I),
+    "BIAS": re.compile(r"\b(bullish bias|bearish bias|directional bias|market bias)\b", re.I),
+    "LIQUIDITY": re.compile(r"\b(liquidity|equal highs|equal lows|buy[- ]side|sell[- ]side|sweep)\b", re.I),
+    "SETUP": re.compile(r"\b(order block|fair value gap|fvg|ote|breaker|setup)\b", re.I),
+    "CONFIRMATION": re.compile(r"\b(confirmation|choch|mss|displacement|engulfing|body close)\b", re.I),
+    "ENTRY": re.compile(r"\b(entry|enter|limit order|market order|buy|sell)\b", re.I),
+    "RISK": re.compile(r"\b(stop loss|risk|invalidation|position size|risk[- ]to[- ]reward)\b", re.I),
+    "MANAGEMENT": re.compile(r"\b(break[- ]even|partial|trail|take profit|close the trade)\b", re.I),
+}
+_REJECT = re.compile(r"\b(no trade|do not trade|don't trade|skip the trade|reject the setup|avoid trading)\b", re.I)
+_TAKE = re.compile(r"\b(i take the trade|i enter|i buy|i sell|take this trade|enter long|enter short)\b", re.I)
+_CONDITION = re.compile(r"\b(wait for|only if|unless|needs? confirmation|require[sd]? confirmation)\b", re.I)
+_AGGRESSIVE = re.compile(r"\b(blind limit|aggressive limit|direct touch|limit entry)\b", re.I)
+_CONSERVATIVE = re.compile(r"\b(wait for confirmation|confirmation entry|after choch|after mss)\b", re.I)
+
+
+def extract_decision_observations(
+    *,
+    trader_id: str,
+    video_id: int,
+    market: str,
+    timeframe: str,
+    turns: list[TranscriptTurn],
+) -> list[DecisionObservation]:
+    """Extract explicit, timestamped decision cues; omit ambiguous statements."""
+    if not trader_id.strip() or not market.strip() or not timeframe.strip():
+        raise ValueError("trader_id, market and timeframe must be non-empty")
+    if type(video_id) is not int or video_id < 0:
+        raise ValueError("video_id must be a non-negative integer")
+    if not isinstance(turns, list):
+        raise ValueError("turns must be a list")
+    observations = []
+    for turn in turns:
+        if not isinstance(turn, TranscriptTurn):
+            raise ValueError("turns must contain TranscriptTurn values")
+        text = turn.text.strip()
+        if not text:
+            continue
+        decision = (
+            "REJECT" if _REJECT.search(text)
+            else "TAKE" if _TAKE.search(text)
+            else "CONDITION" if _CONDITION.search(text)
+            else None
+        )
+        if decision is None:
+            continue
+        stage = next(
+            (name for name, pattern in _STAGE_PATTERNS.items() if pattern.search(text)),
+            "DECISION",
+        )
+        execution_style = (
+            "AGGRESSIVE" if _AGGRESSIVE.search(text)
+            else "CONSERVATIVE" if _CONSERVATIVE.search(text)
+            else None
+        )
+        rule_key = None
+        rule_value = None
+        if re.search(r"\b(avoid news|avoid red folder news|no trade during news|stay out during news)\b", text, re.I):
+            rule_key, rule_value = "news_policy", "AVOID_NEWS"
+        elif re.search(r"\b(trade news sweep|after news liquidity)\b", text, re.I):
+            rule_key, rule_value = "news_policy", "TRADE_NEWS_SWEEP"
+        observations.append(DecisionObservation(
+            trader_id=trader_id,
+            video_id=video_id,
+            setup_id=f"{market.upper()}:{timeframe.upper()}:{video_id}",
+            market=market.upper(),
+            timeframe=timeframe.upper(),
+            start_sec=float(turn.start_sec),
+            end_sec=float(turn.end_sec),
+            stage=stage,
+            decision=decision,
+            rationale=text,
+            quote=text,
+            rule_key=rule_key,
+            rule_value=rule_value,
+            execution_style=execution_style,
+            confidence=0.7,
+        ))
+    return observations
 
 
 def reconstruct_decision_profile(

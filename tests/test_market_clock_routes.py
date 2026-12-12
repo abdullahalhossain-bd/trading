@@ -75,9 +75,7 @@ def test_market_clock_anchor_api_persists_reviewer_provenance(monkeypatch):
             assert result["status"] == "calibrated"
             assert result["anchor_count"] == 3
             assert {item["reviewer"] for item in result["anchors"]} == {"reviewer-verified"}
-            mapped = get_market_clock_calibration(
-                video.id, session, video_timestamp_ms=10_000
-            )
+            mapped = get_market_clock_calibration(video.id, session, video_timestamp_ms=10_000)
             assert mapped["frame_mapping"]["status"] == "mapped"
             assert mapped["frame_mapping"]["market_time_verified"] is True
             events = list(session.scalars(select(VideoEvent)).all())

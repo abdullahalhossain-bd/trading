@@ -1,4 +1,8 @@
 from trading_intelligence.video.qwen_transcript_intelligence import (
+    _classify_hypothesis_quality,
+    _checkpoint_identity,
+    _read_checkpoint,
+    _write_checkpoint,
     _build_full_coverage_chunks,
     _validate_chunk_hypotheses,
 )
@@ -85,3 +89,64 @@ def test_evidence_quote_is_validated_against_full_original_segment() -> None:
     assert schema_valid is True
     assert invalid_quotes == 0
     assert valid[0]["evidence_quote"] == "price reclaimed the level"
+
+
+
+def _hypothesis(text: str, uncertainty: str = "Medium") -> dict:
+    return {
+        "segment_index": 1,
+        "topic": "test",
+        "summary": "test summary",
+        "evidence_quote": text,
+        "uncertainty": uncertainty,
+        "status": "research_only_unverified",
+    }
+
+
+def test_quality_triage_separates_greeting_from_trading_candidate() -> None:
+    greeting = _classify_hypothesis_quality(
+        _hypothesis("Hello everyone, welcome to the stream."),
+        "Hello everyone, how are you friends? Welcome to the stream guys.",
+    )
+    trading = _classify_hypothesis_quality(
+        _hypothesis("gold on level 4.19 for selling"),
+        "Gold on level 4.19 for selling using the SNC concept.",
+    )
+
+    assert greeting["quality_status"] == "context_only"
+    assert trading["quality_status"] == "candidate"
+    assert trading["quality_reason"].endswith("requires_visual_and_market_verification")
+
+
+def test_quality_triage_abstains_on_ticker_only_and_ambiguous_percentages() -> None:
+    ticker = _classify_hypothesis_quality(
+        _hypothesis("BTCUSD, BTCUSD, BTCUSD", "Low"),
+        "BTCUSD, BTCUSD, BTCUSD,",
+    )
+    percentages = _classify_hypothesis_quality(
+        _hypothesis("10% Conform è 9% Conform è 9%", "High"),
+        "10% Conform è 9% Conform è 9%.",
+    )
+
+    assert ticker["quality_status"] == "market_reference_only"
+    assert percentages["quality_status"] == "abstain"
+
+
+def test_checkpoint_round_trip_and_identity_mismatch(tmp_path) -> None:
+    segments = [_segment(1, "Gold level for selling")]
+    identity = _checkpoint_identity(
+        segments,
+        base_url="http://127.0.0.1:11434",
+        model="qwen3:14b",
+        max_segments=80,
+        max_characters=12_000,
+        chunk_segments=40,
+        num_predict=4096,
+    )
+    checkpoint = tmp_path / "qwen-checkpoint.json"
+    chunks = [{"status": "completed", "hypotheses": [], "diagnostics": {"chunk_index": 0}}]
+
+    _write_checkpoint(checkpoint, identity, chunks)
+
+    assert _read_checkpoint(checkpoint, identity) == chunks
+    assert _read_checkpoint(checkpoint, "different-input") == []

@@ -23,7 +23,9 @@ def test_alembic_migrations_create_job_stage_and_event_idempotency_schema(monkey
             assert "video_processing_stages" in tables
             assert "video_events" in tables
             assert "video_worker_slots" in tables
-            validation_columns = {column["name"] for column in inspector.get_columns("definition_validation_runs")}
+            validation_columns = {
+                column["name"] for column in inspector.get_columns("definition_validation_runs")
+            }
             assert "dataset_sha256" in validation_columns
             assert {
                 "definition_candidates",

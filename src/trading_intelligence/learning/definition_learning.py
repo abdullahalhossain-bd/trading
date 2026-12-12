@@ -99,7 +99,11 @@ def _classify_evidence(text: str, dimensions: dict[str, Any]) -> str:
 def extract_definition_observations(
     segments: list[dict[str, Any]], *, video_id: int
 ) -> dict[str, Any]:
-    """Extract rule-bearing observations; a bare concept mention is deliberately ignored."""
+    """Extract rule-bearing observations; bare mentions never create definitions.
+
+    Adjacent transcript segments are considered together to handle ASR sentence
+    fragmentation. Evidence quotes remain exact source segment text joined in order.
+    """
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     ignored_mentions = 0
     for index, segment in enumerate(segments):
@@ -111,16 +115,23 @@ def extract_definition_observations(
         for concept_key, aliases in CONCEPT_ALIASES.items():
             if not any(re.search(alias, text, re.IGNORECASE) for alias in aliases):
                 continue
-            dimensions, exceptions = _extract_dimensions(text)
-            if not _RULE_CUES.search(text) and not _NEGATIVE.search(text):
+            context_items = [
+                item for item in segments[max(0, index - 1): min(len(segments), index + 2)]
+                if isinstance(item, dict) and _segment_text(item)
+            ]
+            context_text = " ".join(_segment_text(item) for item in context_items)
+            if not _RULE_CUES.search(context_text) and not _NEGATIVE.search(context_text):
                 ignored_mentions += 1
                 continue
-            label = _classify_evidence(text, dimensions)
+            dimensions, exceptions = _extract_dimensions(context_text)
+            label = _classify_evidence(context_text, dimensions)
+            starts = [item.get("start_ms") for item in context_items if type(item.get("start_ms")) is int]
+            ends = [item.get("end_ms") for item in context_items if type(item.get("end_ms")) is int]
             grouped[concept_key].append({
                 "segment_index": index,
-                "start_ms": segment.get("start_ms"),
-                "end_ms": segment.get("end_ms"),
-                "quote": text[:4000],
+                "start_ms": min(starts) if starts else segment.get("start_ms"),
+                "end_ms": max(ends) if ends else segment.get("end_ms"),
+                "quote": context_text[:4000],
                 "label": label,
                 "dimensions": dimensions,
                 "exceptions": exceptions,

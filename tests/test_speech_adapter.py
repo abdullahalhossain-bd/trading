@@ -115,6 +115,58 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["performance"]["total_seconds"] >= result["performance"]["inference_seconds"]
 
 
+def test_adaptive_chunk_preserves_word_timestamp_source_offset(monkeypatch, tmp_path: Path) -> None:
+    import numpy as np
+
+    monkeypatch.setattr(speech, "_decode_audio", lambda _path: np.ones(25 * 16000))
+    monkeypatch.setattr(speech, "_window_ranges", lambda _audio, _seconds: [(0, 25 * 16000)])
+    monkeypatch.setattr(speech, "_loudest_windows", lambda audio, _count: [audio])
+    monkeypatch.setattr(speech, "_window_probabilities", lambda *_args: {"bn": 1.0})
+
+    class FakeWord:
+        start = 0.75
+        end = 1.0
+        word = " gold "
+        probability = 0.97
+
+    class FakeSegment:
+        start = 0.5
+        end = 1.5
+        text = " gold "
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+        words = [FakeWord()]
+
+    class FakeModel:
+        def transcribe(self, audio, **kwargs):
+            assert kwargs["word_timestamps"] is True
+            return iter([FakeSegment()]), SimpleNamespace(
+                language="bn", language_probability=0.99
+            )
+
+    result = speech._transcribe_chunk_adaptive(
+        FakeModel(),
+        tmp_path / "chunk.wav",
+        0,
+        300,
+        beam_size=1,
+        vad_filter=True,
+        prompt_mode="trading",
+        min_available_ram_mb=512,
+        chunk_start_seconds=12.5,
+        file_language="bn",
+        file_language_probability=0.99,
+        hints=("bn", "hi"),
+        window_seconds=20,
+        switch_threshold=0.7,
+        word_timestamps=True,
+    )
+
+    assert result["segments"][0]["words"][0]["start_ms"] == 13250
+    assert result["segments"][0]["words"][0]["end_ms"] == 13500
+    assert result["segments"][0]["words"][0]["text"] == "gold"
+
+
 def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:
     audio_path = tmp_path / "audio.wav"
     audio_path.write_bytes(b"stable audio fixture")

@@ -7,6 +7,7 @@ adapters can share the same lifecycle without coupling orchestration to OpenCV.
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -36,8 +37,14 @@ class LiveCaptureConfig:
             raise ValueError("queue_size must be a positive integer.")
         if self.queue_size < 1:
             raise ValueError("queue_size must be a positive integer.")
-        if self.reconnect_initial_seconds <= 0:
-            raise ValueError("reconnect_initial_seconds must be positive.")
+        for name, value in (
+            ("reconnect_initial_seconds", self.reconnect_initial_seconds),
+            ("reconnect_max_seconds", self.reconnect_max_seconds),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"{name} must be a finite positive number.")
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite positive number.")
         if self.reconnect_max_seconds < self.reconnect_initial_seconds:
             raise ValueError(
                 "reconnect_max_seconds must be >= reconnect_initial_seconds."
@@ -126,9 +133,17 @@ class LiveVideoCapture:
         capture: CaptureAdapter | None = None
         try:
             while not self._stop.is_set():
-                if capture is None or not capture.isOpened():
+                try:
+                    is_open = capture is not None and capture.isOpened()
+                except Exception:
+                    logger.exception("Live video adapter failed while checking its state")
+                    is_open = False
+                if not is_open:
                     if capture is not None:
-                        capture.release()
+                        try:
+                            capture.release()
+                        except Exception:
+                            logger.exception("Could not release failed live video adapter")
                     if self._stop.wait(delay):
                         break
                     try:
@@ -136,9 +151,17 @@ class LiveVideoCapture:
                     except Exception:
                         logger.exception("Could not open live video source")
                         capture = None
-                    if capture is None or not capture.isOpened():
+                    try:
+                        is_open = capture is not None and capture.isOpened()
+                    except Exception:
+                        logger.exception("Live video adapter failed during initialization")
+                        is_open = False
+                    if not is_open:
                         if capture is not None:
-                            capture.release()
+                            try:
+                                capture.release()
+                            except Exception:
+                                logger.exception("Could not release unopened live video adapter")
                         capture = None
                         delay = min(self.config.reconnect_max_seconds, delay * 2)
                         with self._state_lock:
@@ -149,9 +172,16 @@ class LiveVideoCapture:
                             self._reconnects += 1
                     delay = self.config.reconnect_initial_seconds
 
-                ok, frame = capture.read()
+                try:
+                    ok, frame = capture.read()
+                except Exception:
+                    logger.exception("Live video adapter raised while reading a frame")
+                    ok, frame = False, None
                 if not ok or frame is None:
-                    capture.release()
+                    try:
+                        capture.release()
+                    except Exception:
+                        logger.exception("Could not release disconnected live video adapter")
                     capture = None
                     delay = min(self.config.reconnect_max_seconds, delay * 2)
                     with self._state_lock:
@@ -160,4 +190,7 @@ class LiveVideoCapture:
                 self._publish_latest(frame)
         finally:
             if capture is not None:
-                capture.release()
+                try:
+                    capture.release()
+                except Exception:
+                    logger.exception("Could not release live video adapter during shutdown")

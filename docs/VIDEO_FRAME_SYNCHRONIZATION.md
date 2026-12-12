@@ -41,6 +41,25 @@ extraction. This improves traceability but costs additional decode time on long
 videos. A future optimization can collect source PTS in the same FFmpeg decode
 pass and retain the same sidecar contract.
 
+
+## Verified market-clock anchors
+
+Historical video-to-market mapping now has a separate reviewer-gated calibration
+path. Submit at least three independent chart-clock observations to
+`POST /api/v1/videos/{video_id}/market-clock-anchors` with
+`X-Reviewer-Token`. Each observation binds a media playback timestamp to an
+explicit timezone-aware chart timestamp and immutable source frame ID. The API
+stores these as append-only `VideoEvent` records with configured reviewer
+identity; clients cannot self-assert the reviewer field.
+
+`GET /api/v1/videos/{video_id}/market-clock-calibration` returns the
+multi-anchor affine clock fit, verified inlier/outlier source IDs, drift and
+residual uncertainty. The calibration requires at least three verified
+anchors, rejects excessive drift/residuals, and refuses to map outside the
+first/last verified anchor. It does not yet auto-link every frame to MT5 bars;
+that integration and real-recording validation remain separate acceptance
+gates. See [VIDEO_MARKET_CLOCK_CALIBRATION.md](VIDEO_MARKET_CLOCK_CALIBRATION.md).
+
 ## Chart-state transition candidates
 
 The OpenCV event detector now combines normalized-frame pixel difference with

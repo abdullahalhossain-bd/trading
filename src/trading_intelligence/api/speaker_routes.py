@@ -5,7 +5,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models import Video
-from trading_intelligence.database.models.speaker import SpeakerProfile, SpeakerTurn
+from trading_intelligence.database.models.speaker import (
+    SpeakerProfile,
+    SpeakerProfileVersion,
+    SpeakerTurn,
+)
 from trading_intelligence.database.session import get_db
 from trading_intelligence.api.routes import require_zone_reviewer
 from trading_intelligence.learning.speaker_identity import SpeakerIdentityError
@@ -88,6 +92,27 @@ def get_speaker_profile(speaker_id: str, session: Session = Depends(get_db)) -> 
     if profile is None:
         raise HTTPException(status_code=404, detail="Speaker profile not found.")
     return _profile_dict(profile)
+
+
+@router.get("/speakers/{speaker_id}/versions")
+def list_speaker_profile_versions(
+    speaker_id: str, session: Session = Depends(get_db)
+) -> list[dict]:
+    if session.get(SpeakerProfile, speaker_id) is None:
+        raise HTTPException(status_code=404, detail="Speaker profile not found.")
+    versions = session.scalars(
+        select(SpeakerProfileVersion)
+        .where(SpeakerProfileVersion.speaker_id == speaker_id)
+        .order_by(SpeakerProfileVersion.version_number)
+    ).all()
+    return [
+        {
+            "version_number": item.version_number,
+            "profile": item.profile_json,
+            "created_at": item.created_at.isoformat(),
+        }
+        for item in versions
+    ]
 
 
 @router.get("/videos/{video_id}/speakers")

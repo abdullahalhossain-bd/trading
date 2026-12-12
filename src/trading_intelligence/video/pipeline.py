@@ -1587,7 +1587,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         "definition_learning",
                         {
                             "analysis_sha256": definition_records[0]["sha256"],
-                            "engine_version": "definition-learning-v1",
+                            "engine_version": "definition-learning-v2",
                         },
                     )
                 )

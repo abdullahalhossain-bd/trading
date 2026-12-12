@@ -81,6 +81,7 @@ def test_attach_human_corrections_ignores_non_correction_reviews():
         "pipeline_version": "video-pipeline-v1",
         "correction_count": 0,
         "status": "no_corrections",
+        "source_archive_path": None,
     }
 
 

@@ -171,7 +171,7 @@ def test_interpreter_resumes_completed_chunks_without_calling_ollama(
             event = {"message": {"content": '{"hypotheses":[]}'}, "done": True,
                      "done_reason": "stop", "eval_count": 1,
                      "eval_duration": 1_000_000_000}
-            yield (json.dumps(event) + "\\n").encode("utf-8")
+            yield json.dumps(event).encode("utf-8")
 
     def fake_urlopen(request, timeout):
         calls.append(request)

@@ -48,6 +48,7 @@ from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
 from trading_intelligence.video.zone_evidence import (
+    archive_zone_evidence,
     attach_human_corrections,
     build_zone_evidence_document,
 )
@@ -1108,6 +1109,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
     pipeline_started = perf_counter()
     current_stage: str | None = None
     pipeline_version = "manual-run"
+    reanalysis_source_evidence_sha256: str | None = None
 
     if job_id is not None:
         from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
@@ -1117,6 +1119,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if job is None or job.video_id != video_id:
                 raise ValueError("Video processing job does not match the requested video.")
             pipeline_version = job.pipeline_version
+            if (job.result_json or {}).get("job_kind") == "zone_correction_reanalysis":
+                reanalysis_source_evidence_sha256 = (job.result_json or {}).get(
+                    "source_evidence_sha256"
+                )
 
     def begin_stage_if_needed(
         stage_name: str, inputs: dict[str, Any]
@@ -1175,6 +1181,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video.sha256 and not storage.verify_integrity(video.storage_uri, video.sha256):
                 raise VideoIntegrityError(
                     "Stored original video checksum does not match its ingestion record."
+                )
+            if reanalysis_source_evidence_sha256 is not None:
+                source_evidence_path = (
+                    storage.root / "processed" / f"video_{video_id}" / "zone_evidence.json"
+                )
+                archive_zone_evidence(
+                    source_evidence_path,
+                    source_evidence_path.parent / "versions",
+                    expected_sha256=reanalysis_source_evidence_sha256,
                 )
             storage.ensure_available_space()
             _progress(session, video_id, "processing", "probe", completed)

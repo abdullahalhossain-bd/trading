@@ -334,12 +334,20 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
         record["review_history"] = history
         record["latest_review"] = history[-1] if history else None
         if history:
-            decision = history[-1]["decision"]
-            record["review_status"] = {
-                "approved": "human_approved",
-                "rejected": "human_rejected",
-                "corrected": "correction_reanalysis_queued",
-            }.get(decision, "pending_review")
+            latest_review = history[-1]
+            decision = latest_review["decision"]
+            if decision == "corrected":
+                record["review_status"] = {
+                    "queued": "correction_reanalysis_queued",
+                    "running": "correction_reanalysis_running",
+                    "completed": "correction_reprocessed_needs_approval",
+                    "failed": "correction_reanalysis_failed",
+                }.get(latest_review.get("reanalysis_status"), "correction_reanalysis_queued")
+            else:
+                record["review_status"] = {
+                    "approved": "human_approved",
+                    "rejected": "human_rejected",
+                }.get(decision, "pending_review")
     return document
 
 

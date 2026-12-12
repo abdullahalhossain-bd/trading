@@ -1974,11 +1974,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 if isinstance(transcript_relative, str)
                 else None
             )
-            market_mapping = (
-                learning_metadata.get("market_time_mapping")
-                or ledger_data.get("market_time_mapping")
-                or {}
-            )
+            market_mapping = learning_metadata.get("market_time_mapping")
+            if not isinstance(market_mapping, dict):
+                market_mapping = ledger_data.get("market_clock_calibration") or {}
+            if not isinstance(market_mapping, dict):
+                market_mapping = {}
             symbol, timeframe, _scale_signature = _zone_memory_context(video_id)
 
         transcript_sha = None

@@ -189,6 +189,7 @@ def learn_definitions_from_analysis(
         }
         definition_hash = _stable_hash(definition_payload)
         source_speaker_ids: set[str] = set()
+        matched_speaker_count = 0
         for evidence_item in evidence_items:
             start_value = evidence_item["start_ms"]
             end_value = evidence_item["end_ms"]
@@ -202,7 +203,12 @@ def learn_definitions_from_analysis(
                 )
                 if matched_speaker:
                     source_speaker_ids.add(matched_speaker)
-        source_speaker_id = next(iter(source_speaker_ids)) if len(source_speaker_ids) == 1 else None
+                    matched_speaker_count += 1
+        source_speaker_id = (
+            next(iter(source_speaker_ids))
+            if len(source_speaker_ids) == 1 and matched_speaker_count == len(evidence_items)
+            else None
+        )
         existing = session.scalar(
             select(DefinitionCandidate).where(
                 DefinitionCandidate.concept_key == concept_key,

@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import median
-from typing import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 TIMEFRAME_SECONDS: dict[str, int] = {
     "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,
@@ -19,7 +19,11 @@ TIMEFRAME_SECONDS: dict[str, int] = {
 
 
 def _utc(value: datetime | str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+    parsed = (
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if isinstance(value, str)
+        else value
+    )
     if parsed.tzinfo is None:
         raise ValueError("Candle timestamps must be timezone-aware.")
     return parsed.astimezone(UTC)
@@ -73,7 +77,7 @@ def validate_candles(
     ordered = stamps == sorted(stamps)
     unique_sorted = sorted(set(stamps))
     gaps: list[dict[str, object]] = []
-    for previous, current in zip(unique_sorted, unique_sorted[1:]):
+    for previous, current in zip(unique_sorted, unique_sorted[1:], strict=False):
         delta = (current - previous).total_seconds()
         if delta > interval and delta % interval == 0:
             missing = []

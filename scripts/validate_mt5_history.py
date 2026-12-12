@@ -15,33 +15,60 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Read-only Exness MT5 historical candle quality audit."
     )
-    parser.add_argument("--broker", required=True, help="Expected connected MT5 server.")
+    parser.add_argument(
+        "--broker",
+        required=True,
+        help="Expected connected MT5 server.",
+    )
     parser.add_argument("--symbols", default=DEFAULT_SYMBOLS)
     parser.add_argument("--timeframes", default=DEFAULT_TIMEFRAMES)
     parser.add_argument("--count", type=int, default=500)
+
     args = parser.parse_args()
+
     if not 1 <= args.count <= 5000:
         raise SystemExit("--count must be between 1 and 5000.")
+
     symbols = [value.strip() for value in args.symbols.split(",") if value.strip()]
     timeframes = [value.strip().upper() for value in args.timeframes.split(",") if value.strip()]
+
     if not symbols or not timeframes:
         raise SystemExit("At least one symbol and timeframe is required.")
 
     adapter = MetaTrader5Adapter()
     reports = []
+
     try:
         connection = adapter.connect()
+
         if connection["broker"] != args.broker:
             raise SystemExit(
-                f"Connected server {connection['broker']!r} does not match --broker {args.broker!r}."
+                f"Connected server {connection['broker']!r} does not match "
+                f"--broker {args.broker!r}."
             )
+
         for symbol in symbols:
             for timeframe in timeframes:
-                candles = adapter.candles(symbol, timeframe, args.count, include_current=False)
-                report = validate_candles(
-                    candles, timeframe=timeframe, requested_count=args.count
+                candles = adapter.candles(
+                    symbol,
+                    timeframe,
+                    args.count,
+                    include_current=False,
                 )
-                reports.append({"symbol": symbol, **report})
+
+                report = validate_candles(
+                    candles,
+                    timeframe=timeframe,
+                    requested_count=args.count,
+                )
+
+                reports.append(
+                    {
+                        "symbol": symbol,
+                        **report,
+                    }
+                )
+
     finally:
         adapter.close()
 
@@ -52,11 +79,14 @@ def main() -> None:
         "requested_count_per_series": args.count,
         "series": reports,
         "overall_status": (
-            "success" if reports and all(item["status"] == "valid" for item in reports)
+            "success"
+            if reports and all(item["status"] == "valid" for item in reports)
             else "needs_attention"
         ),
     }
+
     print(json.dumps(output, indent=2))
+
     if output["overall_status"] != "success":
         raise SystemExit(1)
 

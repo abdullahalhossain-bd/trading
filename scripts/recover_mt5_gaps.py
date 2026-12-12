@@ -48,20 +48,23 @@ def main() -> None:
                 rows = adapter.candles_range(symbol, timeframe, args.start, args.end)
                 interval = TIMEFRAME_SECONDS[timeframe]
                 rows = [
-                    row for row in rows
+                    row
+                    for row in rows
                     if datetime.fromisoformat(row["timestamp"]).timestamp() + interval
                     <= datetime.now(UTC).timestamp()
                 ]
                 with get_session_factory()() as session:
                     saved = MarketCandleRepository(session, broker=args.broker).upsert_many(rows)
-                summary.append({
-                    "symbol": symbol,
-                    "timeframe": timeframe,
-                    "fetched": len(rows),
-                    "upserted": saved,
-                    "start": args.start.isoformat(),
-                    "end": args.end.isoformat(),
-                })
+                summary.append(
+                    {
+                        "symbol": symbol,
+                        "timeframe": timeframe,
+                        "fetched": len(rows),
+                        "upserted": saved,
+                        "start": args.start.isoformat(),
+                        "end": args.end.isoformat(),
+                    }
+                )
     finally:
         adapter.close()
     print({"broker": args.broker, "read_only": True, "recovery": summary})

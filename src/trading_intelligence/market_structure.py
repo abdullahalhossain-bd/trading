@@ -26,9 +26,16 @@ def _parse_timestamp(value: Any, index: int) -> datetime:
 
 
 def _detect_structure_breaks(
-    candles: list[dict[str, Any]], pivots: list[dict[str, Any]], *, break_basis: str = "candle_close"
+    candles: list[dict[str, Any]],
+    pivots: list[dict[str, Any]],
+    *,
+    break_basis: str = "candle_close",
+    bos_break_basis: str | None = None,
+    choch_break_basis: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Detect BOS/CHoCH using the selected close- or wick-based break basis."""
+    """Detect BOS and CHoCH with independently configurable confirmation bases."""
+    bos_basis = bos_break_basis or break_basis
+    choch_basis = choch_break_basis or break_basis
     pivots_by_confirmation: dict[int, list[dict[str, Any]]] = {}
     for pivot in pivots:
         pivots_by_confirmation.setdefault(pivot["confirmed_at_index"], []).append(pivot)
@@ -44,15 +51,21 @@ def _detect_structure_breaks(
 
         high_pivot = active_levels["high"]
         low_pivot = active_levels["low"]
+        bullish_event_type = "BOS" if trend is None or trend == "bullish" else "CHoCH"
+        bearish_event_type = "BOS" if trend is None or trend == "bearish" else "CHoCH"
+        bullish_basis = bos_basis if bullish_event_type == "BOS" else choch_basis
+        bearish_basis = bos_basis if bearish_event_type == "BOS" else choch_basis
+        bullish_price = candle["close"] if bullish_basis == "candle_close" else candle["high"]
+        bearish_price = candle["close"] if bearish_basis == "candle_close" else candle["low"]
         bullish_break = (
             high_pivot is not None
             and ("high", high_pivot["pivot_index"]) not in consumed_pivots
-            and (candle["close"] if break_basis == "candle_close" else candle["high"]) > high_pivot["price"]
+            and bullish_price > high_pivot["price"]
         )
         bearish_break = (
             low_pivot is not None
             and ("low", low_pivot["pivot_index"]) not in consumed_pivots
-            and (candle["close"] if break_basis == "candle_close" else candle["low"]) < low_pivot["price"]
+            and bearish_price < low_pivot["price"]
         )
 
         if not bullish_break and not bearish_break:
@@ -76,6 +89,7 @@ def _detect_structure_breaks(
         direction = "bullish" if bullish_break else "bearish"
         pivot = high_pivot if bullish_break else low_pivot
         event_type = "BOS" if trend is None or trend == direction else "CHoCH"
+        event_basis = bos_basis if event_type == "BOS" else choch_basis
         events.append(
             {
                 "event_type": event_type,
@@ -88,8 +102,8 @@ def _detect_structure_breaks(
                 "pivot_confirmation_index": pivot["confirmed_at_index"],
                 "pivot_confirmation_timestamp": pivot["confirmation_timestamp"],
                 "bars_after_pivot_confirmation": index - pivot["confirmed_at_index"],
-                "break_basis": break_basis,
-                "status": "confirmed_close_break" if break_basis == "candle_close" else "wick_basis_triggered",
+                "break_basis": event_basis,
+                "status": "confirmed_close_break" if event_basis == "candle_close" else "wick_basis_triggered",
                 "interpretation_status": "ohlc_derived_unverified",
             }
         )
@@ -484,6 +498,8 @@ def analyze_market_structure(
     left_bars: int = 2,
     right_bars: int = 2,
     break_basis: str = "candle_close",
+    bos_break_basis: str | None = None,
+    choch_break_basis: str | None = None,
     equal_tolerance_price: float = 0.0,
     min_fvg_gap_price: float = 0.0,
     liquidity_sweep_buffer_price: float = 0.0,
@@ -527,6 +543,12 @@ def analyze_market_structure(
             raise ValueError(f"{name} must be a finite number.")
     if break_basis not in {"candle_close", "wick"}:
         raise ValueError("break_basis must be candle_close or wick.")
+    for name, value in (
+        ("bos_break_basis", bos_break_basis),
+        ("choch_break_basis", choch_break_basis),
+    ):
+        if value is not None and value not in {"candle_close", "wick"}:
+            raise ValueError(f"{name} must be candle_close or wick.")
     if len(candles) < left_bars + right_bars + 1:
         raise ValueError("Not enough candles for the selected left_bars/right_bars.")
     if len(candles) > 10000:
@@ -654,7 +676,13 @@ def analyze_market_structure(
     else:
         bias = "mixed_or_insufficient_structure"
 
-    structure_breaks = _detect_structure_breaks(normalized, pivots, break_basis=break_basis)
+    structure_breaks = _detect_structure_breaks(
+        normalized,
+        pivots,
+        break_basis=break_basis,
+        bos_break_basis=bos_break_basis,
+        choch_break_basis=choch_break_basis,
+    )
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
     order_blocks = _detect_order_blocks(normalized, structure_breaks)
     liquidity_pools, liquidity_sweeps = _detect_liquidity_pools_and_sweeps(
@@ -691,6 +719,8 @@ def analyze_market_structure(
             "left_bars": left_bars,
             "right_bars": right_bars,
             "break_basis": break_basis,
+            "bos_break_basis": bos_break_basis or break_basis,
+            "choch_break_basis": choch_break_basis or break_basis,
             "equal_tolerance_price": equal_tolerance_price,
             "min_fvg_gap_price": min_fvg_gap_price,
             "liquidity_sweep_buffer_price": liquidity_sweep_buffer_price,

@@ -16,7 +16,7 @@ def build_market_structure_map(
     nodes: list[dict[str, Any]] = []
     for pivot in pivots:
         pivot_index = pivot["pivot_index"]
-        pivot_id = f'pivot:{pivot["pivot_type"]}:{pivot_index}'
+        pivot_id = f"pivot:{pivot['pivot_type']}:{pivot_index}"
         pivot_by_index[pivot_index] = pivot
         nodes.append(
             {

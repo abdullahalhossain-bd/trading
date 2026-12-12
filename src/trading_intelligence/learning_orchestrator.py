@@ -28,6 +28,10 @@ from trading_intelligence.learning.trader_behavioral_playbook import (
     extract_behavioral_playbook,
     merge_playbooks,
 )
+from trading_intelligence.learning.trader_thinking_engine import (
+    extract_decision_observations,
+    reconstruct_decision_profile,
+)
 from trading_intelligence.power_of_three_amd import detect_po3_amd
 from trading_intelligence.protected_levels import analyze_protected_levels
 from trading_intelligence.strategy_registry import StrategyRegistry
@@ -66,6 +70,22 @@ def run_full_video_learning_pipeline(
     segments = [TranscriptSegment(**item) for item in transcript_segments]
     rules = process_transcript(segments)
     turns = [TranscriptTurn(**item) for item in transcript_segments]
+    decision_observations = extract_decision_observations(
+        trader_id=speaker_id,
+        video_id=video_id,
+        market=symbol,
+        timeframe=timeframe,
+        turns=turns,
+    )
+    decision_profile = (
+        reconstruct_decision_profile(decision_observations)
+        if decision_observations
+        else {
+            "trader_id": speaker_id,
+            "status": "insufficient_explicit_decision_evidence",
+            "live_execution_enabled": False,
+        }
+    )
     extracted_playbook = extract_behavioral_playbook(
         speaker_id=speaker_id, video_id=video_id, turns=turns
     )
@@ -183,7 +203,8 @@ def run_full_video_learning_pipeline(
         "speaker_id": speaker_id,
         "symbol": symbol,
         "timeframe": timeframe,
-        "playbook": asdict(playbook),\n        "decision_profile": decision_profile,
+        "playbook": asdict(playbook),
+        "decision_profile": decision_profile,
         "transcript_rules": [asdict(rule) for rule in rules],
         "smc_summary": {
             "current_trend": protected["current_trend"],

@@ -83,3 +83,15 @@ def test_definition_extraction_joins_adjacent_asr_segments():
     assert evidence["start_ms"] == 1000
     assert evidence["end_ms"] == 3000
     assert "closes above the previous swing high" in evidence["quote"]
+
+def test_definition_extraction_does_not_join_distant_unrelated_segments():
+    result = extract_definition_observations(
+        [
+            {"start_ms": 1000, "end_ms": 1500, "text": "This is what I call BOS."},
+            {"start_ms": 12000, "end_ms": 14000, "text": "The candle closes above the previous swing high."},
+        ],
+        video_id=13,
+    )
+
+    assert result["concepts"] == {}
+    assert result["ignored_bare_mentions"] == 1

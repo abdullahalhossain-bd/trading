@@ -64,6 +64,7 @@ def calibrate_video_market_clock(
 
     points: list[dict[str, Any]] = []
     seen_video_times: set[int] = set()
+    seen_source_ids: set[str] = set()
     for index, anchor in enumerate(anchors):
         if not isinstance(anchor, dict):
             raise MarketClockCalibrationError(f"Anchor {index} must be an object.")
@@ -80,6 +81,9 @@ def calibrate_video_market_clock(
         source_id = anchor.get("source_id")
         if not isinstance(source_id, str) or not source_id.strip():
             raise MarketClockCalibrationError(f"Verified anchor {index} needs a source_id.")
+        if source_id in seen_source_ids:
+            raise MarketClockCalibrationError("Verified anchors contain duplicate source IDs.")
+        seen_source_ids.add(source_id)
         points.append(
             {
                 "video_ms": video_ms,

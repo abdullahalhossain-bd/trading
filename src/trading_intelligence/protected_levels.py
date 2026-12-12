@@ -30,9 +30,7 @@ def _validate_candles(candles: list[dict[str, Any]]) -> None:
         raise ValueError("candles must not be empty.")
     for index, candle in enumerate(candles):
         try:
-            values = {
-                key: float(candle[key]) for key in ("open", "high", "low", "close")
-            }
+            values = {key: float(candle[key]) for key in ("open", "high", "low", "close")}
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"candle {index} must contain numeric OHLC values.") from exc
         if not all(isfinite(value) for value in values.values()):

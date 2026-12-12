@@ -163,11 +163,7 @@ def is_trade_aligned_with_premium_discount(
         levels,
         eq_tolerance_pct=eq_tolerance_pct,
     )
-    aligned = (
-        evaluation.high_probability_buy
-        if action == "BUY"
-        else evaluation.high_probability_sell
-    )
+    aligned = evaluation.high_probability_buy if action == "BUY" else evaluation.high_probability_sell
     if require_ote:
         aligned = aligned and evaluation.in_ote
     return aligned, evaluation

@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from trading_intelligence.protected_levels import analyze_protected_levels
 
+
 IDMKind = Literal["BULLISH_IDM", "BEARISH_IDM"]
 SweepType = Literal["WICK_SWEEP", "BODY_BREAK", "UNSWEPT"]
 
@@ -18,9 +19,13 @@ def _find_internal_pivots(
         window = candles[index - left : index + right + 1]
         high = float(candles[index]["high"])
         low = float(candles[index]["low"])
-        if sum(float(item["high"]) == high for item in window) == 1:
+        if high == max(float(item["high"]) for item in window) and sum(
+            float(item["high"]) == high for item in window
+        ) == 1:
             highs[index + right] = (index, high)
-        if sum(float(item["low"]) == low for item in window) == 1:
+        if low == min(float(item["low"]) for item in window) and sum(
+            float(item["low"]) == low for item in window
+        ) == 1:
             lows[index + right] = (index, low)
     return highs, lows
 
@@ -36,7 +41,9 @@ def _sweep_for_candidate(
             )
             return index, sweep_type
         if kind == "BEARISH_IDM" and float(candle["high"]) > price:
-            sweep_type = "WICK_SWEEP" if float(candle["close"]) <= price else "BODY_BREAK"
+            sweep_type = (
+                "WICK_SWEEP" if float(candle["close"]) <= price else "BODY_BREAK"
+            )
             return index, sweep_type
     return None
 
@@ -66,8 +73,12 @@ def detect_inducement(
         raise ValueError("All swing and internal pivot parameters must be at least 1.")
 
     # Reuse the same external BOS and protected-level rules to avoid drift.
-    protected = analyze_protected_levels(candles, left_bars=swing_left, right_bars=swing_right)
-    internal_highs, internal_lows = _find_internal_pivots(candles, internal_left, internal_right)
+    protected = analyze_protected_levels(
+        candles, left_bars=swing_left, right_bars=swing_right
+    )
+    internal_highs, internal_lows = _find_internal_pivots(
+        candles, internal_left, internal_right
+    )
     bos_by_index = {event["index"]: event for event in protected["bos_events"]}
     shifts_by_index: dict[int, list[dict[str, Any]]] = {}
     for event in protected["trend_shifts"]:
@@ -81,9 +92,8 @@ def detect_inducement(
     def finalize_unswept() -> None:
         nonlocal active_idm
         if active_idm is not None:
-            results.append(
-                {**active_idm, "swept": False, "sweep_index": None, "sweep_type": "UNSWEPT"}
-            )
+            results.append({**active_idm, "swept": False, "sweep_index": None,
+                            "sweep_type": "UNSWEPT"})
             active_idm = None
 
     for index, candle in enumerate(candles):
@@ -91,11 +101,7 @@ def detect_inducement(
         if index in shifts_by_index:
             finalize_unswept()
             active_bos = None
-            trend = (
-                "BEARISH"
-                if shifts_by_index[index][-1]["direction"] == "BEARISH_SHIFT"
-                else "BULLISH"
-            )
+            trend = "BEARISH" if shifts_by_index[index][-1]["direction"] == "BEARISH_SHIFT" else "BULLISH"
 
         # New BOS starts a new IDM search and retires any prior candidate.
         if index in bos_by_index:
@@ -111,15 +117,13 @@ def detect_inducement(
             )
             if sweep is not None:
                 sweep_index, sweep_type = sweep
-                results.append(
-                    {
-                        **active_idm,
-                        "swept": True,
-                        "sweep_index": sweep_index,
-                        "sweep_timestamp": candles[sweep_index]["timestamp"],
-                        "sweep_type": sweep_type,
-                    }
-                )
+                results.append({
+                    **active_idm,
+                    "swept": True,
+                    "sweep_index": sweep_index,
+                    "sweep_timestamp": candles[sweep_index]["timestamp"],
+                    "sweep_type": sweep_type,
+                })
                 active_idm = None
 
         if active_bos is None or active_idm is not None:
@@ -162,18 +166,18 @@ def detect_inducement(
         }
         # A pivot can be swept during its right-bar confirmation window.
         # Report the earliest sweep, but only publish it at confirmation time.
-        sweep = _sweep_for_candidate(candles, kind, price, pivot_index + 1, index)
+        sweep = _sweep_for_candidate(
+            candles, kind, price, pivot_index + 1, index
+        )
         if sweep is not None:
             sweep_index, sweep_type = sweep
-            results.append(
-                {
-                    **candidate,
-                    "swept": True,
-                    "sweep_index": sweep_index,
-                    "sweep_timestamp": candles[sweep_index]["timestamp"],
-                    "sweep_type": sweep_type,
-                }
-            )
+            results.append({
+                **candidate,
+                "swept": True,
+                "sweep_index": sweep_index,
+                "sweep_timestamp": candles[sweep_index]["timestamp"],
+                "sweep_type": sweep_type,
+            })
         else:
             active_idm = candidate
 

@@ -97,7 +97,6 @@ def _validate_chunk_hypotheses(
     return valid, True, invalid_quotes
 
 
-
 def _classify_hypothesis_quality(hypothesis: dict[str, Any], source_text: str) -> dict[str, Any]:
     """Apply conservative deterministic triage; this is not semantic verification."""
     text = source_text.casefold()
@@ -249,6 +248,7 @@ def _read_checkpoint(path: Path, identity: str) -> list[dict[str, Any]]:
     ):
         return []
     return payload["chunks"]
+
 
 def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
     return (

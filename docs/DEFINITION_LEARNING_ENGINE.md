@@ -28,7 +28,7 @@ The `definition_learning` stage runs after transcript analysis. It reads the ana
 
 It persists immutable candidate versions and evidence/example rows. When a nearby persisted `chart_viewport_shift_candidate` exists, its event ID is attached as a temporal visual anchor only; this is not treated as chart confirmation or ground truth. Reprocessing the same source is idempotent. A change in evidence creates a new candidate version. Bare mentions are counted as ignored mentions and do not create candidates.
 
-Speaker attribution is attached only when a persisted diarization turn overlaps the transcript segment. Speaker labels remain recording-local. Candidates are source-video scoped by default. Explicit cross-video consolidation is available only when all source candidates share one verified, cross-video-link-enabled speaker profile. It preserves disagreements as conflicts and creates a new research-only version; it never auto-approves the synthesis.
+Speaker attribution is attached only when every evidence segment overlaps exactly one unambiguous persisted diarization speaker. Ambiguous or missing overlaps remain unattributed. Speaker labels remain recording-local. Candidates are source-video scoped by default. Explicit cross-video consolidation is available only when all source candidates share one verified, cross-video-link-enabled speaker profile. It preserves disagreements as conflicts and creates a new research-only version; it never auto-approves the synthesis.
 
 ## Database
 

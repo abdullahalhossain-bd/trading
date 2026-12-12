@@ -1582,6 +1582,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             visual = []
             ocr = []
             for event in events:
+                if event.event_type == "zone_human_review":
+                    continue
                 item = {
                     "timestamp_ms": event.timestamp_ms,
                     "end_ms": event.end_timestamp_ms,

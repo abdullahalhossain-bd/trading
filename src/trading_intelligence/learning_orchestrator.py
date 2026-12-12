@@ -18,7 +18,7 @@ from trading_intelligence.ifvg_and_bpr import (
     detect_inversion_fvgs,
 )
 from trading_intelligence.inducement_detector import detect_inducement
-from trading_intelligence.learning.trader_behavioral_playbook import (
+from trading_intelligence.learning.trader_thinking_engine import (\n    extract_decision_observations,\n    reconstruct_decision_profile,\n)\nfrom trading_intelligence.learning.trader_behavioral_playbook import (
     TraderBehavioralPlaybook,
     TranscriptTurn,
     extract_behavioral_playbook,

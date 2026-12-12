@@ -39,6 +39,8 @@ class MarketStructureRequest(BaseModel):
     displacement_min_body_ratio: float = Field(default=0.65, gt=0.0, le=1.0)
     displacement_close_location_threshold: float = Field(default=0.75, ge=0.5, le=1.0)
     inducement_max_bars: int = Field(default=20, ge=1, le=500)
+    definition_id: int | None = Field(default=None, ge=1)
+    apply_approved_definition: bool = False
     major_mss_left: int = Field(default=6, ge=1, le=100)
     major_mss_right: int = Field(default=6, ge=1, le=100)
     minor_mss_left: int = Field(default=2, ge=1, le=100)

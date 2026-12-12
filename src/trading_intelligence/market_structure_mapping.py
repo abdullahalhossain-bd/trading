@@ -40,9 +40,9 @@ def build_market_structure_map(
         legs.append(
             {
                 "from_pivot_id": (
-                    f'pivot:{previous["pivot_type"]}:{previous["pivot_index"]}'
+                    f"pivot:{previous['pivot_type']}:{previous['pivot_index']}"
                 ),
-                "to_pivot_id": f'pivot:{current["pivot_type"]}:{current["pivot_index"]}',
+                "to_pivot_id": f"pivot:{current['pivot_type']}:{current['pivot_index']}",
                 "from_index": previous["pivot_index"],
                 "to_index": current["pivot_index"],
                 "from_price": previous["price"],

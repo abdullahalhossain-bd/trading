@@ -273,8 +273,18 @@ def test_interpreter_retries_only_failed_chunks_after_interruption(tmp_path, mon
 
 def test_full_coverage_preserves_original_order_and_reports_timestamp_anomalies() -> None:
     segments = [
-        {"segment_index": 322, "start_ms": 2_419_650, "end_ms": 2_420_000, "text": "later source item"},
-        {"segment_index": 323, "start_ms": 2_400_000, "end_ms": 2_420_140, "text": "earlier timestamp"},
+        {
+            "segment_index": 322,
+            "start_ms": 2_419_650,
+            "end_ms": 2_420_000,
+            "text": "later source item",
+        },
+        {
+            "segment_index": 323,
+            "start_ms": 2_400_000,
+            "end_ms": 2_420_140,
+            "text": "earlier timestamp",
+        },
         {"segment_index": 324, "start_ms": 2_420_200, "end_ms": 2_420_500, "text": "next item"},
     ]
     original_timestamps = [(item["start_ms"], item["end_ms"]) for item in segments]

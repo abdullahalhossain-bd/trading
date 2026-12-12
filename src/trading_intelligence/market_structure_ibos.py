@@ -152,10 +152,20 @@ def detect_internal_bos(
             continue
 
         candidates = (
-            (int_high, "BULLISH_IBOS", close > int_high["price"] if int_high else False,
-             high > int_high["price"] if int_high else False, broken_highs),
-            (int_low, "BEARISH_IBOS", close < int_low["price"] if int_low else False,
-             low < int_low["price"] if int_low else False, broken_lows),
+            (
+                int_high,
+                "BULLISH_IBOS",
+                close > int_high["price"] if int_high else False,
+                high > int_high["price"] if int_high else False,
+                broken_highs,
+            ),
+            (
+                int_low,
+                "BEARISH_IBOS",
+                close < int_low["price"] if int_low else False,
+                low < int_low["price"] if int_low else False,
+                broken_lows,
+            ),
         )
         for pivot, direction, close_break, wick_break, broken in candidates:
             if pivot is None or pivot["index"] in broken:

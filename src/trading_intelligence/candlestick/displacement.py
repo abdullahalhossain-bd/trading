@@ -1,4 +1,5 @@
 """Large-body ATR displacement detector."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

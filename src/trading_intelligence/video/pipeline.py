@@ -1807,6 +1807,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 ocr_observations=ocr,
                 speech_segments=speech,
             )
+            revoked_clock_anchor_ids = {
+                str((event.payload or {}).get("source_id"))
+                for event in events
+                if event.event_type == "market_clock_anchor_revoked"
+            }
             clock_anchors = [
                 {
                     "video_timestamp_ms": event.timestamp_ms,
@@ -1816,6 +1821,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 }
                 for event in events
                 if event.event_type == "market_clock_anchor_verified"
+                and str((event.payload or {}).get("source_id"))
+                not in revoked_clock_anchor_ids
             ]
             try:
                 ledger = enrich_observation_ledger_with_market_clock(

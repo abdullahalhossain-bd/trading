@@ -75,10 +75,10 @@ def test_definition_approval_requires_authenticated_human_and_passed_validation(
     try:
         monkeypatch.setattr(definition_routes, "require_zone_reviewer", lambda _token: "reviewer")
         examples = [
-            ValidationExampleInput(detected=True, ground_truth=True, sample_id=f"p{i}")
+            ValidationExampleInput(detected=True, ground_truth=True, sample_id=f"p{i}", timeframe="H1", trend_context="bullish")
             for i in range(15)
         ] + [
-            ValidationExampleInput(detected=False, ground_truth=False, sample_id=f"n{i}")
+            ValidationExampleInput(detected=False, ground_truth=False, sample_id=f"n{i}", timeframe="H1", trend_context="bullish")
             for i in range(15)
         ]
         validation = validate_definition_candidate(

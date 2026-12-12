@@ -325,6 +325,18 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             assert record["latest_review"]["source_evidence_sha256"]
             assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
 
+            reanalysis_job.status = "completed"
+            session.flush()
+            completed_reanalysis = get_video_zone_evidence(video.id, session)
+            assert (
+                completed_reanalysis["records"][0]["review_status"]
+                == "correction_reprocessed_needs_approval"
+            )
+            assert (
+                completed_reanalysis["records"][0]["latest_review"]["reanalysis_status"]
+                == "completed"
+            )
+
             approved = review_video_zone_evidence(
                 video.id,
                 zone_id,

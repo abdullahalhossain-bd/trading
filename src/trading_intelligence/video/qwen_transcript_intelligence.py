@@ -7,9 +7,9 @@ import json
 import os
 import tempfile
 import time
-from pathlib import Path
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 
@@ -143,7 +143,8 @@ def _classify_hypothesis_quality(
     elif uncertainty.startswith("high") or not has_trading_term:
         quality, reason = "abstain", "unclear_or_unsubstantiated_trading_context"
     else:
-        quality, reason = "candidate", "trading_terms_present_requires_visual_and_market_verification"
+        quality = "candidate"
+        reason = "trading_terms_present_requires_visual_and_market_verification"
     return {**hypothesis, "quality_status": quality, "quality_reason": reason}
 
 
@@ -381,7 +382,11 @@ def interpret_transcript_with_ollama(
                     }))
                     resumed_chunk_count += 1
                     for hypothesis in chunk_hypotheses:
-                        key = (hypothesis["segment_index"], hypothesis["topic"].casefold().strip(), hypothesis["evidence_quote"])
+                        key = (
+                            hypothesis["segment_index"],
+                            hypothesis["topic"].casefold().strip(),
+                            hypothesis["evidence_quote"],
+                        )
                         if key not in dedup_keys:
                             dedup_keys.add(key)
                             all_hypotheses.append(hypothesis)

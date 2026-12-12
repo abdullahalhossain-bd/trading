@@ -53,9 +53,7 @@ def test_cross_video_contradiction_flags_review() -> None:
     report, updated_kb = run_auto_self_learning_step(
         video_id=11,
         speaker_id="mentor_1",
-        candidate_rules=[
-            {"rule_id": "r3", "concept": "MSS", "rule_signature": "wick_only_break"}
-        ],
+        candidate_rules=[{"rule_id": "r3", "concept": "MSS", "rule_signature": "wick_only_break"}],
         reconciliation_correct=8,
         reconciliation_total=10,
         backtest=BacktestSummary(

@@ -68,14 +68,10 @@ def test_definition_candidates_persist_evidence_examples_and_versions_idempotent
             assert candidate.status == "research_candidate"
             assert candidate.version_number == 1
             evidence = session.scalars(
-                select(DefinitionEvidence).where(
-                    DefinitionEvidence.definition_id == candidate_id
-                )
+                select(DefinitionEvidence).where(DefinitionEvidence.definition_id == candidate_id)
             ).all()
             examples = session.scalars(
-                select(DefinitionExample).where(
-                    DefinitionExample.definition_id == candidate_id
-                )
+                select(DefinitionExample).where(DefinitionExample.definition_id == candidate_id)
             ).all()
             assert len(evidence) == 2
             assert {item.label for item in examples} == {"positive", "negative"}
@@ -86,18 +82,26 @@ def test_definition_candidates_persist_evidence_examples_and_versions_idempotent
             )
             session.commit()
             assert repeated["candidates"][0]["definition_id"] == candidate_id
-            assert session.scalars(
-                select(DefinitionEvidence).where(
-                    DefinitionEvidence.definition_id == candidate_id
+            assert (
+                session.scalars(
+                    select(DefinitionEvidence).where(
+                        DefinitionEvidence.definition_id == candidate_id
+                    )
                 )
-            ).all().__len__() == 2
+                .all()
+                .__len__()
+                == 2
+            )
 
             changed_document = {
-                "segments": first_document["segments"] + [{
-                    "start_ms": 5000,
-                    "end_ms": 6200,
-                    "text": "On M15, BOS requires a candle close above the previous swing high in bullish trend.",
-                }]
+                "segments": first_document["segments"]
+                + [
+                    {
+                        "start_ms": 5000,
+                        "end_ms": 6200,
+                        "text": "On M15, BOS requires a candle close above the previous swing high in bullish trend.",
+                    }
+                ]
             }
             changed = learn_definitions_from_analysis(
                 session, video_id=video.id, analysis_document=changed_document

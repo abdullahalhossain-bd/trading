@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -78,4 +80,4 @@ class SpeakerProfileVersion(Base):
     )
     version_number: Mapped[int] = mapped_column(nullable=False)
     profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

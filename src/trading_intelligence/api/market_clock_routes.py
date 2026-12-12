@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -101,7 +101,7 @@ def get_market_clock_calibration(
     session: Session = Depends(get_db),
     max_drift_ppm: float = 2_000,
     max_residual_ms: float = 1_500,
-    video_timestamp_ms: int | None = Query(default=None, ge=0),
+    video_timestamp_ms: int | None = None,
 ) -> dict:
     """Return a reproducible calibration and optionally map one frame timestamp."""
     if session.get(Video, video_id) is None:

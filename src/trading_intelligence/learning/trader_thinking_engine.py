@@ -3,6 +3,7 @@
 Only explicitly supplied observations are reconstructed. Conflicts remain visible;
 this module never silently resolves contradictory rules or invents missing steps.
 """
+
 from __future__ import annotations
 
 import re
@@ -70,9 +71,6 @@ def _validate(observations: list[DecisionObservation]) -> None:
         if item.exception_for is not None and not item.exception_for.strip():
             raise ValueError(f"observations[{index}].exception_for must be non-empty")
 
-
-
-
 _STAGE_PATTERNS = {
     "MARKET_CONTEXT": re.compile(r"\b(context|daily bias|higher timeframe|htf)\b", re.I),
     "BIAS": re.compile(r"\b(bullish bias|bearish bias|directional bias|market bias)\b", re.I),
@@ -131,9 +129,12 @@ def extract_decision_observations(
         if not text:
             continue
         decision = (
-            "REJECT" if _REJECT.search(text)
-            else "TAKE" if _TAKE.search(text)
-            else "CONDITION" if _CONDITION.search(text)
+            "REJECT"
+            if _REJECT.search(text)
+            else "TAKE"
+            if _TAKE.search(text)
+            else "CONDITION"
+            if _CONDITION.search(text)
             else None
         )
         if decision is None:
@@ -148,8 +149,10 @@ def extract_decision_observations(
             "DECISION",
         )
         execution_style = (
-            "AGGRESSIVE" if _AGGRESSIVE.search(text)
-            else "CONSERVATIVE" if _CONSERVATIVE.search(text)
+            "AGGRESSIVE"
+            if _AGGRESSIVE.search(text)
+            else "CONSERVATIVE"
+            if _CONSERVATIVE.search(text)
             else None
         )
         rule_key = None
@@ -162,24 +165,26 @@ def extract_decision_observations(
             rule_key, rule_value = "news_policy", "AVOID_NEWS"
         elif re.search(r"\b(trade news sweep|after news liquidity)\b", text, re.I):
             rule_key, rule_value = "news_policy", "TRADE_NEWS_SWEEP"
-        observations.append(DecisionObservation(
-            trader_id=trader_id,
-            video_id=video_id,
-            setup_id=f"{market.upper()}:{timeframe.upper()}:{video_id}",
-            market=market.upper(),
-            timeframe=timeframe.upper(),
-            start_sec=float(turn.start_sec),
-            end_sec=float(turn.end_sec),
-            stage=stage,
-            decision=decision,
-            rationale=text,
-            quote=text,
-            rule_key=rule_key,
-            rule_value=rule_value,
-            execution_style=execution_style,
-            confidence=0.7,
-            exception_for=exception_for,
-        ))
+        observations.append(
+            DecisionObservation(
+                trader_id=trader_id,
+                video_id=video_id,
+                setup_id=f"{market.upper()}:{timeframe.upper()}:{video_id}",
+                market=market.upper(),
+                timeframe=timeframe.upper(),
+                start_sec=float(turn.start_sec),
+                end_sec=float(turn.end_sec),
+                stage=stage,
+                decision=decision,
+                rationale=text,
+                quote=text,
+                rule_key=rule_key,
+                rule_value=rule_value,
+                execution_style=execution_style,
+                confidence=0.7,
+                exception_for=exception_for,
+            )
+        )
     return observations
 
 
@@ -193,9 +198,7 @@ def reconstruct_decision_profile(
         raise ValueError("all observations must belong to one trader")
 
     setups: dict[str, list[DecisionObservation]] = defaultdict(list)
-    rules: dict[str, dict[str, list[DecisionObservation]]] = defaultdict(
-        lambda: defaultdict(list)
-    )
+    rules: dict[str, dict[str, list[DecisionObservation]]] = defaultdict(lambda: defaultdict(list))
     styles: set[str] = set()
     for item in observations:
         setups[item.setup_id].append(item)
@@ -227,13 +230,15 @@ def reconstruct_decision_profile(
             if "REJECT" in decisions
             else "UNRESOLVED"
         )
-        paths.append({
-            "setup_id": setup_id,
-            "market": ordered[0].market,
-            "timeframe": ordered[0].timeframe,
-            "outcome": outcome,
-            "sequence": [asdict(item) for item in ordered],
-        })
+        paths.append(
+            {
+                "setup_id": setup_id,
+                "market": ordered[0].market,
+                "timeframe": ordered[0].timeframe,
+                "outcome": outcome,
+                "sequence": [asdict(item) for item in ordered],
+            }
+        )
 
     exceptions = [
         {
@@ -250,26 +255,28 @@ def reconstruct_decision_profile(
     conflicts = []
     for rule_key, values in sorted(rules.items()):
         if len(values) > 1:
-            conflicts.append({
-                "rule_key": rule_key,
-                "alternatives": [
-                    {
-                        "value": value,
-                        "evidence": [
-                            {
-                                "video_id": item.video_id,
-                                "start_sec": item.start_sec,
-                                "end_sec": item.end_sec,
-                                "quote": item.quote,
-                                "confidence": item.confidence,
-                            }
-                            for item in evidence
-                        ],
-                    }
-                    for value, evidence in sorted(values.items())
-                ],
-                "resolution": "UNRESOLVED_REQUIRES_CONTEXT",
-            })
+            conflicts.append(
+                {
+                    "rule_key": rule_key,
+                    "alternatives": [
+                        {
+                            "value": value,
+                            "evidence": [
+                                {
+                                    "video_id": item.video_id,
+                                    "start_sec": item.start_sec,
+                                    "end_sec": item.end_sec,
+                                    "quote": item.quote,
+                                    "confidence": item.confidence,
+                                }
+                                for item in evidence
+                            ],
+                        }
+                        for value, evidence in sorted(values.items())
+                    ],
+                    "resolution": "UNRESOLVED_REQUIRES_CONTEXT",
+                }
+            )
 
     mean_confidence = sum(item.confidence for item in observations) / len(observations)
     if conflicts or mean_confidence < 0.5 or len(observations) < 3:
@@ -289,9 +296,8 @@ def reconstruct_decision_profile(
             "level": uncertainty,
             "mean_evidence_confidence": round(mean_confidence, 4),
             "observation_count": len(observations),
-            "limitations": (
-                ["conflicting rule evidence"] if conflicts else []
-            ) + (["limited observations"] if len(observations) < 3 else []),
+            "limitations": (["conflicting rule evidence"] if conflicts else [])
+            + (["limited observations"] if len(observations) < 3 else []),
         },
         "safety": {
             "evidence_backed_only": True,

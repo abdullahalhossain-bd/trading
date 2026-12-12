@@ -2074,8 +2074,9 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
             from trading_intelligence.learning_orchestrator import run_full_video_learning_pipeline
 
-            provider = MetaTrader5HistoricalCandleProvider()
+            provider = None
             try:
+                provider = MetaTrader5HistoricalCandleProvider()
                 parsed_times = [
                     datetime.fromisoformat(value.replace("Z", "+00:00"))
                     for value in market_times
@@ -2086,48 +2087,67 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     start_utc=min(parsed_times),
                     end_utc=max(parsed_times),
                 )
-            finally:
-                provider.close()
-            normalized_candles = [
-                {
-                    **item,
-                    "timestamp": item.get("timestamp", item.get("open_time")),
-                }
-                for item in candles
-                if isinstance(item, dict)
-            ]
-            if not normalized_candles:
-                learning_result = {
-                    "status": "blocked",
-                    "reason": "broker_returned_no_historical_candles",
-                    "symbol": symbol,
-                    "timeframe": timeframe,
-                    "live_execution_enabled": False,
-                }
-            else:
-                learning_output = run_full_video_learning_pipeline(
-                    video_id=video_id,
-                    speaker_id=str(learning_metadata.get("speaker_id") or f"unknown_video_{video_id}"),
-                    symbol=symbol,
-                    timeframe=timeframe,
-                    transcript_segments=transcript_segments,
-                    market_candles=normalized_candles,
-                    frame_events=[],
-                    output_json_path=learning_path,
+                normalized_candles = [
+                    {
+                        **item,
+                        "timestamp": item.get("timestamp", item.get("open_time")),
+                    }
+                    for item in candles
+                    if isinstance(item, dict)
+                ]
+                if not normalized_candles:
+                    learning_result = {
+                        "status": "blocked",
+                        "reason": "broker_returned_no_historical_candles",
+                        "symbol": symbol,
+                        "timeframe": timeframe,
+                        "live_execution_enabled": False,
+                    }
+                else:
+                    learning_output = run_full_video_learning_pipeline(
+                        video_id=video_id,
+                        speaker_id=str(
+                            learning_metadata.get("speaker_id") or f"unknown_video_{video_id}"
+                        ),
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        transcript_segments=transcript_segments,
+                        market_candles=normalized_candles,
+                        frame_events=[],
+                        output_json_path=learning_path,
+                    )
+                    learning_result = {
+                        "status": "completed_needs_review",
+                        "summary": learning_output["summary"],
+                        "live_execution_enabled": False,
+                        "market_data_source": "configured_mt5_historical_provider",
+                    }
+            except Exception as exc:
+                logger.warning(
+                    "Video learning orchestration unavailable for video_id=%s: %s",
+                    video_id,
+                    exc,
                 )
                 learning_result = {
-                    "status": "completed_needs_review",
-                    "summary": learning_output["summary"],
+                    "status": "unavailable",
+                    "reason": "historical_market_data_or_learning_stage_failed",
+                    "error": str(exc)[:400],
                     "live_execution_enabled": False,
-                    "market_data_source": "configured_mt5_historical_provider",
                 }
+            finally:
+                if provider is not None:
+                    provider.close()
             write_json_atomic(learning_path, learning_result)
             finish_stage(
                 "learning_orchestration",
                 learning_fingerprint,
                 [learning_path],
                 result_json=learning_result,
-                stage_status="completed" if learning_result["status"] == "completed_needs_review" else "partial",
+                stage_status=(
+                    "completed"
+                    if learning_result["status"] == "completed_needs_review"
+                    else "partial"
+                ),
             )
         completed.append("learning_orchestration")
 

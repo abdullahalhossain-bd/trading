@@ -284,11 +284,7 @@ def merge_playbooks(
     else:
         style = "HYBRID"
 
-    merged_news_policy = (
-        incoming.news_policy
-        if incoming.news_policy != "UNSPECIFIED"
-        else existing.news_policy
-    )
+    merged_news_policy = incoming.news_policy if incoming.news_policy != "UNSPECIFIED" else existing.news_policy
 
     return TraderBehavioralPlaybook(
         speaker_id=existing.speaker_id,

@@ -1,4 +1,5 @@
 """Transactional persistence helpers for evidence-backed speaker profiles."""
+
 from __future__ import annotations
 
 from sqlalchemy import select
@@ -94,10 +95,18 @@ def persist_video_speakers(
             prior = SpeakerProfile(speaker_id=speaker_id)
             session.add(prior)
         for field in (
-            "identity_status", "identity_basis", "cross_video_link_allowed",
-            "display_name", "languages", "source_video_ids", "identity_evidence",
-            "teaching_observations", "teaching_style", "profile_version",
-            "profile_status", "safety",
+            "identity_status",
+            "identity_basis",
+            "cross_video_link_allowed",
+            "display_name",
+            "languages",
+            "source_video_ids",
+            "identity_evidence",
+            "teaching_observations",
+            "teaching_style",
+            "profile_version",
+            "profile_status",
+            "safety",
         ):
             setattr(prior, field, profile[field])
         if identity.get("creator_uri"):
@@ -123,27 +132,41 @@ def persist_video_speakers(
                 )
             )
             if exists is None:
-                session.add(SpeakerIdentityEvidence(
-                    speaker_id=speaker_id, source_video_id=video_id,
-                    evidence_type=item["evidence_type"], value=item["value"],
-                    start_ms=item["start_ms"], end_ms=item["end_ms"],
-                    quote=item["quote"], verification_status=item["verification_status"],
-                ))
+                session.add(
+                    SpeakerIdentityEvidence(
+                        speaker_id=speaker_id,
+                        source_video_id=video_id,
+                        evidence_type=item["evidence_type"],
+                        value=item["value"],
+                        start_ms=item["start_ms"],
+                        end_ms=item["end_ms"],
+                        quote=item["quote"],
+                        verification_status=item["verification_status"],
+                    )
+                )
         for turn in validated_turns:
             if turn["speaker_label"] != label:
                 continue
-            existing = session.scalar(select(SpeakerTurn).where(
-                SpeakerTurn.video_id == video_id,
-                SpeakerTurn.turn_index == turn["turn_index"],
-            ))
+            existing = session.scalar(
+                select(SpeakerTurn).where(
+                    SpeakerTurn.video_id == video_id,
+                    SpeakerTurn.turn_index == turn["turn_index"],
+                )
+            )
             if existing is None:
-                session.add(SpeakerTurn(
-                    video_id=video_id, speaker_id=speaker_id,
-                    turn_index=turn["turn_index"], speaker_label=label,
-                    start_ms=turn["start_ms"], end_ms=turn["end_ms"],
-                    text=turn["text"], language=turn["language"],
-                    diarization_confidence=turn["diarization_confidence"],
-                ))
+                session.add(
+                    SpeakerTurn(
+                        video_id=video_id,
+                        speaker_id=speaker_id,
+                        turn_index=turn["turn_index"],
+                        speaker_label=label,
+                        start_ms=turn["start_ms"],
+                        end_ms=turn["end_ms"],
+                        text=turn["text"],
+                        language=turn["language"],
+                        diarization_confidence=turn["diarization_confidence"],
+                    )
+                )
             elif (
                 existing.speaker_id != speaker_id
                 or existing.speaker_label != label
@@ -159,7 +182,9 @@ def persist_video_speakers(
     return {
         "video_id": video_id,
         "speaker_ids": sorted(set(speaker_ids)),
-        "identity_status": "awaiting_diarization" if not validated_turns else "diarization_persisted",
+        "identity_status": "awaiting_diarization"
+        if not validated_turns
+        else "diarization_persisted",
         "turn_count": stored_turn_count,
         "cross_video_linking_policy": "verified_identity_only",
     }

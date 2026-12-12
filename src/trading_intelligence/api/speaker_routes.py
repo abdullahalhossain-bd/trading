@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models import Video
 from trading_intelligence.database.models.speaker import SpeakerProfile, SpeakerTurn
 from trading_intelligence.database.session import get_db
+from trading_intelligence.api.routes import require_zone_reviewer
 from trading_intelligence.learning.speaker_identity import SpeakerIdentityError
 from trading_intelligence.learning.speaker_persistence import persist_video_speakers
 
@@ -42,13 +43,18 @@ class VideoSpeakerIngest(BaseModel):
 
 @router.post("/videos/{video_id}/speakers", status_code=status.HTTP_201_CREATED)
 def ingest_video_speakers(
-    video_id: int, payload: VideoSpeakerIngest, session: Session = Depends(get_db)
+    video_id: int,
+    payload: VideoSpeakerIngest,
+    session: Session = Depends(get_db),
+    reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> dict:
     """Persist supplied diarization output; this endpoint does not run a diarization model."""
     video = session.get(Video, video_id)
     if video is None:
         raise HTTPException(status_code=404, detail="Video not found.")
     try:
+        if payload.human_confirmed_speaker_id is not None:
+            require_zone_reviewer(reviewer_token)
         result = persist_video_speakers(
             session,
             video_id=video_id,

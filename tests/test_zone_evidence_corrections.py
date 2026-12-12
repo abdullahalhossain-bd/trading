@@ -1,6 +1,11 @@
+import hashlib
+
 import pytest
 
-from trading_intelligence.video.zone_evidence import attach_human_corrections
+from trading_intelligence.video.zone_evidence import (
+    archive_zone_evidence,
+    attach_human_corrections,
+)
 
 
 def test_attach_human_corrections_preserves_original_ai_observation():
@@ -82,3 +87,48 @@ def test_attach_human_corrections_ignores_non_correction_reviews():
 def test_attach_human_corrections_requires_pipeline_version():
     with pytest.raises(ValueError, match="pipeline_version"):
         attach_human_corrections({"records": []}, [], pipeline_version="")
+
+
+
+def test_archive_zone_evidence_preserves_exact_source_bytes(tmp_path):
+    source = tmp_path / "zone_evidence.json"
+    source_bytes = b'{ "records": [], "source": "reviewed" }\\n'
+    source.write_bytes(source_bytes)
+    digest = hashlib.sha256(source_bytes).hexdigest()
+
+    archived = archive_zone_evidence(
+        source,
+        tmp_path / "versions",
+        expected_sha256=digest,
+    )
+
+    assert archived.read_bytes() == source_bytes
+    source.write_text('{"records": [], "source": "regenerated"}', encoding="utf-8")
+    assert archived.read_bytes() == source_bytes
+
+    duplicate = archive_zone_evidence(
+        source if hashlib.sha256(source.read_bytes()).hexdigest() == digest else archived,
+        tmp_path / "versions",
+        expected_sha256=digest,
+    )
+    assert duplicate == archived
+
+
+def test_archive_zone_evidence_fails_closed_on_changed_source(tmp_path):
+    source = tmp_path / "zone_evidence.json"
+    source.write_text('{"records": []}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no longer matches"):
+        archive_zone_evidence(
+            source,
+            tmp_path / "versions",
+            expected_sha256="a" * 64,
+        )
+
+
+def test_archive_zone_evidence_rejects_invalid_hash(tmp_path):
+    source = tmp_path / "zone_evidence.json"
+    source.write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="lowercase SHA-256"):
+        archive_zone_evidence(source, tmp_path / "versions", expected_sha256="bad")

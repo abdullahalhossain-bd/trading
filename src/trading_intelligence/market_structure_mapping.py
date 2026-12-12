@@ -46,9 +46,7 @@ def build_market_structure_map(
                 "from_price": previous["price"],
                 "to_price": current["price"],
                 "price_delta": price_delta,
-                "direction": (
-                    "up" if price_delta > 0 else "down" if price_delta < 0 else "flat"
-                ),
+                "direction": "up" if price_delta > 0 else "down" if price_delta < 0 else "flat",
                 "structure_label": current["label"],
                 "interpretation_status": "ohlc_derived_unverified",
             }

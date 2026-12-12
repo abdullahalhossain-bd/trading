@@ -81,6 +81,11 @@ def run_full_video_learning_pipeline(
 
     reports = []
     bos_events = protected["bos_events"]
+
+    def _event_level(event: dict[str, Any]) -> float:
+        level = event.get("broken_swing_high") or event.get("broken_swing_low") or 0.0
+        return float(level)
+
     for frame in frame_events or []:
         video_event = StructureEventRef(
             event_type=str(frame["event_type"]),

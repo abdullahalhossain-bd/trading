@@ -1,8 +1,8 @@
+import sys
+import types
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
-import sys
-import types
 from pathlib import Path
 
 import pytest

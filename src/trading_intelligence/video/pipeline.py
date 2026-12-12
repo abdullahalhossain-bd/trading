@@ -1163,7 +1163,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video is None or not video.storage_uri:
                 raise ValueError("Video not found or local media file is missing.")
             state = (video.metadata_json or {}).get("automatic_processing") or {}
-            if state.get("status") == "completed_needs_review":
+            if (
+                state.get("status") == "completed_needs_review"
+                and pipeline_version == "video-pipeline-v1"
+            ):
                 return
             source_path = storage.resolve_uri(video.storage_uri)
             if video.sha256 and not storage.verify_integrity(video.storage_uri, video.sha256):
@@ -1640,6 +1643,43 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 transcript_segments=speech,
                 transcript_hypotheses=speech_hypotheses,
             )
+            # Corrections remain separate from AI observations. A versioned reanalysis
+            # job attaches the reviewer-supplied correction as provenance; it never
+            # silently rewrites the original model coordinates or confidence.
+            latest_corrections: dict[str, dict[str, Any]] = {}
+            for review_event in events:
+                if review_event.event_type != "zone_human_review":
+                    continue
+                review_payload = review_event.payload or {}
+                if review_payload.get("decision") != "corrected":
+                    continue
+                review_zone_id = review_payload.get("zone_id")
+                if isinstance(review_zone_id, str):
+                    latest_corrections[review_zone_id] = review_payload
+            for zone_record in zone_evidence.get("records", []):
+                correction_event = latest_corrections.get(zone_record.get("zone_id"))
+                if correction_event is None:
+                    continue
+                zone_record["human_correction"] = {
+                    "review_event_id": correction_event.get("review_event_id"),
+                    "review_version": correction_event.get("review_version"),
+                    "reviewer": correction_event.get("reviewer"),
+                    "rationale": correction_event.get("rationale"),
+                    "correction": correction_event.get("correction") or {},
+                    "source_evidence_sha256": correction_event.get("source_evidence_sha256"),
+                    "reanalysis_fingerprint": correction_event.get("reanalysis_fingerprint"),
+                    "status": "reprocessed_pending_human_approval",
+                }
+                zone_record["review_status"] = "correction_reprocessed_needs_approval"
+            zone_evidence["reanalysis"] = {
+                "pipeline_version": pipeline_version,
+                "correction_count": len(latest_corrections),
+                "status": (
+                    "corrections_attached"
+                    if latest_corrections
+                    else "no_corrections"
+                ),
+            }
             fusion_settings = get_settings()
             if fusion_settings.ollama_text_analysis_enabled and speech_hypotheses:
                 zone_evidence = reconcile_zone_speech_evidence(

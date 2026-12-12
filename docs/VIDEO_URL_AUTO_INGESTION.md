@@ -56,6 +56,9 @@ in the same database transaction as the immutable review event and audit record.
   overwritten; the corrected result remains pending a fresh human approval.
 - The zone-evidence response resolves each review's live reanalysis state from its
   durable job (`queued`, `running`, `completed`, or `failed`).
+- The exact pre-reanalysis JSON snapshot is retrievable at
+  `GET /api/v1/videos/{video_id}/zone-evidence/versions/{evidence_sha256}`; the
+  SHA-256 path segment is verified before the snapshot is returned.
 
 This is a provenance-preserving reanalysis workflow, not automatic acceptance of a
 reviewer's corrected price values. A human must inspect the regenerated evidence and

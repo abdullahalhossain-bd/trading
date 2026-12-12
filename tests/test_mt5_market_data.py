@@ -162,7 +162,6 @@ def test_mt5_missing_package_has_actionable_error(monkeypatch) -> None:
         MetaTrader5Adapter()
 
 
-
 def test_configured_exness_demo_symbols_report_exact_suffix_names() -> None:
     class SymbolInfo:
         visible = True

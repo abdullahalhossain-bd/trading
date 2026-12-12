@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from math import isfinite
 from typing import Any, Callable, Literal
 
-from trading_intelligence.learning.auto_self_learning import (
+from trading_intelligence.research_backtest import run_ohlc_research_backtest\nfrom trading_intelligence.learning.auto_self_learning import (
     BacktestSummary,
     LearnedRuleRecord,
     run_auto_self_learning_step,
@@ -218,7 +218,7 @@ def run_strategy_backtest_bridge(
     *,
     candles: list[dict[str, Any]],
     spec: LearnedStrategySpec,
-    backtest_fn: Callable[..., dict[str, Any]],
+    backtest_fn: Callable[..., dict[str, Any]] | None = None,
     registry: Any | None = None,
     auto_self_learning_context: dict[str, Any] | None = None,
     initial_capital: float | None = None,
@@ -235,7 +235,7 @@ def run_strategy_backtest_bridge(
         if registry is not None
         else None
     )
-    backtest_result = backtest_fn(candles=candles, signals=signals)
+    runner = backtest_fn or run_ohlc_research_backtest\n    backtest_result = runner(candles=candles, signals=signals)
     if not isinstance(backtest_result, dict):
         raise TypeError("backtest_fn must return a dictionary")
 

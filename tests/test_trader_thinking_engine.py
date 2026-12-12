@@ -101,3 +101,12 @@ def test_extracts_only_explicit_decision_cues_from_timestamped_transcript():
     assert observations[0].stage == "LIQUIDITY"
     assert observations[0].execution_style == "CONSERVATIVE"
     assert observations[1].decision == "TAKE"
+
+
+def test_preserves_take_and_reject_conflict_for_same_setup():
+    profile = reconstruct_decision_profile([
+        observation(decision="TAKE", start_sec=10),
+        observation(decision="REJECT", start_sec=20, video_id=2),
+    ])
+    assert profile["decision_paths"][0]["outcome"] == "CONFLICTING_DECISIONS"
+    assert len(profile["decision_paths"][0]["sequence"]) == 2

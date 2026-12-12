@@ -129,8 +129,7 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         )
     )
     exceptions = [text[:1000]] if is_exception else []
-    if exceptions:
-        dimensions["exceptions"] = exceptions
+    dimensions["exceptions"] = exceptions
     if re.search(r"\b(higher|lower|multi|multiple)[ -]?timeframe\b|\bHTF\b|\bLTF\b", text, re.IGNORECASE):
         dimensions["multi_timeframe_context"] = "explicitly_discussed"
     return dimensions, exceptions

@@ -109,6 +109,26 @@ def detect_internal_bos(
         if ext_high is None or ext_low is None or ext_low["price"] >= ext_high["price"]:
             continue
 
+        # When an external boundary is confirmed, internal pivots confirmed
+        # earlier in the active range must become eligible immediately. They
+        # were causally known already; dropping them would miss valid i-BOS.
+        if current_range != previous_range:
+            range_start = max(ext_high["index"], ext_low["index"])
+            eligible = [
+                pivot
+                for pivot in internal
+                if pivot["confirmed_at_index"] <= index
+                and pivot["index"] > range_start
+                and ext_low["price"] < pivot["price"] < ext_high["price"]
+            ]
+            for pivot in eligible:
+                target = int_high if pivot["kind"] == "HIGH" else int_low
+                if target is None or pivot["index"] > target["index"]:
+                    if pivot["kind"] == "HIGH":
+                        int_high = pivot
+                    else:
+                        int_low = pivot
+
         for pivot in internal_by_confirmation.get(index, []):
             if ext_low["price"] < pivot["price"] < ext_high["price"]:
                 if pivot["kind"] == "HIGH":

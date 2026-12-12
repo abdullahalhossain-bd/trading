@@ -56,6 +56,19 @@ def _segment_text(segment: dict[str, Any]) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def classify_bos_exception(text: str) -> str | None:
+    """Return a detector-enforceable exception kind, or None when semantics are unknown."""
+    lower = text.casefold()
+    excludes_range = bool(
+        re.search(r"\b(?:range|ranging)\b", lower)
+        and re.search(
+            r"\b(?:not valid|invalid|no bos|not bos|does not count|doesn't count)\b",
+            lower,
+        )
+    )
+    return "exclude_range" if excludes_range else None
+
+
 def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     lower = text.casefold()
     dimensions: dict[str, Any] = {}
@@ -93,9 +106,12 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     timeframes = sorted({item.upper() for item in _TIMEFRAME.findall(text)})
     if timeframes:
         dimensions["timeframe"] = timeframes
+    range_is_excluded = classify_bos_exception(text) == "exclude_range"
     trend_terms = [
-        term for term in ("bullish", "bearish", "uptrend", "downtrend", "range", "ranging")
+        term
+        for term in ("bullish", "bearish", "uptrend", "downtrend", "range", "ranging")
         if re.search(rf"\b{term}\b", lower)
+        and not (range_is_excluded and term in {"range", "ranging"})
     ]
     if trend_terms:
         dimensions["trend_context"] = trend_terms

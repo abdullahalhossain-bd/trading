@@ -63,3 +63,18 @@ class SpeakerIdentityEvidence(TimestampMixin, Base):
     end_ms: Mapped[int | None]
     quote: Mapped[str] = mapped_column(Text, default="", nullable=False)
     verification_status: Mapped[str] = mapped_column(String(32), nullable=False)
+
+
+class SpeakerProfileVersion(Base):
+    __tablename__ = "speaker_profile_versions"
+    __table_args__ = (
+        UniqueConstraint("speaker_id", "version_number", name="uq_speaker_profile_version"),
+        Index("ix_speaker_profile_versions_speaker", "speaker_id", "version_number"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    speaker_id: Mapped[str] = mapped_column(
+        ForeignKey("speaker_profiles.speaker_id", ondelete="CASCADE"), nullable=False
+    )
+    version_number: Mapped[int] = mapped_column(nullable=False)
+    profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)

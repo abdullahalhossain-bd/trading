@@ -43,7 +43,10 @@ def get_configured_symbols() -> dict[str, object]:
         return {
             "broker_profile": "Exness demo (expected suffix m)",
             "symbols": adapter.configured_symbols(),
-            "note": "Availability is read from the connected terminal; missing symbols are not inferred.",
+            "note": (
+                "Availability is read from the connected terminal; "
+                "missing symbols are not inferred."
+            ),
         }
     finally:
         adapter.close()

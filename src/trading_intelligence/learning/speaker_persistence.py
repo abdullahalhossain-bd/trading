@@ -45,6 +45,11 @@ def persist_video_speakers(
         for item in (identity_evidence or [])
         if isinstance(item, dict)
     ]
+    normalized_teaching_observations = [
+        {**item, "source_video_id": str(video_id)}
+        for item in (teaching_observations or [])
+        if isinstance(item, dict)
+    ]
     stored_turn_count = 0
     speaker_ids = []
     for label in labels:
@@ -77,7 +82,7 @@ def persist_video_speakers(
             display_name=display_name,
             languages=languages,
             identity_evidence=normalized_identity_evidence,
-            teaching_observations=teaching_observations,
+            teaching_observations=normalized_teaching_observations,
             previous_profile=prior_profile,
         )
         if prior is None:
@@ -127,8 +132,16 @@ def persist_video_speakers(
                     text=turn["text"], language=turn["language"],
                     diarization_confidence=turn["diarization_confidence"],
                 ))
-            elif existing.speaker_id != speaker_id:
-                raise SpeakerIdentityError("A persisted diarization turn cannot be reassigned silently.")
+            elif (
+                existing.speaker_id != speaker_id
+                or existing.speaker_label != label
+                or existing.start_ms != turn["start_ms"]
+                or existing.end_ms != turn["end_ms"]
+                or existing.text != turn["text"]
+            ):
+                raise SpeakerIdentityError(
+                    "A persisted diarization turn is immutable; changed evidence needs a new turn index."
+                )
             stored_turn_count += 1
     session.flush()
     return {

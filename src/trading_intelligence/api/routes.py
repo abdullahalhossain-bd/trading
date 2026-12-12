@@ -102,6 +102,7 @@ from trading_intelligence.video.transcript_analysis import analyze_transcript
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
 
+
 def require_zone_reviewer(
     reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> str:
@@ -139,7 +140,6 @@ def require_zone_reviewer(
 
 
 
-
 def _flush(session: Session) -> None:
     try:
         session.flush()
@@ -149,6 +149,7 @@ def _flush(session: Session) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="The record conflicts with an existing record or references a missing record.",
         ) from exc
+
 
 
 def _commit(session: Session) -> None:
@@ -412,9 +413,7 @@ def review_video_zone_evidence(
         ).all()
     )
     review_version = 1 + sum(
-        1
-        for item in previous_reviews
-        if (item.payload or {}).get("zone_id") == zone_id
+        1 for item in previous_reviews if (item.payload or {}).get("zone_id") == zone_id
     )
     evidence_sha256 = storage.sha256_file(evidence_path)
     event_payload = {

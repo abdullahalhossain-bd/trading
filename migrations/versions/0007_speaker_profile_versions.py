@@ -22,9 +22,7 @@ def upgrade() -> None:
         sa.Column("version_number", sa.Integer(), nullable=False),
         sa.Column("profile_json", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint(
-            "speaker_id", "version_number", name="uq_speaker_profile_version"
-        ),
+        sa.UniqueConstraint("speaker_id", "version_number", name="uq_speaker_profile_version"),
     )
     op.create_index(
         "ix_speaker_profile_versions_speaker",

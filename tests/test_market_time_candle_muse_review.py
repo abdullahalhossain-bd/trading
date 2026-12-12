@@ -12,7 +12,6 @@ from trading_intelligence.video.market_time import (
 )
 
 
-
 def test_recording_timestamp_maps_frame_into_exchange_timezone() -> None:
     result = resolve_frame_market_time(
         frame_timestamp_ms=60_000,

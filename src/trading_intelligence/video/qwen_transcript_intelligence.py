@@ -268,6 +268,72 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
     )
 
 
+def _timestamp_order_diagnostics(segments: list[dict[str, Any]]) -> dict[str, Any]:
+    """Report adjacent timestamp anomalies without reordering or editing source data."""
+    previous: tuple[int, int, int] | None = None
+    ordering_violation_count = 0
+    overlap_count = 0
+    anomaly_segment_indices: list[int] = []
+    anomalies: list[dict[str, int | str]] = []
+    used_indices: set[int] = set()
+
+    for position, segment in enumerate(segments):
+        if not isinstance(segment, dict):
+            continue
+        text = segment.get("text") or segment.get("original_text")
+        start_ms, end_ms = segment.get("start_ms"), segment.get("end_ms")
+        if (
+            not isinstance(text, str)
+            or not text.strip()
+            or type(start_ms) is not int
+            or type(end_ms) is not int
+            or start_ms < 0
+            or end_ms < start_ms
+        ):
+            continue
+        raw_index = segment.get("segment_index", position)
+        index = raw_index if type(raw_index) is int and raw_index >= 0 else position
+        if index in used_indices:
+            index = position
+        if index in used_indices:
+            continue
+        used_indices.add(index)
+
+        if previous is not None:
+            previous_index, previous_start, previous_end = previous
+            kinds: list[str] = []
+            if start_ms < previous_start:
+                ordering_violation_count += 1
+                kinds.append("start_time_out_of_order")
+            if start_ms < previous_end:
+                overlap_count += 1
+                kinds.append("adjacent_interval_overlap")
+            if kinds:
+                for affected in (previous_index, index):
+                    if affected not in anomaly_segment_indices:
+                        anomaly_segment_indices.append(affected)
+                anomalies.append(
+                    {
+                        "previous_segment_index": previous_index,
+                        "segment_index": index,
+                        "previous_start_ms": previous_start,
+                        "previous_end_ms": previous_end,
+                        "start_ms": start_ms,
+                        "end_ms": end_ms,
+                        "types": ",".join(kinds),
+                    }
+                )
+        previous = (index, start_ms, end_ms)
+
+    return {
+        "ordering_violation_count": ordering_violation_count,
+        "overlap_count": overlap_count,
+        "anomaly_segment_indices": anomaly_segment_indices,
+        "timestamp_anomalies": anomalies,
+        "timestamp_diagnostic_scope": "adjacent_valid_segments_in_original_input_order",
+    }
+
+
 def _build_full_coverage_chunks(
     segments: list[dict[str, Any]],
     *,
@@ -314,7 +380,9 @@ def _build_full_coverage_chunks(
         source_text_by_index[segment_index] = normalized_text
         valid.append((segment_index, start_ms, end_ms, normalized_text))
 
-    valid.sort(key=lambda item: (item[1], item[2], item[0]))
+    # Preserve source transcript order. Timestamps are evidence to diagnose, not a
+    # safe ordering key: sorting here can silently move a bad ASR segment into a
+    # different chunk and hide the original chronology anomaly.
     chunks: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
     current_characters = 0
@@ -380,6 +448,7 @@ def interpret_transcript_with_ollama(
     if not 0 <= max_retries <= 2:
         raise ValueError("max_retries must be between 0 and 2.")
 
+    timestamp_diagnostics = _timestamp_order_diagnostics(segments)
     effective_chunk_segments = min(max_segments, chunk_segments)
     chunks, source_text_by_index, excluded_input_positions = _build_full_coverage_chunks(
         segments,
@@ -393,6 +462,7 @@ def interpret_transcript_with_ollama(
             "input_segment_count": len(segments),
             "valid_segment_count": 0,
             "excluded_input_positions": excluded_input_positions,
+            **timestamp_diagnostics,
             "coverage_status": "unavailable",
             "interpretation_status": "research_only_unverified",
             "hypotheses": [],
@@ -615,6 +685,7 @@ def interpret_transcript_with_ollama(
         "covered_segment_indices": completed_segment_indices,
         "failed_segment_indices": failed_segment_indices,
         "excluded_input_positions": excluded_input_positions,
+        **timestamp_diagnostics,
         "coverage_status": "complete" if coverage_complete else "partial",
         "chunk_segment_excerpt_count": sum(len(chunk) for chunk in chunks),
         "sampling_strategy": "full_transcript_sequential_chunking",

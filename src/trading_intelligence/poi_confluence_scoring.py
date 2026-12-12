@@ -6,9 +6,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Literal
 
-POIType = Literal[
-    "ORDER_BLOCK", "BREAKER_BLOCK", "MITIGATION_BLOCK", "FVG", "IFVG", "BPR"
-]
+POIType = Literal["ORDER_BLOCK", "BREAKER_BLOCK", "MITIGATION_BLOCK", "FVG", "IFVG", "BPR"]
 Direction = Literal["BUY", "SELL"]
 Grade = Literal["A+", "A", "B", "C", "REJECT"]
 
@@ -66,7 +64,12 @@ def _validate_candidate(poi: POICandidate) -> tuple[float, float]:
     if not isinstance(poi.poi_id, str) or not poi.poi_id.strip():
         raise ValueError("poi_id must be a non-empty string")
     if poi.poi_type not in (
-        "ORDER_BLOCK", "BREAKER_BLOCK", "MITIGATION_BLOCK", "FVG", "IFVG", "BPR"
+        "ORDER_BLOCK",
+        "BREAKER_BLOCK",
+        "MITIGATION_BLOCK",
+        "FVG",
+        "IFVG",
+        "BPR",
     ):
         raise ValueError("poi_type is not supported")
     if poi.direction not in ("BUY", "SELL"):

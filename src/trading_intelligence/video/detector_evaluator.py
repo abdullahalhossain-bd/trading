@@ -20,11 +20,7 @@ def evaluate_pattern_examples(
     """Evaluate labeled examples without executing generated Python or authorizing trades."""
     if minimum_examples_per_class < 1:
         raise ValueError("minimum_examples_per_class must be positive.")
-    selected = [
-        item
-        for item in examples
-        if isinstance(item, dict) and item.get("split") == split
-    ]
+    selected = [item for item in examples if isinstance(item, dict) and item.get("split") == split]
     predictions = []
     true_positive = false_positive = true_negative = false_negative = unknown = 0
     positive_total = negative_total = 0

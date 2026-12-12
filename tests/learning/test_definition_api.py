@@ -72,21 +72,34 @@ def test_definition_cannot_be_approved_without_passing_validation(monkeypatch):
         engine.dispose()
 
 
-
 def test_definition_with_unenforceable_exceptions_cannot_be_approved(monkeypatch):
     engine, session, definition_id = _candidate_session()
     try:
         monkeypatch.setattr(definition_routes, "require_zone_reviewer", lambda _token: "reviewer")
         examples = [
-            ValidationExampleInput(detected=True, ground_truth=True, sample_id=f"p{i}", timeframe="H1", trend_context="bullish")
+            ValidationExampleInput(
+                detected=True,
+                ground_truth=True,
+                sample_id=f"p{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
             for i in range(15)
         ] + [
-            ValidationExampleInput(detected=False, ground_truth=False, sample_id=f"n{i}", timeframe="H1", trend_context="bullish")
+            ValidationExampleInput(
+                detected=False,
+                ground_truth=False,
+                sample_id=f"n{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
             for i in range(15)
         ]
         validate_definition_candidate(
             definition_id,
-            DefinitionValidationInput(dataset_id="held-out-bos-v1", timeframe="H1", examples=examples),
+            DefinitionValidationInput(
+                dataset_id="held-out-bos-v1", timeframe="H1", examples=examples
+            ),
             session,
         )
         candidate = session.get(DefinitionCandidate, definition_id)
@@ -111,15 +124,29 @@ def test_definition_approval_requires_authenticated_human_and_passed_validation(
     try:
         monkeypatch.setattr(definition_routes, "require_zone_reviewer", lambda _token: "reviewer")
         examples = [
-            ValidationExampleInput(detected=True, ground_truth=True, sample_id=f"p{i}", timeframe="H1", trend_context="bullish")
+            ValidationExampleInput(
+                detected=True,
+                ground_truth=True,
+                sample_id=f"p{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
             for i in range(15)
         ] + [
-            ValidationExampleInput(detected=False, ground_truth=False, sample_id=f"n{i}", timeframe="H1", trend_context="bullish")
+            ValidationExampleInput(
+                detected=False,
+                ground_truth=False,
+                sample_id=f"n{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
             for i in range(15)
         ]
         validation = validate_definition_candidate(
             definition_id,
-            DefinitionValidationInput(dataset_id="held-out-bos-v1", timeframe="H1", examples=examples),
+            DefinitionValidationInput(
+                dataset_id="held-out-bos-v1", timeframe="H1", examples=examples
+            ),
             session,
         )
         assert validation["status"] == "passed"

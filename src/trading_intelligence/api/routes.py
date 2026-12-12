@@ -37,9 +37,9 @@ from trading_intelligence.api.schemas import (
     VideoEventCreate,
     VideoEventRead,
     VideoRead,
-    VideoURLIngestRequest,
     VideoSourceCreate,
     VideoSourceRead,
+    VideoURLIngestRequest,
     ZoneEvidenceReviewRequest,
 )
 from trading_intelligence.core.settings import get_settings
@@ -90,10 +90,10 @@ from trading_intelligence.video.opencv import (
 )
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import (
+    ALLOWED_VIDEO_SUFFIXES,
     InsufficientStorageError,
     UnsupportedVideoTypeError,
     VideoStorage,
-    ALLOWED_VIDEO_SUFFIXES,
     VideoStorageError,
     VideoTooLargeError,
 )
@@ -994,7 +994,10 @@ def ingest_video_from_url(
     except ImportError as exc:
         raise HTTPException(
             status_code=503,
-            detail="URL ingestion requires the optional youtube dependencies. Install with: pip install -e '.[youtube]'",
+            detail=(
+                "URL ingestion requires the optional youtube dependencies. "
+                "Install with: pip install -e '.[youtube]'"
+            ),
         ) from exc
 
     max_bytes = get_settings().max_video_upload_mb * 1024 * 1024

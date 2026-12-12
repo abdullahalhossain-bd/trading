@@ -6,8 +6,8 @@ from trading_intelligence.api.speaker_routes import (
     VideoSpeakerIngest,
     get_speaker_profile,
     ingest_video_speakers,
-    list_video_speakers,
     list_speaker_profile_versions,
+    list_video_speakers,
 )
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base

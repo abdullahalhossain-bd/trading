@@ -204,7 +204,8 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             )
             assert len(stages) == 10
             assert all(
-                stage.status == ("partial" if stage.stage_name == "learning_orchestration" else "completed")
+                stage.status
+                == ("partial" if stage.stage_name == "learning_orchestration" else "completed")
                 for stage in stages
             )
             assert {stage.stage_name for stage in stages} >= {

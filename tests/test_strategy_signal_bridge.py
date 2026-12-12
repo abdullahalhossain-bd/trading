@@ -59,12 +59,15 @@ def test_bridge_runs_backtest_and_keeps_execution_disabled():
     def backtest_fn(*, candles, signals):
         seen["candles"] = candles
         seen["signals"] = signals
-        return {"trade_count": 0, "win_rate": 0.0, "profit_factor": None,
-                "max_drawdown_absolute": 0.0, "status": "research_only"}
+        return {
+            "trade_count": 0,
+            "win_rate": 0.0,
+            "profit_factor": None,
+            "max_drawdown_absolute": 0.0,
+            "status": "research_only",
+        }
 
-    result = run_strategy_backtest_bridge(
-        candles=_candles(), spec=_spec(), backtest_fn=backtest_fn
-    )
+    result = run_strategy_backtest_bridge(candles=_candles(), spec=_spec(), backtest_fn=backtest_fn)
     assert seen["signals"] == result["signals"]
     assert result["backtest_result"]["status"] == "research_only"
     assert result["live_execution_enabled"] is False

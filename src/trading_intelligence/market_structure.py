@@ -13,6 +13,7 @@ from trading_intelligence.ifvg_and_bpr import (
     detect_balanced_price_ranges,
     detect_inversion_fvgs,
 )
+from trading_intelligence.time_based_liquidity import detect_time_based_liquidity
 
 
 def _mean(values: list[float]) -> float:
@@ -662,6 +663,7 @@ def analyze_market_structure(
         bias = "mixed_or_insufficient_structure"
 
     structure_breaks = _detect_structure_breaks(normalized, pivots)
+    time_based_liquidity = detect_time_based_liquidity(normalized)
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
 
     fvg_zones = [
@@ -764,6 +766,7 @@ def analyze_market_structure(
         "breaker_mitigation_blocks": breaker_blocks,
         "liquidity_pools": liquidity_pools,
         "liquidity_sweeps": liquidity_sweeps,
+        "time_based_liquidity": time_based_liquidity,
         "displacement_candles": displacement_candles,
         "inducement_sequences": inducement_sequences,
         "candle_count": len(normalized),
@@ -826,6 +829,10 @@ def analyze_market_structure(
                 item["liquidity_side"] == "sell_side" for item in liquidity_pools
             ),
             "liquidity_sweep_count": len(liquidity_sweeps),
+            "time_based_liquidity_pool_count": len(time_based_liquidity["pools"]),
+            "time_based_liquidity_sweep_count": sum(
+                pool["swept"] for pool in time_based_liquidity["pools"]
+            ),
             "displacement_candle_count": len(displacement_candles),
             "bullish_displacement_count": sum(
                 item["direction"] == "bullish" for item in displacement_candles
@@ -848,6 +855,10 @@ def analyze_market_structure(
             (
                 "Structure events are analytical observations, not trading signals "
                 "or execution instructions."
+            ),
+            (
+                "Time-based liquidity sessions use America/New_York wall-clock time; "
+                "naive timestamps are interpreted as UTC, and sweep labels are OHLC-derived."
             ),
             (
                 "FVG mitigation status is evaluated using later supplied candles and "

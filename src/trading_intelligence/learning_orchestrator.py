@@ -167,7 +167,7 @@ def run_full_video_learning_pipeline(
         "speaker_id": speaker_id,
         "symbol": symbol,
         "timeframe": timeframe,
-        "playbook": asdict(playbook),
+        "playbook": asdict(playbook),\n        "decision_profile": decision_profile,
         "transcript_rules": [asdict(rule) for rule in rules],
         "smc_summary": {
             "current_trend": protected["current_trend"],

@@ -28,7 +28,8 @@ def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
         TranscriptTurn(
             40.0,
             52.0,
-            "Always avoid red folder news like CPI and NFP, and don't trade choppy sideways market.",
+            "Always avoid red folder news like CPI and NFP, and don't trade "
+            "choppy sideways market.",
         ),
     ]
     first = extract_behavioral_playbook(

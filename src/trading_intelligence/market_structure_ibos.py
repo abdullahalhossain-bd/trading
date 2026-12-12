@@ -177,15 +177,16 @@ def detect_internal_bos(
             if direction == "BEARISH_IBOS" and close <= ext_low["price"]:
                 continue
             broken.add(pivot["index"])
-            events.append({
-                "event_type": direction,
-                "direction": direction,
-                "index": index,
-                "timestamp": candle["timestamp"],
-                "broken_level": pivot["price"],
+            events.append(
+                {
+                    "event_type": direction,
+                    "direction": direction,
+                    "index": index,
+                    "timestamp": candle["timestamp"],
+                    "broken_level": pivot["price"],
                 "break_close": close,
                 "break_basis": "candle_close" if require_body_close else "wick",
-                "pivot_index": pivot["index"],
+                    "pivot_index": pivot["index"],
                 "pivot_timestamp": pivot["timestamp"],
                 "pivot_confirmation_index": pivot["confirmed_at_index"],
                 "pivot_confirmation_timestamp": candles[pivot["confirmed_at_index"]]["timestamp"],
@@ -195,7 +196,8 @@ def detect_internal_bos(
                 "external_low_pivot_index": ext_low["index"],
                 "status": "confirmed_internal_break_inside_external_range",
                 "interpretation_status": "ohlc_derived_unverified",
-            })
+                }
+            )
 
     events.sort(key=lambda event: (event["index"], event["direction"]))
     return {

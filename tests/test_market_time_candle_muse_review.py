@@ -137,7 +137,7 @@ def test_duplicate_containing_candles_fail_closed_as_ambiguous() -> None:
     )
 
     assert result["status"] == "ambiguous"
-    assert result["reason"] == "duplicate_or_overlapping_containing_candles"
+    assert result["reason"] == "duplicate_containing_candles"
     assert result["market_time_verified"] is False
 
 

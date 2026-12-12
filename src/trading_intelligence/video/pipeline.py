@@ -598,13 +598,13 @@ def _process_multimodal_chunk(
                 calibration_reason = "calibration_requires_visual_review"
             if calibration.get("status") == "rejected" and not calibration_reason:
                 calibration_reason = "price_axis_calibration_rejected"
-            if calibration_reason:
-                if symbol and timeframe_seconds and not market_provider_attempted:
-                    market_provider_attempted = True
-                    try:
-                        market_candle_provider = MetaTrader5HistoricalCandleProvider()
-                    except Exception as provider_error:
-                        logger.warning("Historical candle provider unavailable: %s", provider_error)
+            if symbol and timeframe_seconds and not market_provider_attempted:
+                market_provider_attempted = True
+                try:
+                    market_candle_provider = MetaTrader5HistoricalCandleProvider()
+                except Exception as provider_error:
+                    logger.warning("Historical candle provider unavailable: %s", provider_error)
+            if calibration_reason or (symbol and timeframe_seconds):
                 try:
                     review = review_frame_evidence(
                         image_path=frame_path,
@@ -614,7 +614,7 @@ def _process_multimodal_chunk(
                         timeframe=str(timeframe).upper(),
                         timeframe_seconds=timeframe_seconds or 60,
                         ocr_candidates=_right_axis_ocr_candidates(result),
-                        rejection_reason=str(calibration_reason),
+                        rejection_reason=str(calibration_reason) if calibration_reason else None,
                         recording_started_at=market_metadata.get("recording_started_at"),
                         upload_published_at=market_metadata.get("upload_published_at"),
                         allow_upload_time_proxy=True,

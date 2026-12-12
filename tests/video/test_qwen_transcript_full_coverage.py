@@ -1,9 +1,9 @@
 from trading_intelligence.video.qwen_transcript_intelligence import (
-    _classify_hypothesis_quality,
+    _build_full_coverage_chunks,
     _checkpoint_identity,
+    _classify_hypothesis_quality,
     _read_checkpoint,
     _write_checkpoint,
-    _build_full_coverage_chunks,
     _validate_chunk_hypotheses,
 )
 

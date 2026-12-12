@@ -203,8 +203,7 @@ def analyze_protected_levels(
                 leg_start = swing_index
                 origin_index = (
                     active_swing_high[0]
-                    if active_swing_high is not None
-                    and active_swing_high[0] < swing_index
+                    if active_swing_high is not None and active_swing_high[0] < swing_index
                     else max(
                         range(leg_start, index + 1),
                         key=lambda item: float(candles[item]["high"]),

@@ -3,6 +3,7 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
     _checkpoint_identity,
     _classify_hypothesis_quality,
     _read_checkpoint,
+    _timestamp_order_diagnostics,
     _validate_chunk_hypotheses,
     _write_checkpoint,
 )
@@ -268,3 +269,31 @@ def test_interpreter_retries_only_failed_chunks_after_interruption(tmp_path, mon
     assert resumed["failed_chunk_count"] == 0
     assert resumed["resumed_chunk_count"] == 1
     assert len(calls) == 3
+
+
+def test_full_coverage_preserves_original_order_and_reports_timestamp_anomalies() -> None:
+    segments = [
+        {"segment_index": 322, "start_ms": 2_419_650, "end_ms": 2_420_000, "text": "later source item"},
+        {"segment_index": 323, "start_ms": 2_400_000, "end_ms": 2_420_140, "text": "earlier timestamp"},
+        {"segment_index": 324, "start_ms": 2_420_200, "end_ms": 2_420_500, "text": "next item"},
+    ]
+    original_timestamps = [(item["start_ms"], item["end_ms"]) for item in segments]
+
+    diagnostics = _timestamp_order_diagnostics(segments)
+    chunks, source_text, excluded = _build_full_coverage_chunks(
+        segments,
+        max_segments_per_chunk=10,
+        max_characters_per_chunk=1_000,
+    )
+    submitted_order = [item["segment_index"] for chunk in chunks for item in chunk]
+
+    assert submitted_order == [322, 323, 324]
+    assert set(source_text) == {322, 323, 324}
+    assert excluded == []
+    assert diagnostics["ordering_violation_count"] == 1
+    assert diagnostics["overlap_count"] == 1
+    assert diagnostics["anomaly_segment_indices"] == [322, 323]
+    assert diagnostics["timestamp_anomalies"][0]["types"] == (
+        "start_time_out_of_order,adjacent_interval_overlap"
+    )
+    assert [(item["start_ms"], item["end_ms"]) for item in segments] == original_timestamps

@@ -2165,6 +2165,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             video_metadata = dict(video.metadata_json or {})
 
         learning_input = video_metadata.get("auto_self_learning_input")
+        with factory() as session:
+            _progress(session, video_id, "processing", "auto_self_learning", completed)
         self_learning_should_execute, self_learning_fingerprint, self_learning_previous = (
             begin_stage_if_needed(
                 "auto_self_learning",

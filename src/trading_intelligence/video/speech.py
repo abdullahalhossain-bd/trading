@@ -44,7 +44,7 @@ SUPPORTED_MODELS = {
 WEAK_MODELS_FOR_NON_ENGLISH = {"tiny", "base", "small"}
 
 # Bump whenever ASR behaviour changes so stale checkpoints are never reused.
-ASR_PIPELINE_VERSION = "asr-v4-low-memory"
+ASR_PIPELINE_VERSION = "asr-v5-word-alignment"
 DEFAULT_CHUNK_SECONDS = 60
 DEFAULT_PARALLEL_WORKERS = 1
 # Languages the recognizer is allowed to choose from when none is forced.
@@ -447,6 +447,41 @@ def _assign_window_languages(
     return languages, probabilities
 
 
+def _serialize_word_timestamps(
+    segment: Any,
+    *,
+    offset_ms: int,
+    language: str,
+    chunk_index: int,
+) -> list[dict[str, Any]]:
+    """Convert faster-whisper word alignment into source-video milliseconds."""
+    words = getattr(segment, "words", None) or []
+    result: list[dict[str, Any]] = []
+    for word in words:
+        try:
+            start = float(word.start)
+            end = float(word.end)
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            continue
+        if not (0 <= start < end) or not (start < float("inf") and end < float("inf")):
+            continue
+        probability = getattr(word, "probability", None)
+        result.append(
+            {
+                "start_ms": max(0, offset_ms + round(start * 1000)),
+                "end_ms": max(0, offset_ms + round(end * 1000)),
+                "text": str(getattr(word, "word", "")).strip(),
+                "probability": round(float(probability), 4)
+                if isinstance(probability, (int, float))
+                else None,
+                "language": language,
+                "chunk_index": chunk_index,
+                "timestamp_basis": "video_playback_time",
+            }
+        )
+    return result
+
+
 def _transcribe_chunk_adaptive(
     model: Any,
     chunk_path: Path,
@@ -463,6 +498,7 @@ def _transcribe_chunk_adaptive(
     hints: tuple[str, ...],
     window_seconds: int,
     switch_threshold: float,
+    word_timestamps: bool,
 ) -> dict[str, Any]:
     """Transcribe a chunk, following the spoken language as it changes inside the chunk."""
     from trading_intelligence.video.speech_runtime import ensure_available_ram
@@ -511,7 +547,7 @@ def _transcribe_chunk_adaptive(
             language=language,
             beam_size=beam_size,
             vad_filter=vad_filter,
-            word_timestamps=False,
+            word_timestamps=word_timestamps,
             initial_prompt=_initial_prompt(language, prompt_mode),
             condition_on_previous_text=False,
         )
@@ -536,6 +572,12 @@ def _transcribe_chunk_adaptive(
                     "language_probability": run_probability,
                     "avg_logprob": segment.avg_logprob,
                     "no_speech_prob": segment.no_speech_prob,
+                    "words": _serialize_word_timestamps(
+                        segment,
+                        offset_ms=run_offset_ms,
+                        language=resolved,
+                        chunk_index=chunk_index,
+                    ),
                 }
             )
     del audio
@@ -572,6 +614,7 @@ def _transcribe_chunk(
     chunk_override_threshold: float = DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
     language_window_seconds: int = DEFAULT_LANGUAGE_WINDOW_SECONDS,
     language_switch_threshold: float = DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
+    word_timestamps: bool = True,
 ) -> dict[str, Any]:
     """Run one independent chunk; CTranslate2 worker slots handle concurrent inference."""
     from trading_intelligence.video.speech_runtime import ensure_available_ram
@@ -592,6 +635,7 @@ def _transcribe_chunk(
             hints=language_hints,
             window_seconds=language_window_seconds,
             switch_threshold=language_switch_threshold,
+            word_timestamps=word_timestamps,
         )
     resolved, probability, source = _resolve_chunk_language(
         model,
@@ -609,7 +653,7 @@ def _transcribe_chunk(
         language=resolved,
         beam_size=beam_size,
         vad_filter=vad_filter,
-        word_timestamps=False,
+        word_timestamps=word_timestamps,
         initial_prompt=_initial_prompt(resolved, prompt_mode),
         condition_on_previous_text=False,
     )
@@ -632,6 +676,12 @@ def _transcribe_chunk(
             "language_probability": probability,
             "avg_logprob": segment.avg_logprob,
             "no_speech_prob": segment.no_speech_prob,
+            "words": _serialize_word_timestamps(
+                segment,
+                offset_ms=offset_ms,
+                language=resolved,
+                chunk_index=chunk_index,
+            ),
         }
         for segment in raw_segments
     ]
@@ -895,6 +945,7 @@ def transcribe_audio(
     chunk_override_threshold: float = DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
     language_window_seconds: int = DEFAULT_LANGUAGE_WINDOW_SECONDS,
     language_switch_threshold: float = DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
+    word_timestamps: bool = True,
 ) -> dict[str, Any]:
     """Transcribe chunks concurrently, checkpoint each result, and resume safely.
 
@@ -1008,6 +1059,7 @@ def transcribe_audio(
                         "cpu_threads": cpu_threads,
                         "parallel_workers": parallel_workers,
                         "vad_filter": vad_filter,
+                        "word_timestamps": word_timestamps,
                         "prompt_mode": prompt_mode,
                         "prompt_version": (
                             "trading_terminology_prompt_v2_multilingual"
@@ -1136,6 +1188,7 @@ def transcribe_audio(
                                 chunk_override_threshold=chunk_override_threshold,
                                 language_window_seconds=language_window_seconds,
                                 language_switch_threshold=language_switch_threshold,
+                                word_timestamps=word_timestamps,
                             )
                             futures[future] = (chunk_index, checkpoint_path)
 
@@ -1252,6 +1305,7 @@ def transcribe_audio(
         "asr_warnings": asr_warnings,
         "parallel_workers": parallel_workers,
         "vad_filter": vad_filter,
+        "word_timestamps": word_timestamps,
         "performance": {
             "chunking_seconds": round(chunking_seconds, 3),
             "model_load_seconds": round(model_load_seconds, 3),

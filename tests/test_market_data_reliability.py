@@ -23,7 +23,11 @@ def candle(stamp, price=100.0):
 
 def test_validation_detects_missing_and_duplicate_candles():
     start = datetime(2026, 1, 1, tzinfo=UTC)
-    rows = [candle(start), candle(start + timedelta(minutes=1)), candle(start + timedelta(minutes=3))]
+    rows = [
+        candle(start),
+        candle(start + timedelta(minutes=1)),
+        candle(start + timedelta(minutes=3)),
+    ]
     rows.append(rows[1])
     report = validate_candles(rows, timeframe="M1", requested_count=4)
     assert report["duplicate_timestamps"] == [(start + timedelta(minutes=1)).isoformat()]

@@ -103,7 +103,9 @@ def _detect_structure_breaks(
                 "pivot_confirmation_timestamp": pivot["confirmation_timestamp"],
                 "bars_after_pivot_confirmation": index - pivot["confirmed_at_index"],
                 "break_basis": event_basis,
-                "status": "confirmed_close_break" if event_basis == "candle_close" else "wick_basis_triggered",
+                "status": "confirmed_close_break"
+                if event_basis == "candle_close"
+                else "wick_basis_triggered",
                 "interpretation_status": "ohlc_derived_unverified",
             }
         )

@@ -52,6 +52,7 @@ from trading_intelligence.database.models import (
     Trader,
     Video,
     VideoEvent,
+    VideoProcessingJob,
     VideoSource,
 )
 from trading_intelligence.database.session import get_db
@@ -302,6 +303,18 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
         payload = event.payload or {}
         zone_id = payload.get("zone_id")
         if isinstance(zone_id, str):
+            reanalysis_status = payload.get("reanalysis_status")
+            reanalysis_job_id = payload.get("reanalysis_job_id")
+            if type(reanalysis_job_id) is int:
+                reanalysis_job = session.get(VideoProcessingJob, reanalysis_job_id)
+                if reanalysis_job is not None and reanalysis_job.video_id == video_id:
+                    reanalysis_status = {
+                        "queued": "queued",
+                        "retrying": "queued",
+                        "running": "running",
+                        "completed": "completed",
+                        "failed": "failed",
+                    }.get(reanalysis_job.status, reanalysis_job.status)
             reviews_by_zone.setdefault(zone_id, []).append(
                 {
                     "review_event_id": event.id,
@@ -311,7 +324,8 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
                     "reviewer": payload.get("reviewer"),
                     "rationale": payload.get("rationale"),
                     "correction": payload.get("correction") or {},
-                    "reanalysis_status": payload.get("reanalysis_status"),
+                    "reanalysis_status": reanalysis_status,
+                    "reanalysis_job_id": reanalysis_job_id,
                     "created_at": event.created_at.isoformat(),
                 }
             )

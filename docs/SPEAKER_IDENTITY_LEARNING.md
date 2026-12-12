@@ -106,8 +106,9 @@ Example request:
 ```
 
 A creator URL remains provisional and video-scoped. Cross-video linking through
-the API requires an explicit `human_confirmed_speaker_id`; voice similarity is never
-used. The public API does not accept a caller-supplied verified creator ID. Actual
+the API requires an explicit `human_confirmed_speaker_id` plus a valid configured
+`X-Reviewer-Token`; voice similarity is never used. The public API does not accept a
+caller-supplied verified creator ID. Actual
 speaker diarization inference remains an external integration; the ASR engine does
 not currently assign speaker labels. No end-to-end identity accuracy claim is made.
 

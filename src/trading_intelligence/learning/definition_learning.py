@@ -59,8 +59,8 @@ def _segment_text(segment: dict[str, Any]) -> str:
 def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     lower = text.casefold()
     dimensions: dict[str, Any] = {}
-    has_close = bool(re.search(r"\\b(close|closes|closing|candle close|body close)\\b", lower))
-    has_wick = bool(re.search(r"\\bwick\\b", lower))
+    has_close = bool(re.search(r"\b(close|closes|closing|candle close|body close)\b", lower))
+    has_wick = bool(re.search(r"\bwick\b", lower))
     if has_close and has_wick:
         dimensions["break_basis"] = "wick_and_close_discussed"
     elif has_close:

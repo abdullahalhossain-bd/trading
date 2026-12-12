@@ -159,7 +159,7 @@ def _checkpoint_identity(
         "max_characters": max_characters,
         "chunk_segments": chunk_segments,
         "num_predict": num_predict,
-        "prompt_version": 2,
+        "prompt_version": 3,
     }
     encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -207,7 +207,11 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
         "the transcript. Do not infer that a trade was executed. Never assign numeric mentions "
         "to price, entry, stop loss, take profit, or lot size unless the words explicitly say "
         "so; even then mark it unverified. Do not claim chart confirmation, market direction, "
-        "or a verified SMC/ICT event. If unclear, omit the hypothesis.\n\n"
+        "or a verified SMC/ICT event. If unclear, omit the hypothesis. Do not create hypotheses "
+        "for greetings, stream introductions, login/account administration, repeated ticker "
+        "names without analysis, or isolated numeric/percentage fragments. A ticker mention "
+        "alone is only an instrument reference, not a trading setup. Prefer zero hypotheses "
+        "over speculative interpretation.\n\n"
         + json.dumps(selected, ensure_ascii=False)
     )
 

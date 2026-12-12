@@ -48,7 +48,8 @@ def test_protected_high_can_confirm_bullish_shift():
     result = analyze_protected_levels(_candles(), left_bars=1, right_bars=1)
 
     bullish_shift = next(
-        event for event in result["trend_shifts"]
+        event
+        for event in result["trend_shifts"]
         if event["direction"] == "BULLISH_SHIFT"
     )
     assert bullish_shift["index"] == 9

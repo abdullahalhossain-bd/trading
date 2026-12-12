@@ -99,6 +99,21 @@ def test_approved_definition_can_be_applied_only_when_explicitly_requested():
         engine.dispose()
 
 
+def test_detector_rejects_definition_exceptions_it_cannot_enforce():
+    engine, session, definition_id = _approved_candidate_session()
+    try:
+        candidate = session.get(DefinitionCandidate, definition_id)
+        candidate.exceptions = ["A wick-only sweep without a confirmed swing is not BOS."]
+        session.commit()
+        with pytest.raises(HTTPException) as error:
+            analyze_market_structure_endpoint(_request(definition_id, apply=True), session)
+        assert error.value.status_code == 409
+        assert "cannot safely enforce" in str(error.value.detail)
+    finally:
+        session.close()
+        engine.dispose()
+
+
 def test_unapproved_definition_cannot_be_used_by_market_structure_detector():
     engine, session, definition_id = _approved_candidate_session(status="research_candidate")
     try:

@@ -33,7 +33,7 @@ def test_bos_definition_extracts_swing_close_timeframe_and_context():
     assert evidence["dimensions"]["trend_context"] == ["bullish"]
 
 
-def test_wick_and_close_exception_is_preserved_as_negative_example():
+def test_wick_rejection_until_close_teaches_candle_close_rule():
     result = extract_definition_observations(
         [{
             "start_ms": 5000,
@@ -45,8 +45,25 @@ def test_wick_and_close_exception_is_preserved_as_negative_example():
 
     evidence = result["concepts"]["bos"][0]
     assert evidence["label"] == "negative_example"
-    assert evidence["dimensions"]["break_basis"] == "wick_and_close_discussed"
-    assert "exceptions" in evidence["dimensions"]
+    assert evidence["dimensions"]["break_basis"] == "candle_close"
+    assert evidence["exceptions"] == []
+
+
+
+def test_explicit_range_exclusion_is_preserved_as_definition_exception():
+    result = extract_definition_observations(
+        [{
+            "start_ms": 8000,
+            "end_ms": 10000,
+            "text": "BOS is not valid in a ranging market even if price wicks above the previous swing high.",
+        }],
+        video_id=10,
+    )
+
+    evidence = result["concepts"]["bos"][0]
+    assert evidence["label"] == "negative_example"
+    assert evidence["exceptions"]
+    assert evidence["dimensions"]["trend_context"] == ["range"]
 
 
 def test_validation_metrics_require_positive_and_negative_held_out_examples():

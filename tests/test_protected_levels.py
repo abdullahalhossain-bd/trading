@@ -37,7 +37,8 @@ def test_detects_bos_then_protected_low_and_bearish_shift():
     assert bullish_bos["new_protected_low"] == 5
 
     bearish_shift = next(
-        event for event in result["trend_shifts"]
+        event
+        for event in result["trend_shifts"]
         if event["direction"] == "BEARISH_SHIFT"
     )
     assert bearish_shift["index"] == 6

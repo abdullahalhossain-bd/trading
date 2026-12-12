@@ -329,3 +329,42 @@ def test_selected_frame_review_attaches_closed_candle_smc_context(monkeypatch):
     assert structure["excluded_unclosed_count"] == 1
     assert structure["premium_discount"]["status"] == "calculated_from_explicit_range"
     assert structure["fibonacci"]["status"] == "calculated_from_explicit_anchors"
+
+
+
+def test_ambiguous_duplicate_candles_skip_market_structure_analysis(monkeypatch) -> None:
+    class DuplicateProvider:
+        def fetch_candles(self, **kwargs):
+            candle = {
+                "open_time": "2026-12-10T10:00:00+00:00",
+                "open": 4200,
+                "high": 4210,
+                "low": 4190,
+                "close": 4205,
+                "volume": 10,
+            }
+            return [candle, {**candle, "close": 4206}]
+
+    monkeypatch.setattr(
+        review_module,
+        "review_uncertain_chart_frame",
+        lambda *args, **kwargs: {"status": "not_needed"},
+    )
+    result = review_frame_evidence(
+        image_path="frame.jpg",
+        frame_timestamp_ms=60_000,
+        recording_started_at="2026-12-10T10:00:00+00:00",
+        exchange_timezone="UTC",
+        symbol="XAUUSD",
+        timeframe="M5",
+        timeframe_seconds=300,
+        ocr_candidates=[],
+        rejection_reason=None,
+        candle_provider=DuplicateProvider(),
+        frame_pts_mapping_status="mapped",
+        allow_muse_review=False,
+        analyze_structure=True,
+    )
+
+    assert result["historical_candle"]["status"] == "ambiguous"
+    assert "market_structure" not in result["historical_candle"]

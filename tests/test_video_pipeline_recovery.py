@@ -204,6 +204,9 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             )
             assert len(stages) == 9
             assert all(stage.status == "completed" for stage in stages)
-            assert {stage.stage_name for stage in stages} >= {"speaker_attribution", "definition_learning"}
+            assert {stage.stage_name for stage in stages} >= {
+                "speaker_attribution",
+                "definition_learning",
+            }
     finally:
         engine.dispose()

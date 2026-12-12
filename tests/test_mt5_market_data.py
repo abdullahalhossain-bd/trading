@@ -65,6 +65,21 @@ class FakeMT5:
         return (0, "ok")
 
 
+def test_mt5_adapter_uses_explicit_terminal_path_from_environment(monkeypatch) -> None:
+    terminal_path = r"C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+    monkeypatch.setenv("MT5_TERMINAL_PATH", terminal_path)
+    fake = FakeMT5()
+    adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
+    adapter._mt5 = fake
+    adapter._connected = False
+
+    connection = adapter.connect()
+
+    assert connection["connected"] is True
+    assert fake.initialize_kwargs == {"path": terminal_path}
+    adapter.close()
+
+
 def test_mt5_adapter_returns_normalized_closed_candles() -> None:
     fake = FakeMT5()
     adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
@@ -145,3 +160,23 @@ def test_mt5_missing_package_has_actionable_error(monkeypatch) -> None:
     monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(MetaTrader5UnavailableError, match="Install the optional"):
         MetaTrader5Adapter()
+
+
+def test_configured_exness_demo_symbols_report_exact_suffix_names() -> None:
+    class SymbolInfo:
+        visible = True
+        digits = 2
+        point = 0.01
+        description = "Gold"
+
+    adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
+    adapter._mt5 = FakeMT5()
+    adapter._mt5.symbol_info = lambda symbol: SymbolInfo() if symbol == "XAUUSDm" else None
+
+    symbols = adapter.configured_symbols()
+
+    assert symbols[0]["symbol"] == "XAUUSDm"
+    assert symbols[0]["available"] is True
+    assert symbols[0]["digits"] == 2
+    assert symbols[1]["symbol"] == "BTCUSDm"
+    assert symbols[1]["available"] is False

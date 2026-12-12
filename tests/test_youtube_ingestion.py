@@ -14,6 +14,7 @@ from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video import youtube
 from trading_intelligence.video.storage import VideoStorage
@@ -62,10 +63,7 @@ def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tm
             return False
 
         def extract_info(self, _url, download):
-            assert download is True
-            output = tmp_path / "downloads" / "abc123.mp4"
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_bytes(b"video-bytes")
+            assert download is False
             return {
                 "id": "abc123",
                 "title": "Gold market lesson",
@@ -75,6 +73,13 @@ def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tm
                 "upload_date": "20260101",
                 "extractor_key": "Youtube",
             }
+
+        def process_ie_result(self, info, download):
+            assert download is True
+            output = tmp_path / "downloads" / "abc123.mp4"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(b"video-bytes")
+            return info
 
     monkeypatch.setitem(sys.modules, "yt_dlp", SimpleNamespace(YoutubeDL=FakeYoutubeDL))
     metadata, path = youtube.download_youtube_video(
@@ -145,6 +150,28 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
 
     monkeypatch.setattr(youtube_routes, "download_youtube_video", fake_download)
+    monkeypatch.setattr(
+        youtube_routes,
+        "validate_video_file",
+        lambda _path: {
+            "duration_ms": 60_000,
+            "format_name": "mov,mp4",
+            "size_bytes": 12,
+            "streams": [{"codec_type": "video", "codec_name": "h264"}],
+            "container_format": "mov,mp4",
+            "video": {
+                "codec": "h264",
+                "width": 1280,
+                "height": 720,
+                "fps": 30.0,
+                "avg_frame_rate": "30/1",
+                "r_frame_rate": "30/1",
+            },
+            "audio": [],
+            "has_audio": False,
+            "validated": True,
+        },
+    )
     app.dependency_overrides[get_db] = override_get_db
 
     try:
@@ -155,7 +182,9 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
         assert first.status_code == 201
         body = first.json()
-        assert body["status"] == "stored"
+        assert body["status"] == "stored_processing_queued"
+        assert body["job_id"]
+        assert body["job_status"] == "queued"
         assert body["video"]["source_uri"] == "https://www.youtube.com/watch?v=abc123"
         assert body["video"]["sha256"]
         stored_path = tmp_path / body["video"]["storage_uri"].removeprefix("local-video://")
@@ -167,12 +196,41 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         )
         assert second.status_code == 200
         assert second.json()["status"] == "already_imported"
+        assert second.json()["job_id"] == body["job_id"]
 
         with Session(engine) as session:
             assert len(session.scalars(select(Video)).all()) == 1
             assert len(session.scalars(select(VideoSource)).all()) == 1
+            jobs = list(session.scalars(select(VideoProcessingJob)).all())
+            assert len(jobs) == 1
+            assert jobs[0].id == body["job_id"]
+            assert jobs[0].status == "queued"
             audit_rows = list(session.scalars(select(AuditLog)).all())
             assert len(audit_rows) == 1
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_download_youtube_video_rejects_active_live_stream(monkeypatch, tmp_path) -> None:
+    class FakeYoutubeDL:
+        def __init__(self, _options):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def extract_info(self, _url, download):
+            assert download is False
+            return {"id": "abc123", "is_live": True, "live_status": "is_live"}
+
+    monkeypatch.setitem(sys.modules, "yt_dlp", SimpleNamespace(YoutubeDL=FakeYoutubeDL))
+    with pytest.raises(youtube.YouTubeDownloadError, match="currently live"):
+        youtube.download_youtube_video(
+            "https://www.youtube.com/live/abc123",
+            tmp_path,
+            max_size_bytes=1024,
+        )

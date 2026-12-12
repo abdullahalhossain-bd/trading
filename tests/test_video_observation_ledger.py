@@ -11,14 +11,13 @@ def test_ledger_merges_modalities_in_playback_order_and_preserves_provenance() -
         ocr_observations=[
             {
                 "timestamp_ms": 1000,
+                "timestamp_basis": "source_best_effort_presentation_timestamp",
                 "frame": "frame_000002.jpg",
                 "raw_text": "XAUUSD M5",
                 "mean_word_confidence": 0.91,
             }
         ],
-        speech_segments=[
-            {"start_ms": 1000, "end_ms": 1800, "text": "gold on five minute"}
-        ],
+        speech_segments=[{"start_ms": 1000, "end_ms": 1800, "text": "gold on five minute"}],
         transcript_observations=[
             {
                 "timestamp_ms": 1000,
@@ -40,6 +39,7 @@ def test_ledger_merges_modalities_in_playback_order_and_preserves_provenance() -
         "visual",
     ]
     assert result["records"][2]["source_id"] == "frame_000002.jpg"
+    assert result["records"][2]["timestamp_basis"] == "source_best_effort_presentation_timestamp"
     assert result["records"][2]["quality"] == 0.91
     assert all(
         record["evidence_status"] == "unverified_observation" for record in result["records"]

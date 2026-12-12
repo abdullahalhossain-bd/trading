@@ -2,6 +2,7 @@ import pytest
 
 from trading_intelligence.market_structure import (
     _detect_inducement_sequences,
+    _detect_structure_breaks,
     analyze_market_structure,
 )
 
@@ -127,6 +128,36 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     ]
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
     assert result["structure_breaks"] == []
+
+
+def test_close_break_is_used_for_bos_and_choch():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 9, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 11, "low": 6, "close": 12},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 10, "low": 4, "close": 4},
+    ]
+    pivots = [
+        {
+            "pivot_type": "high",
+            "pivot_index": 0,
+            "confirmed_at_index": 0,
+            "price": 10,
+            "pivot_timestamp": candles[0]["timestamp"],
+            "confirmation_timestamp": candles[0]["timestamp"],
+        },
+        {
+            "pivot_type": "low",
+            "pivot_index": 0,
+            "confirmed_at_index": 0,
+            "price": 5,
+            "pivot_timestamp": candles[0]["timestamp"],
+            "confirmation_timestamp": candles[0]["timestamp"],
+        },
+    ]
+
+    close_breaks = _detect_structure_breaks(candles, pivots)
+    assert [item["event_type"] for item in close_breaks] == ["BOS", "CHoCH"]
+    assert close_breaks[0]["break_basis"] == "candle_close"
 
 
 def test_fair_value_gap_detection_and_mitigation_status():

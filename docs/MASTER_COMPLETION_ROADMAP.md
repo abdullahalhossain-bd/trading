@@ -1,9 +1,9 @@
 # Trading Intelligence Platform — Master Completion Roadmap
 
-**Audit date:** 2026-12-10  
+**Audit date:** 2026-12-13  
 **Repository:** `abdullahalhossain-bd/trading`  
 **Default branch at audit:** `main`  
-**Audit baseline:** `c382a92a420c1be391543184129683cd8c86ef2e`
+**Audit baseline:** `35d1d623bcff157ef91733e2d0f0e7392b2d13a8`
 
 > This is an engineering roadmap and acceptance contract, not a claim that the platform is production-ready. Percentages are directional estimates. Code on an unmerged branch is not counted as integrated into `main`; CI success is not proof of real-world accuracy or performance.
 
@@ -23,9 +23,39 @@ Build a local-first, explainable trading-education intelligence platform that ca
 
 **Safety boundary:** MT5 is a historical/demo data source only during the current roadmap. No automatic live order execution is authorized. Preserve the existing 10% daily maximum-loss policy as a hard upper bound, not as a target risk level. Missing, stale, conflicting or unverified evidence must result in abstention/no-trade.
 
+## 1.1 Current integration snapshot — 2026-12-13
+
+**Current main:** `35d1d623bcff157ef91733e2d0f0e7392b2d13a8`  
+**Main CI after the latest merge:** tests, Ruff lint and formatting passed.  
+**Open pull requests at this snapshot:** only this roadmap PR (#49). All other open branches were reviewed against the current main tree and either merged or closed as already integrated, superseded, duplicated, or unsafe to reintroduce.
+
+### Confirmed merges in this integration pass
+
+| PR | Result | Main-branch scope |
+|---|---|---|
+| #80 | Merged | Trader Thinking & Decision Engine and CI stabilization |
+| #17 | Merged | Real chart screenshot validation harness |
+| #82 | Merged | Candlestick confirmation engine and MSS adapter |
+| #10 | Merged | Hollow-candle body/wick geometry refinement |
+| #83 | Merged | SMC/IDM/protected levels, MT5 reliability, evidence-gated self-learning and strategy signal bridge |
+| #73 | Merged | MT5 gap recovery and tick-stream utility scripts |
+| #19 | Merged | Exness demo symbol discovery for exact XAUUSDm/BTCUSDm mapping |
+
+PR #18 and the normalized MT5 candle/tick/gap/backfill chain were already reachable from main before this integration pass. Stale PRs #20–25 were closed after commit-ancestry verification; #22's sampled-tick approach was closed as superseded by the stronger raw tick-history and session-aware gap path.
+
+### Explicitly not considered production-accepted
+
+- No automatic live order execution is enabled.
+- The approved-definition API remains fail-closed for wick-based BOS/CHoCH definitions; that behavior needs a separate reviewed change and dedicated tests.
+- ASR speed/accuracy targets still require a measured one-hour multilingual Windows benchmark on the target PC.
+- Chart price-axis, candle geometry, video-to-market clock alignment and OHLC matching still require labelled real-video/MT5 acceptance results.
+- Trader-thinking extraction and self-learning remain evidence-backed research features, not proof of profitability.
+
+The older PR inventory below is retained as a **2026-12-10 historical snapshot only**. It must not be used as the current open-PR list.
+
 ## 2. Completion estimate and accounting rules
 
-At this audit, the working whole-project estimate is **about 50% implemented across main plus open feature branches**. The estimate is intentionally lower than the sum of feature checklists because several major capabilities are only foundations, are unmerged, or lack real-data acceptance.
+As of 2026-12-13, the main branch contains the core video-ingestion, ASR, chart-vision, market-data, trader-thinking, SMC and strategy-research foundations. Real-world end-to-end acceptance remains incomplete; do not carry forward the historical 50% estimate or claim production readiness without the acceptance evidence below.
 
 - Main-branch integration is materially behind the combined feature-branch implementation.
 - Real-world end-to-end acceptance is lower than implementation progress.
@@ -34,9 +64,9 @@ At this audit, the working whole-project estimate is **about 50% implemented acr
 
 Re-score each layer only when its acceptance gate in this document is met.
 
-## 3. Current GitHub work inventory (audit snapshot)
+## 3. Historical GitHub work inventory (2026-12-10 snapshot)
 
-Open PR state and base branches were inspected on 2026-12-10. Re-check before merging because branches and checks can move.
+This section describes the repository state on 2026-12-10. It is retained for historical dependency context only; all listed PR states have since changed.
 
 ### Video / reference / ASR stack
 
@@ -328,7 +358,7 @@ Update this table only with evidence and links to reports.
 | Live intelligence | TBD | TBD | Pending multi-hour soak | Not accepted |
 | Security/operations | TBD | TBD | Pending restore/security drills | Not accepted |
 
-## 8. Immediate next actions
+## 8. Immediate next actions (updated 2026-12-13)
 
 1. Refresh all PR metadata and CI checks by exact head SHA; this document's PR inventory is a dated snapshot.
 2. Confirm merged status for closed MT5/chart PRs and inspect main tree before treating them as integrated.

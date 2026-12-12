@@ -103,11 +103,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         "bearish_color_candidate": cv2.bitwise_or(red_a, red_b),
     }
 
-    roi = (
-        chart_region["bbox"]
-        if chart_region
-        else {"x": 0, "y": 0, "width": width, "height": height}
-    )
+    roi = chart_region["bbox"] if chart_region else {"x": 0, "y": 0, "width": width, "height": height}
     roi_mask = np.zeros((height, width), dtype=np.uint8)
     roi_mask[roi["y"] : roi["y"] + roi["height"], roi["x"] : roi["x"] + roi["width"]] = 255
 

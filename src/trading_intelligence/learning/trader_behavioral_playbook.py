@@ -292,7 +292,11 @@ def merge_playbooks(
         instruments=sorted(set(existing.instruments + incoming.instruments)),
         htf_timeframes=sorted(set(existing.htf_timeframes + incoming.htf_timeframes)),
         ltf_timeframes=sorted(set(existing.ltf_timeframes + incoming.ltf_timeframes)),
-        news_policy=(incoming.news_policy if incoming.news_policy != "UNSPECIFIED" else existing.news_policy),
+        news_policy=(
+            incoming.news_policy
+            if incoming.news_policy != "UNSPECIFIED"
+            else existing.news_policy
+        ),
         break_even_trigger=incoming.break_even_trigger or existing.break_even_trigger,
         partial_close_rule=incoming.partial_close_rule or existing.partial_close_rule,
         max_losses_per_day=(

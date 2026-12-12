@@ -108,7 +108,6 @@ def require_zone_reviewer(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="A valid reviewer token is required.",
-            headers={"WWW-Authenticate": "Bearer"},
         )
     matched_identity = None
     for configured_token, identity in credentials.items():
@@ -117,6 +116,8 @@ def require_zone_reviewer(
             and configured_token
             and isinstance(identity, str)
             and identity.strip()
+            and reviewer_token.isascii()
+            and configured_token.isascii()
             and hmac.compare_digest(reviewer_token, configured_token)
         ):
             matched_identity = identity.strip()

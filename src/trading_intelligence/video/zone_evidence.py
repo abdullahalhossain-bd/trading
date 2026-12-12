@@ -258,6 +258,7 @@ def attach_human_corrections(
     review_events: list[dict[str, Any]],
     *,
     pipeline_version: str,
+    source_archive_path: str | None = None,
 ) -> dict[str, Any]:
     """Attach latest reviewer corrections as provenance without mutating AI observations."""
     if not isinstance(pipeline_version, str) or not pipeline_version.strip():
@@ -297,6 +298,7 @@ def attach_human_corrections(
         "pipeline_version": pipeline_version,
         "correction_count": len(latest),
         "status": "corrections_attached" if latest else "no_corrections",
+        "source_archive_path": source_archive_path,
     }
     return result
 

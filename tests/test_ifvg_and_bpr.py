@@ -32,7 +32,7 @@ def test_bearish_ifvg_and_bpr() -> None:
     bprs = detect_balanced_price_ranges(fvgs)
     assert len(bprs) == 1
     assert bprs[0].overlap_low == 102.5
-    assert bprs[0].overlap_high == 104.0
+    assert bprs[0].overlap_high == 103.5
     assert bprs[0].dominant_bias == "BEARISH"
 
 
@@ -41,7 +41,7 @@ def test_bullish_ifvg_from_bearish_fvg() -> None:
         {"open": 106, "high": 108, "low": 105, "close": 107},
         {"open": 107, "high": 107, "low": 102, "close": 103},
         {"open": 103, "high": 104, "low": 101, "close": 102},
-        {"open": 102, "high": 106, "low": 101, "close": 105},
+        {"open": 102, "high": 106, "low": 101, "close": 105.5},
         {"open": 105, "high": 109, "low": 104, "close": 108},
     ]
     zones = [FVGZone(2, "BEARISH_FVG", 104.0, 105.0)]

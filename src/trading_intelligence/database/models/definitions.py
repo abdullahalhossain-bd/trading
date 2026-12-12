@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,8 +35,8 @@ class DefinitionCandidate(TimestampMixin, Base):
     evidence_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     definition_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
 
 class DefinitionEvidence(Base):

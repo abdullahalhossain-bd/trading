@@ -4,6 +4,11 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
+from trading_intelligence.breaker_mitigation_blocks import (
+    OrderBlockInput,
+    detect_breaker_and_mitigation_blocks,
+)
+
 
 def _mean(values: list[float]) -> float:
     """Calculate a mean without overflowing when finite values share a large offset."""
@@ -674,11 +679,46 @@ def analyze_market_structure(
         max_bars=inducement_max_bars,
     )
 
+    breaker_inputs = []
+    for block in order_blocks:
+        expected_sweep_side = "sell_side" if block["direction"] == "bullish" else "buy_side"
+        had_prior_sweep = any(
+            sweep["liquidity_side"] == expected_sweep_side
+            and sweep["sweep_index"] < block["origin_index"]
+            for sweep in liquidity_sweeps
+        )
+        breaker_inputs.append(
+            OrderBlockInput(
+                ob_index=block["origin_index"],
+                kind="BULLISH_OB" if block["direction"] == "bullish" else "BEARISH_OB",
+                zone_low=block["lower_bound"],
+                zone_high=block["upper_bound"],
+                had_liquidity_sweep=had_prior_sweep,
+            )
+        )
+    flipped_blocks = detect_breaker_and_mitigation_blocks(normalized, breaker_inputs)
+    breaker_blocks = [
+        {
+            "block_type": event.block_type,
+            "polarity": event.polarity,
+            "ob_index": event.ob_index,
+            "break_index": event.break_index,
+            "zone_low": event.zone_low,
+            "zone_high": event.zone_high,
+            "had_liquidity_sweep": event.had_liquidity_sweep,
+            "retested": event.retested,
+            "retest_index": event.retest_index,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in flipped_blocks
+    ]
+
     return {
         "detector": "confirmed_fractal_market_structure_v3",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
         "order_blocks": order_blocks,
+        "breaker_mitigation_blocks": breaker_blocks,
         "liquidity_pools": liquidity_pools,
         "liquidity_sweeps": liquidity_sweeps,
         "displacement_candles": displacement_candles,
@@ -714,6 +754,9 @@ def analyze_market_structure(
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
             "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
             "order_block_count": len(order_blocks),
+            "breaker_block_count": sum(item["block_type"] == "BREAKER_BLOCK" for item in breaker_blocks),
+            "mitigation_block_count": sum(item["block_type"] == "MITIGATION_BLOCK" for item in breaker_blocks),
+            "flipped_block_retest_count": sum(item["retested"] for item in breaker_blocks),
             "bullish_order_block_count": sum(
                 item["direction"] == "bullish" for item in order_blocks
             ),
@@ -765,6 +808,7 @@ def analyze_market_structure(
                 "back across it, strictly after all pool pivots are confirmed."
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
+            "Breaker/mitigation classification requires a qualifying detected sweep before the OB origin; it is an OHLC-derived candidate, not proof of institutional order flow.",
             (
                 "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
                 "it is not order-flow evidence."

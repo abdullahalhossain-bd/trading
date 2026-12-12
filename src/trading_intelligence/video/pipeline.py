@@ -1975,9 +1975,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             "live_execution_enabled": False,
             "reason": "Requires verified chart reconciliation and verified shadow-backtest evidence.",
         }
-        learning_path = (
-            storage.root / "processed" / f"video_{video_id}" / "auto_self_learning.json"
-        )
+        learning_path = storage.root / "processed" / f"video_{video_id}" / "auto_self_learning.json"
         if isinstance(learning_input, dict) and learning_input.get("evidence_status") == "verified":
             backtest_data = learning_input.get("backtest")
             reconciliation = learning_input.get("reconciliation")

@@ -395,7 +395,11 @@ def consolidate_verified_speaker_definitions(
             f"Cross-video {concept_key.upper()} synthesis from {len(video_ids)} videos; "
             "conflicts retained for review, not auto-resolved."
         ),
-        conditions={"cross_video_conflicts": conflicts, "is_cross_video_synthesis": True},
+        conditions={
+            "cross_video_conflicts": conflicts,
+            "is_cross_video_synthesis": True,
+            "source_video_ids": video_ids,
+        },
         exceptions=merged_exceptions,
         dimensions=merged_dimensions,
         evidence_count=sum(item.evidence_count for item in candidates),
@@ -461,6 +465,7 @@ def _candidate_dict(item: DefinitionCandidate) -> dict:
         "concept_key": item.concept_key,
         "version_number": item.version_number,
         "source_video_id": item.source_video_id,
+        "source_video_ids": (item.conditions or {}).get("source_video_ids", [item.source_video_id]),
         "source_speaker_id": item.source_speaker_id,
         "status": item.status,
         "summary": item.summary,

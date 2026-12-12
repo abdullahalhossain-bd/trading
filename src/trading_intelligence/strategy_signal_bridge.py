@@ -4,6 +4,7 @@ Signals are timestamped at the candle close where the condition becomes known.
 The research backtester enters no earlier than the next candle open. This module
 never changes executable BOS/CHoCH detection and never enables live execution.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable

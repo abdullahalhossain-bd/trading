@@ -13,9 +13,7 @@ from math import isfinite
 from pathlib import Path
 from typing import Literal
 
-EntryStyle = Literal[
-    "AGGRESSIVE_LIMIT", "CONSERVATIVE_CONFIRMATION", "HYBRID", "UNKNOWN"
-]
+EntryStyle = Literal["AGGRESSIVE_LIMIT", "CONSERVATIVE_CONFIRMATION", "HYBRID", "UNKNOWN"]
 NewsPolicy = Literal["AVOID_NEWS", "TRADE_NEWS_SWEEP", "UNSPECIFIED"]
 
 
@@ -53,9 +51,7 @@ class TraderBehavioralPlaybook:
 
 
 _SESSION_PATTERNS: dict[str, re.Pattern[str]] = {
-    "LONDON_KZ": re.compile(
-        r"\b(london\s*(?:open|session|killzone|kz)?)\b", re.I
-    ),
+    "LONDON_KZ": re.compile(r"\b(london\s*(?:open|session|killzone|kz)?)\b", re.I),
     "NY_AM_KZ": re.compile(
         r"\b(new\s*york\s*(?:open|am|session|killzone|kz)?|ny\s*(?:open|am|kz))\b",
         re.I,
@@ -79,9 +75,7 @@ _NO_TRADE_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-_INSTRUMENT_PATTERN = re.compile(
-    r"\b(XAUUSD|GOLD|EURUSD|GBPUSD|BTCUSD|USOIL|DXY)\b", re.I
-)
+_INSTRUMENT_PATTERN = re.compile(r"\b(XAUUSD|GOLD|EURUSD|GBPUSD|BTCUSD|USOIL|DXY)\b", re.I)
 _TIMEFRAME_PATTERN = re.compile(r"\b(1W|1D|4H|1H|15M|5M|1M)\b", re.I)
 
 
@@ -110,9 +104,7 @@ def _validate_turns(turns: list[TranscriptTurn]) -> None:
         previous_start = float(turn.start_sec)
 
 
-def _evidence(
-    trait: str, value: str, turn: TranscriptTurn
-) -> BehavioralEvidence:
+def _evidence(trait: str, value: str, turn: TranscriptTurn) -> BehavioralEvidence:
     return BehavioralEvidence(
         trait=trait,
         value=value,
@@ -300,11 +292,7 @@ def merge_playbooks(
         instruments=sorted(set(existing.instruments + incoming.instruments)),
         htf_timeframes=sorted(set(existing.htf_timeframes + incoming.htf_timeframes)),
         ltf_timeframes=sorted(set(existing.ltf_timeframes + incoming.ltf_timeframes)),
-        news_policy=(
-            incoming.news_policy
-            if incoming.news_policy != "UNSPECIFIED"
-            else existing.news_policy
-        ),
+        news_policy=(incoming.news_policy if incoming.news_policy != "UNSPECIFIED" else existing.news_policy),
         break_even_trigger=incoming.break_even_trigger or existing.break_even_trigger,
         partial_close_rule=incoming.partial_close_rule or existing.partial_close_rule,
         max_losses_per_day=(
@@ -337,9 +325,7 @@ def build_qwen_playbook_prompt(turns: list[TranscriptTurn]) -> str:
     )
 
 
-def save_playbook_json(
-    playbook: TraderBehavioralPlaybook, output_path: str | Path
-) -> Path:
+def save_playbook_json(playbook: TraderBehavioralPlaybook, output_path: str | Path) -> Path:
     """Serialize a playbook as UTF-8 JSON and return its destination path."""
     if not isinstance(playbook, TraderBehavioralPlaybook):
         raise ValueError("playbook must be a TraderBehavioralPlaybook")

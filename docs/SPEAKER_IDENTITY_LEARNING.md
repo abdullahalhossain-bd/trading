@@ -55,14 +55,16 @@ its `turns`, optional `creator_uri`, `identity_evidence`, `languages`,
 input and all turn/evidence fields are validated. A malformed artifact fails this
 stage rather than silently inventing speakers.
 
-SQLAlchemy tables and Alembic revision `0006_speaker_identity` persist profiles,
-timestamped turns, and identity evidence. Apply migrations with
+SQLAlchemy tables and Alembic revisions `0006_speaker_identity` and
+`0007_speaker_profile_versions` persist current profiles, immutable profile-version
+snapshots, timestamped turns, and identity evidence. Apply migrations with
 `alembic upgrade head`.
 
 API endpoints:
 
 - `GET /api/v1/speakers` — list persisted profiles.
-- `GET /api/v1/speakers/{speaker_id}` — retrieve a profile and its version.
+- `GET /api/v1/speakers/{speaker_id}` — retrieve the current profile.
+- `GET /api/v1/speakers/{speaker_id}/versions` — retrieve immutable profile snapshots.
 - `GET /api/v1/videos/{video_id}/speakers` — retrieve video profiles and turns.
 - `POST /api/v1/videos/{video_id}/speakers` — persist externally generated
   diarization turns, timestamped identity evidence, languages, and teaching

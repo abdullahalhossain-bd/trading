@@ -1,4 +1,5 @@
 """Adapter that requires aligned candle displacement for existing MSS events."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

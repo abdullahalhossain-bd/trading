@@ -42,11 +42,18 @@ def _candidate_session():
         session,
         video_id=video.id,
         analysis_document={
-            "segments": [{
-                "start_ms": 0,
-                "end_ms": 1500,
-                "text": "BOS happens when a candle closes above the previous swing high on H1 in bullish trend.",
-            }]
+            "segments": [
+                {
+                    "start_ms": 0,
+                    "end_ms": 1500,
+                    "text": "BOS happens when a candle closes above the previous swing high on H1 in bullish trend.",
+                },
+                {
+                    "start_ms": 1600,
+                    "end_ms": 2500,
+                    "text": "A move without a confirmed swing is not BOS.",
+                },
+            ]
         },
     )
     session.commit()

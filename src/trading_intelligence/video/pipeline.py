@@ -1763,7 +1763,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             visual = []
             ocr = []
             for event in events:
-                if event.event_type == "zone_human_review":
+                if event.event_type in {"zone_human_review", "market_clock_anchor_verified"}:
                     continue
                 item = {
                     "timestamp_ms": event.timestamp_ms,

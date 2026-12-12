@@ -93,6 +93,14 @@ def get_definition_candidate(
     if candidate is None:
         raise HTTPException(status_code=404, detail="Definition candidate not found.")
     result = _candidate_dict(candidate)
+    result["evidence"] = [
+        _evidence_dict(item)
+        for item in session.scalars(
+            select(DefinitionEvidence)
+            .where(DefinitionEvidence.definition_id == definition_id)
+            .order_by(DefinitionEvidence.source_video_id, DefinitionEvidence.start_ms)
+        ).all()
+    ]
     result["examples"] = [
         _example_dict(item)
         for item in session.scalars(
@@ -110,6 +118,19 @@ def get_definition_candidate(
         ).all()
     ]
     return result
+
+
+@router.get("/definitions/{definition_id}/evidence")
+def list_definition_evidence(
+    definition_id: int, session: Session = Depends(get_db)
+) -> list[dict]:
+    _require_candidate(session, definition_id)
+    evidence = session.scalars(
+        select(DefinitionEvidence)
+        .where(DefinitionEvidence.definition_id == definition_id)
+        .order_by(DefinitionEvidence.source_video_id, DefinitionEvidence.start_ms)
+    ).all()
+    return [_evidence_dict(item) for item in evidence]
 
 
 @router.get("/definitions/{definition_id}/examples")
@@ -442,6 +463,21 @@ def _candidate_dict(item: DefinitionCandidate) -> dict:
         "definition_hash": item.definition_hash,
         "created_at": item.created_at.isoformat() if item.created_at else None,
         "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def _evidence_dict(item: DefinitionEvidence) -> dict:
+    return {
+        "id": item.id,
+        "source_video_id": item.source_video_id,
+        "segment_index": item.segment_index,
+        "start_ms": item.start_ms,
+        "end_ms": item.end_ms,
+        "speaker_id": item.speaker_id,
+        "quote": item.quote,
+        "evidence_kind": item.evidence_kind,
+        "dimensions": item.dimensions,
+        "chart_event_ids": item.chart_event_ids,
     }
 
 

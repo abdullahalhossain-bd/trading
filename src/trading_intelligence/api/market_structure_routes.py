@@ -7,6 +7,7 @@ from trading_intelligence.market_structure import analyze_market_structure
 from trading_intelligence.market_structure_mapping import build_market_structure_map
 from trading_intelligence.market_structure_mss import detect_major_minor_mss
 from trading_intelligence.market_structure_ibos import detect_internal_bos
+from trading_intelligence.protected_levels import analyze_protected_levels
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 
@@ -48,6 +49,8 @@ class MarketStructureRequest(BaseModel):
     ibos_internal_left: int = Field(default=2, ge=1, le=100)
     ibos_internal_right: int = Field(default=2, ge=1, le=100)
     ibos_require_body_close: bool = True
+    protected_left_bars: int = Field(default=3, ge=1, le=100)
+    protected_right_bars: int = Field(default=3, ge=1, le=100)
 
 
 @router.post("/market-structure/analyze")
@@ -90,6 +93,11 @@ def analyze_market_structure_endpoint(request: MarketStructureRequest) -> dict[s
         internal_left=request.ibos_internal_left,
         internal_right=request.ibos_internal_right,
         require_body_close=request.ibos_require_body_close,
+    )
+    result["protected_levels"] = analyze_protected_levels(
+        [item.model_dump() for item in request.candles],
+        left_bars=request.protected_left_bars,
+        right_bars=request.protected_right_bars,
     )
     result["symbol"] = request.symbol
     result["timeframe"] = request.timeframe

@@ -94,7 +94,7 @@ class DefinitionExample(Base):
     quote: Mapped[str] = mapped_column(Text, nullable=False)
     observed_conditions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     review_status: Mapped[str] = mapped_column(String(24), default="needs_review", nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class DefinitionValidationRun(Base):
@@ -117,7 +117,7 @@ class DefinitionValidationRun(Base):
     negative_count: Mapped[int] = mapped_column(Integer, nullable=False)
     metrics: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class DefinitionApproval(Base):
@@ -133,4 +133,4 @@ class DefinitionApproval(Base):
     reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
     decision: Mapped[str] = mapped_column(String(24), nullable=False)
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

@@ -76,7 +76,9 @@ def calibrate_video_market_clock(
                 f"Verified anchor {index} needs non-negative integer video_timestamp_ms."
             )
         if video_ms in seen_video_times:
-            raise MarketClockCalibrationError("Verified anchors contain duplicate video timestamps.")
+            raise MarketClockCalibrationError(
+                "Verified anchors contain duplicate video timestamps."
+            )
         seen_video_times.add(video_ms)
         source_id = anchor.get("source_id")
         if not isinstance(source_id, str) or not source_id.strip():
@@ -115,7 +117,10 @@ def calibrate_video_market_clock(
             "market_time_verified": False,
         }
     intercept = median(point["market_ms"] - slope * point["video_ms"] for point in points)
-    residuals = [abs(point["market_ms"] - (slope * point["video_ms"] + intercept)) for point in points]
+    residuals = [
+        abs(point["market_ms"] - (slope * point["video_ms"] + intercept))
+        for point in points
+    ]
     inliers = [
         point for point, residual in zip(points, residuals, strict=True)
         if residual <= residual_limit
@@ -193,8 +198,15 @@ def map_video_timestamp_to_market_utc(
         or video_timestamp_ms < 0
     ):
         raise MarketClockCalibrationError("video_timestamp_ms must be a non-negative integer.")
-    if calibration.get("status") != "calibrated" or calibration.get("market_time_verified") is not True:
-        return {"status": "unresolved", "reason": "clock_not_calibrated", "market_time_verified": False}
+    if (
+        calibration.get("status") != "calibrated"
+        or calibration.get("market_time_verified") is not True
+    ):
+        return {
+            "status": "unresolved",
+            "reason": "clock_not_calibrated",
+            "market_time_verified": False,
+        }
     bounds = calibration.get("video_range_ms")
     if not isinstance(bounds, list) or len(bounds) != 2:
         raise MarketClockCalibrationError("Calibration has no valid video range.")

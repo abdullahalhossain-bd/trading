@@ -28,7 +28,7 @@ The `definition_learning` stage runs after transcript analysis. It reads the ana
 
 It persists immutable candidate versions and evidence/example rows. When a nearby persisted `chart_viewport_shift_candidate` exists, its event ID is attached as a temporal visual anchor only; this is not treated as chart confirmation or ground truth. Reprocessing the same source is idempotent. A change in evidence creates a new candidate version. Bare mentions are counted as ignored mentions and do not create candidates.
 
-Speaker attribution is attached only when a persisted diarization turn overlaps the transcript segment. Speaker labels remain recording-local. Candidates are source-video scoped; the engine does not automatically merge definitions across videos. Cross-video consolidation requires a separately verified methodology/speaker identity and explicit conflict review.
+Speaker attribution is attached only when a persisted diarization turn overlaps the transcript segment. Speaker labels remain recording-local. Candidates are source-video scoped by default. Explicit cross-video consolidation is available only when all source candidates share one verified, cross-video-link-enabled speaker profile. It preserves disagreements as conflicts and creates a new research-only version; it never auto-approves the synthesis.
 
 ## Database
 
@@ -59,6 +59,7 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 - `POST /api/v1/definitions/{id}/validate` — persist metrics for a labelled dataset.
 - `POST /api/v1/definitions/{id}/approve` — human approval after a passing validation.
 - `POST /api/v1/definitions/{id}/deprecate` — retire a definition.
+- `POST /api/v1/definitions/consolidate` — synthesize source-video candidates only when all candidates share one verified, cross-video-link-enabled speaker profile; conflicting dimensions are preserved and the result remains research-only.
 
 ## Known limitations and next verification gates
 

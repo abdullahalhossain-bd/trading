@@ -19,9 +19,13 @@ def _find_internal_pivots(
         window = candles[index - left : index + right + 1]
         high = float(candles[index]["high"])
         low = float(candles[index]["low"])
-        if sum(float(item["high"]) == high for item in window) == 1:
+        if high == max(float(item["high"]) for item in window) and sum(
+            float(item["high"]) == high for item in window
+        ) == 1:
             highs[index + right] = (index, high)
-        if sum(float(item["low"]) == low for item in window) == 1:
+        if low == min(float(item["low"]) for item in window) and sum(
+            float(item["low"]) == low for item in window
+        ) == 1:
             lows[index + right] = (index, low)
     return highs, lows
 

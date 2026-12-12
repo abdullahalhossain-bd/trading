@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models import DefinitionCandidate
 from trading_intelligence.database.session import get_db
-
 from trading_intelligence.market_structure import analyze_market_structure
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])

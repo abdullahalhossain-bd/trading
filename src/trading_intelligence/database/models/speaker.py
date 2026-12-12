@@ -1,8 +1,8 @@
-from sqlalchemy import Boolean, ForeignKey, Index, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from trading_intelligence.database.base import Base
-from trading_intelligence.database.models.mixins import TimestampMixin
+from trading_intelligence.database.models.mixins import TimestampMixin, utc_now
 
 
 class SpeakerProfile(TimestampMixin, Base):
@@ -78,3 +78,4 @@ class SpeakerProfileVersion(Base):
     )
     version_number: Mapped[int] = mapped_column(nullable=False)
     profile_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[object] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

@@ -286,12 +286,9 @@ def learn_definitions_from_analysis(
     }
 
 
-def calculate_validation_metrics(
-    labelled_examples: list[dict[str, Any]], *, min_samples: int = 30
+def _score_labelled_examples(
+    labelled_examples: list[dict[str, Any]], *, min_samples: int
 ) -> dict[str, Any]:
-    """Score candidate detections against independently labelled ground truth."""
-    if not isinstance(labelled_examples, list) or not labelled_examples:
-        raise ValueError("At least one labelled validation example is required.")
     tp = fp = tn = fn = 0
     for index, item in enumerate(labelled_examples):
         if not isinstance(item, dict) or type(item.get("detected")) is not bool or type(item.get("ground_truth")) is not bool:
@@ -327,6 +324,35 @@ def calculate_validation_metrics(
         "specificity": round(specificity, 6),
         "f1": round(f1, 6),
         "status": "passed" if passed else ("insufficient_data" if not enough else "failed"),
+    }
+
+
+def calculate_validation_metrics(
+    labelled_examples: list[dict[str, Any]], *, min_samples: int = 30
+) -> dict[str, Any]:
+    """Score independently labelled examples and report timeframe/trend strata."""
+    if not isinstance(labelled_examples, list) or not labelled_examples:
+        raise ValueError("At least one labelled validation example is required.")
+    sample_ids = [item.get("sample_id") for item in labelled_examples if isinstance(item, dict)]
+    if len(sample_ids) != len(labelled_examples) or any(not isinstance(value, str) or not value.strip() for value in sample_ids):
+        raise ValueError("Every validation example requires a non-empty sample_id.")
+    if len(set(sample_ids)) != len(sample_ids):
+        raise ValueError("Validation sample_id values must be unique.")
+    overall = _score_labelled_examples(labelled_examples, min_samples=min_samples)
+    strata: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for item in labelled_examples:
+        timeframe = str(item.get("timeframe") or "unspecified").upper()
+        trend = str(item.get("trend_context") or "unspecified").casefold()
+        strata[f"timeframe:{timeframe}"].append(item)
+        strata[f"trend:{trend}"].append(item)
+    stratified = {
+        key: _score_labelled_examples(items, min_samples=min_samples)
+        for key, items in sorted(strata.items())
+    }
+    return {
+        **overall,
         "minimum_sample_count": min_samples,
         "thresholds": {"precision": 0.90, "recall": 0.80, "specificity": 0.90},
+        "stratified_metrics": stratified,
+        "ground_truth_source": "caller_supplied_labelled_dataset",
     }

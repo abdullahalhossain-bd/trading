@@ -39,3 +39,24 @@ The endpoint downloads one video (playlists are disabled), validates the resulti
 ## Upload alternative
 
 For a local media file, `POST /api/v1/videos/upload` already validates, deduplicates, stores, and queues the same automatic pipeline.
+## Human zone corrections and durable reanalysis
+
+A reviewer submits a correction through
+`POST /api/v1/videos/{video_id}/zone-evidence/{zone_id}/review` using the configured
+`X-Reviewer-Token`. A corrected decision now creates a separate durable processing job
+in the same database transaction as the immutable review event and audit record.
+
+- The reanalysis job has a versioned pipeline identity and a SHA-256 fingerprint over
+  the source evidence, zone, review version, and correction payload. Repeated enqueue
+  operations for that identity are idempotent.
+- The worker reruns the pipeline under the new version, bypassing the completed-video
+  short circuit while keeping the original AI observation and source frame evidence.
+- The regenerated zone evidence carries the latest correction in a separate
+  `human_correction` provenance object. AI coordinates and confidence are not silently
+  overwritten; the corrected result remains pending a fresh human approval.
+- The zone-evidence response resolves each review's live reanalysis state from its
+  durable job (`queued`, `running`, `completed`, or `failed`).
+
+This is a provenance-preserving reanalysis workflow, not automatic acceptance of a
+reviewer's corrected price values. A human must inspect the regenerated evidence and
+approve it separately.

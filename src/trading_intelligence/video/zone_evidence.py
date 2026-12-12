@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -298,3 +299,36 @@ def attach_human_corrections(
         "status": "corrections_attached" if latest else "no_corrections",
     }
     return result
+
+
+
+def archive_zone_evidence(
+    source_path: Path,
+    archive_dir: Path,
+    *,
+    expected_sha256: str,
+) -> Path:
+    """Preserve the exact source evidence bytes before a correction reanalysis overwrites it."""
+    if (
+        not isinstance(expected_sha256, str)
+        or len(expected_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in expected_sha256)
+    ):
+        raise ValueError("expected_sha256 must be a lowercase SHA-256 hex digest.")
+    if not source_path.is_file() or _sha256(source_path) != expected_sha256:
+        raise ValueError("Source zone evidence is missing or no longer matches the reviewed hash.")
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    destination = archive_dir / f"zone_evidence_{expected_sha256}.json"
+    if destination.exists():
+        if _sha256(destination) != expected_sha256:
+            raise ValueError("Archived zone evidence failed its SHA-256 integrity check.")
+        return destination
+    temporary = archive_dir / f".{destination.name}.tmp"
+    try:
+        temporary.write_bytes(source_path.read_bytes())
+        if _sha256(temporary) != expected_sha256:
+            raise ValueError("Zone evidence archive failed its SHA-256 integrity check.")
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return destination

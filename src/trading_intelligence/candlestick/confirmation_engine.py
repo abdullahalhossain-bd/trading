@@ -1,4 +1,5 @@
 """Unified directional candlestick evidence engine (not a standalone trade signal)."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

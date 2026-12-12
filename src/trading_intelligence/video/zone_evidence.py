@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -325,12 +326,21 @@ def archive_zone_evidence(
         if _sha256(destination) != expected_sha256:
             raise ValueError("Archived zone evidence failed its SHA-256 integrity check.")
         return destination
-    temporary = archive_dir / f".{destination.name}.tmp"
+    temporary_path: Path | None = None
     try:
-        temporary.write_bytes(source_path.read_bytes())
-        if _sha256(temporary) != expected_sha256:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=archive_dir,
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary:
+            temporary.write(source_path.read_bytes())
+            temporary_path = Path(temporary.name)
+        if _sha256(temporary_path) != expected_sha256:
             raise ValueError("Zone evidence archive failed its SHA-256 integrity check.")
-        os.replace(temporary, destination)
+        os.replace(temporary_path, destination)
     finally:
-        temporary.unlink(missing_ok=True)
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
     return destination

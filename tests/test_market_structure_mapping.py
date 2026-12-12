@@ -28,9 +28,7 @@ def test_mapping_links_existing_bos_to_its_source_pivot_without_reclassification
     analysis = analyze_market_structure(candles, left_bars=1, right_bars=1)
     original_breaks = [dict(event) for event in analysis["structure_breaks"]]
 
-    mapped = build_market_structure_map(
-        candles, analysis["pivots"], analysis["structure_breaks"]
-    )
+    mapped = build_market_structure_map(candles, analysis["pivots"], analysis["structure_breaks"])
 
     assert mapped["bos_detection_modified"] is False
     assert analysis["structure_breaks"] == original_breaks

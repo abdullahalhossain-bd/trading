@@ -65,6 +65,21 @@ class FakeMT5:
         return (0, "ok")
 
 
+def test_mt5_adapter_uses_explicit_terminal_path_from_environment(monkeypatch) -> None:
+    terminal_path = r"C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+    monkeypatch.setenv("MT5_TERMINAL_PATH", terminal_path)
+    fake = FakeMT5()
+    adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
+    adapter._mt5 = fake
+    adapter._connected = False
+
+    connection = adapter.connect()
+
+    assert connection["connected"] is True
+    assert fake.initialize_kwargs == {"path": terminal_path}
+    adapter.close()
+
+
 def test_mt5_adapter_returns_normalized_closed_candles() -> None:
     fake = FakeMT5()
     adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)

@@ -106,3 +106,29 @@ def test_analyzer_does_not_merge_mentions_far_apart():
         "instrument",
         "trade_direction",
     ]
+
+
+def test_analyzer_recognizes_extended_smc_ict_terminology():
+    result = analyze_transcript(
+        [
+            {
+                "start_ms": 0,
+                "end_ms": 5000,
+                "text": "i-BOS then MSS after liquidity sweep, displacement, FVG, OB and OTE.",
+            }
+        ]
+    )
+    matched = {
+        item["matched_text"].casefold() for item in result["segments"][0]["terminology_candidates"]
+    }
+
+    assert {
+        "i-bos",
+        "mss",
+        "liquidity sweep",
+        "sweep",
+        "displacement",
+        "fvg",
+        "ob",
+        "ote",
+    } <= matched

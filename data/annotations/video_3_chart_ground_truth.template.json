@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "video_id": "video_3",
+  "frames": [
+    {
+      "frame": "frame_000400.jpg",
+      "timestamp_ms": null,
+      "annotations": []
+    },
+    {
+      "frame": "frame_000425.jpg",
+      "timestamp_ms": null,
+      "annotations": []
+    },
+    {
+      "frame": "frame_000450.jpg",
+      "timestamp_ms": null,
+      "annotations": []
+    },
+    {
+      "frame": "frame_000474.jpg",
+      "timestamp_ms": null,
+      "annotations": []
+    },
+    {
+      "frame": "frame_000499.jpg",
+      "timestamp_ms": null,
+      "annotations": []
+    }
+  ]
+}

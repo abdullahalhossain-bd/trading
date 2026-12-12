@@ -368,7 +368,7 @@ def test_zone_reviewer_authentication_resolves_only_configured_identity(monkeypa
     )
     assert api_routes.require_zone_reviewer("secret-token") == "reviewer-7"
 
-    for token in (None, "", "wrong-token"):
+    for token in (None, "", "wrong-token", "tøken"):
         with pytest.raises(HTTPException) as error:
             api_routes.require_zone_reviewer(token)
         assert error.value.status_code == 401

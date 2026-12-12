@@ -37,7 +37,7 @@ def test_weekend_or_session_closure_can_be_excluded_by_calendar():
     report = validate_candles(
         [candle(friday), candle(monday)],
         timeframe="M1",
-        expected_open=lambda previous, candidate: candidate.weekday() < 5,
+        expected_open=lambda previous, candidate: candidate.weekday() < 5 and candidate.hour < 22,
     )
     assert report["missing_candle_count"] == 0
 

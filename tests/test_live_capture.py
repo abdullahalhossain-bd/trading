@@ -61,3 +61,50 @@ def test_live_capture_config_rejects_invalid_queue_size():
         except ValueError:
             continue
         raise AssertionError(f"queue_size should reject {value!r}")
+
+
+
+def test_live_capture_config_rejects_non_finite_or_boolean_delays():
+    for field, value in (
+        ("reconnect_initial_seconds", True),
+        ("reconnect_initial_seconds", float("nan")),
+        ("reconnect_initial_seconds", float("inf")),
+        ("reconnect_max_seconds", False),
+        ("reconnect_max_seconds", float("nan")),
+        ("reconnect_max_seconds", float("inf")),
+    ):
+        try:
+            LiveCaptureConfig(**{field: value})
+        except ValueError:
+            continue
+        raise AssertionError(f"{field} should reject {value!r}")
+
+
+class RaisingCapture(FastCapture):
+    def isOpened(self):
+        raise RuntimeError("adapter state failure")
+
+
+def test_live_capture_recovers_when_adapter_state_check_raises():
+    created = []
+
+    def factory(source):
+        capture = RaisingCapture(source)
+        created.append(capture)
+        return capture
+
+    stream = LiveVideoCapture(
+        "rtsp://example.invalid/live",
+        factory,
+        config=LiveCaptureConfig(
+            queue_size=1,
+            reconnect_initial_seconds=0.01,
+            reconnect_max_seconds=0.02,
+        ),
+    )
+    stream.start()
+    time.sleep(0.05)
+    stream.stop()
+
+    assert created
+    assert all(capture.released for capture in created)

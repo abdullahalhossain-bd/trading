@@ -227,13 +227,19 @@ def build_speaker_profile(
     prior = previous_profile if isinstance(previous_profile, dict) else {}
     if prior and prior.get("speaker_id") != speaker_id:
         raise SpeakerIdentityError("Cannot merge profiles with different speaker IDs.")
-    if prior and (
+    prior_video_ids = prior.get("source_video_ids") if isinstance(
+        prior.get("source_video_ids"), list
+    ) else []
+    same_recording_update = source_video_id in prior_video_ids
+    if prior and not same_recording_update and (
         identity["identity_status"] != "verified"
         or prior.get("identity_status") != "verified"
         or identity.get("cross_video_link_allowed") is not True
         or prior.get("cross_video_link_allowed") is not True
     ):
-        raise SpeakerIdentityError("Cross-video profile updates require verified identity on both versions.")
+        raise SpeakerIdentityError(
+            "Cross-video profile updates require verified identity on both versions."
+        )
     old_evidence = prior.get("identity_evidence") if isinstance(prior.get("identity_evidence"), list) else []
     new_evidence = validate_identity_evidence(identity_evidence or [])
     evidence_by_key = {

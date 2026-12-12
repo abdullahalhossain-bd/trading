@@ -19,14 +19,12 @@ from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 
 
-
 def _database():
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
     return engine
-
 
 
 def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollable():
@@ -85,7 +83,6 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
         engine.dispose()
 
 
-
 def test_start_video_processing_rejects_missing_video():
     engine = _database()
     try:
@@ -98,7 +95,6 @@ def test_start_video_processing_rejects_missing_video():
                 raise AssertionError("Expected missing video to return HTTP 404.")
     finally:
         engine.dispose()
-
 
 
 def test_start_video_processing_rejects_video_without_storage():
@@ -131,7 +127,6 @@ def test_start_video_processing_rejects_video_without_storage():
             assert session.scalars(select(VideoProcessingJob)).all() == []
     finally:
         engine.dispose()
-
 
 
 def test_progress_retry_resets_stale_timestamps_and_error():
@@ -175,7 +170,6 @@ def test_progress_retry_resets_stale_timestamps_and_error():
             assert state["error"] is None
     finally:
         engine.dispose()
-
 
 
 def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeypatch):
@@ -231,7 +225,6 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             assert str(served_frame.path) == str(frame_path)
     finally:
         engine.dispose()
-
 
 
 def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeypatch):
@@ -359,7 +352,6 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
         engine.dispose()
 
 
-
 def test_zone_reviewer_authentication_resolves_only_configured_identity(monkeypatch):
     from types import SimpleNamespace
 
@@ -379,7 +371,6 @@ def test_zone_reviewer_authentication_resolves_only_configured_identity(monkeypa
         with pytest.raises(HTTPException) as error:
             api_routes.require_zone_reviewer(token)
         assert error.value.status_code == 401
-
 
 
 def test_zone_reviewer_authentication_fails_closed_without_credentials(monkeypatch):

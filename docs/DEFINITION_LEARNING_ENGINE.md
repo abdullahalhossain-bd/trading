@@ -1,0 +1,67 @@
+# Automatic Definition Learning Engine
+
+## Purpose and safety contract
+
+The engine learns trader-specific definitions from timestamped transcript evidence. A bare mention such as "BOS" is not a learned definition. It must find rule-bearing language and preserve the exact quote, segment index, timestamp, and optional recording-local speaker attribution.
+
+All extracted definitions start as `research_candidate`. Transcript-only evidence cannot establish chart truth. No candidate is sent to the market-structure detector automatically. Promotion requires labelled out-of-sample validation and an authenticated human approval.
+
+## Supported concept registry
+
+The initial registry includes BOS, CHoCH, MSS, FVG, Order Block, and Liquidity Sweep. It is extensible. The engine tracks these dimensions when explicitly present in the source:
+
+- Swing/pivot reference and broken level.
+- Wick versus candle-close language.
+- Timeframe tokens (M1, M5, M15, M30, H1, H4, D1, W1, MN1).
+- Bullish, bearish, uptrend, downtrend, and range context.
+- Candle body/displacement confirmation.
+- Explicit negation, exclusions, and exceptions.
+- Multi-timeframe context when explicitly described.
+
+Missing dimensions remain unknown; the engine does not fill them with generic trading assumptions. Contradictory statements are preserved as separate evidence rather than silently resolved.
+
+## Video pipeline
+
+The `definition_learning` stage runs after transcript analysis. It reads the analyzed transcript segments, extracts rule-bearing concept observations, and writes:
+
+`processed/video_{id}/definition_learning.json`
+
+It persists immutable candidate versions and evidence/example rows. Reprocessing the same source is idempotent. A change in evidence creates a new candidate version. Bare mentions are counted as ignored mentions and do not create candidates.
+
+Speaker attribution is attached only when a persisted diarization turn overlaps the transcript segment. Speaker labels remain recording-local.
+
+## Database
+
+Alembic revision `0008_definition_learning` creates:
+
+- `definition_candidates`: versioned candidate definitions, conditions, exceptions, dimensions, and status.
+- `definition_evidence`: verbatim transcript evidence and timestamps.
+- `definition_examples`: positive, negative, and ambiguous examples.
+- `definition_validation_runs`: immutable dataset metrics.
+- `definition_approvals`: human approval/deprecation decisions.
+
+Apply migrations with `alembic upgrade head`.
+
+## Validation policy
+
+Validation examples must contain independently labelled boolean `detected` and `ground_truth` values. The engine reports TP, FP, TN, FN, precision, recall, specificity, and F1. A run passes only with at least 30 samples, at least 5 positive and 5 negative examples, precision >= 0.90, recall >= 0.80, and specificity >= 0.90.
+
+This API scores labels supplied from a held-out dataset; it does not manufacture ground truth. Timeframe and trend context should be stratified in the dataset. A passing run is still not approval: the reviewer endpoint requires the configured `X-Reviewer-Token`.
+
+## API
+
+- `GET /api/v1/definitions/concepts` — concept registry and required learning dimensions.
+- `GET /api/v1/definitions` — filter candidates by concept, source video, and status.
+- `GET /api/v1/definitions/{id}` — candidate, examples, and validation history.
+- `GET /api/v1/definitions/{id}/examples` — examples and labels.
+- `GET /api/v1/definitions/{id}/versions` — candidate versions from the same source video.
+- `POST /api/v1/definitions/{id}/validate` — persist metrics for a labelled dataset.
+- `POST /api/v1/definitions/{id}/approve` — human approval after a passing validation.
+- `POST /api/v1/definitions/{id}/deprecate` — retire a definition.
+
+## Known limitations and next verification gates
+
+- The first extractor is conservative rule-based transcript triage, not a claim of full semantic understanding. It deliberately ignores concept-only mentions.
+- Chart frames are not yet automatically adjudicated as positive/negative ground truth by this layer. Human-labelled, real chart datasets are required for meaningful performance claims.
+- The approval registry is separate from the live market-structure detector. Detector consumption must remain gated until a dedicated integration has shadow-tested approved definitions against the existing detector.
+- No accuracy percentage is claimed until representative unseen TradingView/MT5 chart data has been evaluated.

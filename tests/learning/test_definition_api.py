@@ -60,7 +60,7 @@ def test_definition_cannot_be_approved_without_passing_validation(monkeypatch):
         with pytest.raises(HTTPException) as error:
             approve_definition_candidate(
                 definition_id,
-                DefinitionApprovalInput(reviewer="reviewer", notes="reviewed"),
+                DefinitionApprovalInput(notes="reviewed"),
                 session,
                 "review-token",
             )
@@ -89,7 +89,7 @@ def test_definition_approval_requires_authenticated_human_and_passed_validation(
         assert validation["status"] == "passed"
         approval = approve_definition_candidate(
             definition_id,
-            DefinitionApprovalInput(reviewer="human-reviewer", notes="held-out validation reviewed"),
+            DefinitionApprovalInput(notes="held-out validation reviewed"),
             session,
             "review-token",
         )

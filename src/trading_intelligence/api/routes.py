@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 import json
 import tempfile
@@ -437,6 +438,31 @@ def review_video_zone_evidence(
     )
     session.add(event)
     _flush(session)
+    reanalysis_job = None
+    if payload.decision == "corrected":
+        correction_fingerprint = hashlib.sha256(
+            json.dumps(
+                {
+                    "video_id": video_id,
+                    "zone_id": zone_id,
+                    "review_version": review_version,
+                    "source_evidence_sha256": evidence_sha256,
+                    "correction": payload.correction,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        reanalysis_version = f"zone-review-v{review_version}-{correction_fingerprint[:16]}"
+        reanalysis_job, _created = enqueue_video_processing(
+            session,
+            video_id,
+            pipeline_version=reanalysis_version,
+        )
+        event_payload["reanalysis_status"] = "queued"
+        event_payload["reanalysis_job_id"] = reanalysis_job.id
+        event_payload["reanalysis_fingerprint"] = correction_fingerprint
+        event.payload = event_payload
     append_audit(
         session,
         actor=reviewer_identity,
@@ -466,6 +492,8 @@ def review_video_zone_evidence(
             "corrected": "correction_submitted_needs_reanalysis",
         }[payload.decision],
         "reanalysis_status": event_payload["reanalysis_status"],
+        "reanalysis_job_id": reanalysis_job.id if reanalysis_job is not None else None,
+        "reanalysis_fingerprint": event_payload.get("reanalysis_fingerprint"),
         "original_evidence_preserved": True,
     }
 

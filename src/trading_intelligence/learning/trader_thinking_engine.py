@@ -1,0 +1,164 @@
+"""Evidence-backed reconstruction of trader decision processes.
+
+Only explicitly supplied observations are reconstructed. Conflicts remain visible;
+this module never silently resolves contradictory rules or invents missing steps.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from math import isfinite
+from typing import Literal
+
+Decision = Literal["TAKE", "REJECT", "CONDITION"]
+ExecutionStyle = Literal["AGGRESSIVE", "CONSERVATIVE", "HYBRID", "UNKNOWN"]
+Uncertainty = Literal["LOW", "MEDIUM", "HIGH"]
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionObservation:
+    trader_id: str
+    video_id: int
+    setup_id: str
+    market: str
+    timeframe: str
+    start_sec: float
+    end_sec: float
+    stage: str
+    decision: Decision
+    rationale: str
+    quote: str
+    rule_key: str | None = None
+    rule_value: str | None = None
+    execution_style: Literal["AGGRESSIVE", "CONSERVATIVE"] | None = None
+    confidence: float = 1.0
+
+
+def _validate(observations: list[DecisionObservation]) -> None:
+    if not isinstance(observations, list) or not observations:
+        raise ValueError("observations must be a non-empty list")
+    for index, item in enumerate(observations):
+        if not isinstance(item, DecisionObservation):
+            raise ValueError(f"observations[{index}] must be DecisionObservation")
+        if not item.trader_id.strip() or not item.setup_id.strip():
+            raise ValueError(f"observations[{index}] requires trader_id and setup_id")
+        if type(item.video_id) is not int or item.video_id < 0:
+            raise ValueError(f"observations[{index}].video_id must be non-negative")
+        if item.decision not in {"TAKE", "REJECT", "CONDITION"}:
+            raise ValueError(f"observations[{index}] has invalid decision")
+        if not item.stage.strip() or not item.rationale.strip() or not item.quote.strip():
+            raise ValueError(f"observations[{index}] requires stage, rationale and quote")
+        if (
+            isinstance(item.start_sec, bool)
+            or isinstance(item.end_sec, bool)
+            or not isinstance(item.start_sec, (int, float))
+            or not isinstance(item.end_sec, (int, float))
+            or not isfinite(item.start_sec)
+            or not isfinite(item.end_sec)
+            or item.start_sec < 0
+            or item.end_sec < item.start_sec
+        ):
+            raise ValueError(f"observations[{index}] has invalid timestamps")
+        if not 0.0 <= item.confidence <= 1.0:
+            raise ValueError(f"observations[{index}].confidence must be between 0 and 1")
+        if (item.rule_key is None) != (item.rule_value is None):
+            raise ValueError(f"observations[{index}] rule_key and rule_value must be paired")
+
+
+def reconstruct_decision_profile(
+    observations: list[DecisionObservation],
+) -> dict:
+    """Build setup-level decision paths, rule conflicts and execution profile."""
+    _validate(observations)
+    trader_ids = {item.trader_id for item in observations}
+    if len(trader_ids) != 1:
+        raise ValueError("all observations must belong to one trader")
+
+    setups: dict[str, list[DecisionObservation]] = defaultdict(list)
+    rules: dict[str, dict[str, list[DecisionObservation]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    styles: set[str] = set()
+    for item in observations:
+        setups[item.setup_id].append(item)
+        if item.rule_key is not None and item.rule_value is not None:
+            rules[item.rule_key][item.rule_value].append(item)
+        if item.execution_style is not None:
+            styles.add(item.execution_style)
+
+    execution_style: ExecutionStyle
+    if len(styles) > 1:
+        execution_style = "HYBRID"
+    elif styles == {"AGGRESSIVE"}:
+        execution_style = "AGGRESSIVE"
+    elif styles == {"CONSERVATIVE"}:
+        execution_style = "CONSERVATIVE"
+    else:
+        execution_style = "UNKNOWN"
+
+    paths = []
+    for setup_id, items in sorted(setups.items()):
+        ordered = sorted(items, key=lambda item: (item.start_sec, item.end_sec, item.video_id))
+        paths.append({
+            "setup_id": setup_id,
+            "market": ordered[0].market,
+            "timeframe": ordered[0].timeframe,
+            "outcome": (
+                "TRADE_TAKEN" if any(item.decision == "TAKE" for item in ordered)
+                else "TRADE_REJECTED" if any(item.decision == "REJECT" for item in ordered)
+                else "UNRESOLVED"
+            ),
+            "sequence": [asdict(item) for item in ordered],
+        })
+
+    conflicts = []
+    for rule_key, values in sorted(rules.items()):
+        if len(values) > 1:
+            conflicts.append({
+                "rule_key": rule_key,
+                "alternatives": [
+                    {
+                        "value": value,
+                        "evidence": [
+                            {
+                                "video_id": item.video_id,
+                                "start_sec": item.start_sec,
+                                "end_sec": item.end_sec,
+                                "quote": item.quote,
+                                "confidence": item.confidence,
+                            }
+                            for item in evidence
+                        ],
+                    }
+                    for value, evidence in sorted(values.items())
+                ],
+                "resolution": "UNRESOLVED_REQUIRES_CONTEXT",
+            })
+
+    mean_confidence = sum(item.confidence for item in observations) / len(observations)
+    if conflicts or mean_confidence < 0.5 or len(observations) < 3:
+        uncertainty: Uncertainty = "HIGH"
+    elif mean_confidence < 0.8:
+        uncertainty = "MEDIUM"
+    else:
+        uncertainty = "LOW"
+
+    return {
+        "trader_id": next(iter(trader_ids)),
+        "execution_style": execution_style,
+        "decision_paths": paths,
+        "rule_conflicts": conflicts,
+        "uncertainty": {
+            "level": uncertainty,
+            "mean_evidence_confidence": round(mean_confidence, 4),
+            "observation_count": len(observations),
+            "limitations": (
+                ["conflicting rule evidence"] if conflicts else []
+            ) + (["limited observations"] if len(observations) < 3 else []),
+        },
+        "safety": {
+            "evidence_backed_only": True,
+            "conflicts_silently_resolved": False,
+            "live_execution_enabled": False,
+        },
+    }

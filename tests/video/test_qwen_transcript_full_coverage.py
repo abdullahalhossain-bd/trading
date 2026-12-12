@@ -205,3 +205,66 @@ def test_interpreter_resumes_completed_chunks_without_calling_ollama(
     assert len(second["chunk_results"]) == 2
     assert all(item["status"] == "completed" for item in second["chunk_results"])
     assert len(calls) == 2
+
+def test_interpreter_retries_only_failed_chunks_after_interruption(
+    tmp_path, monkeypatch
+) -> None:
+    import json
+    import urllib.error
+
+    from trading_intelligence.video import qwen_transcript_intelligence as qti
+
+    calls = []
+
+    class FakeOllamaResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def __iter__(self):
+            event = {
+                "message": {"content": '{"hypotheses":[]}'},
+                "done": True,
+                "done_reason": "stop",
+            }
+            yield json.dumps(event).encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        calls.append(request)
+        if len(calls) == 2:
+            raise urllib.error.URLError("simulated Ollama interruption")
+        return FakeOllamaResponse()
+
+    monkeypatch.setattr(qti.urllib.request, "urlopen", fake_urlopen)
+    segments = [
+        _segment(0, "Gold is approaching a resistance level."),
+        _segment(1, "The speaker discusses a possible selling setup."),
+    ]
+    checkpoint = tmp_path / "interrupted-resume.json"
+    options = {
+        "base_url": "http://ollama.test",
+        "model": "qwen3:14b",
+        "max_segments": 1,
+        "chunk_segments": 1,
+        "max_characters": 500,
+        "num_predict": 256,
+        "max_retries": 0,
+        "checkpoint_path": checkpoint,
+    }
+
+    first = qti.interpret_transcript_with_ollama(segments, **options)
+    assert first["coverage_status"] == "partial"
+    assert first["completed_chunk_count"] == 1
+    assert first["failed_chunk_count"] == 1
+    assert first["resumed_chunk_count"] == 0
+    assert len(calls) == 2
+
+    resumed = qti.interpret_transcript_with_ollama(segments, **options)
+    assert resumed["coverage_status"] == "complete"
+    assert resumed["completed_chunk_count"] == 2
+    assert resumed["failed_chunk_count"] == 0
+    assert resumed["resumed_chunk_count"] == 1
+    assert len(calls) == 3
+

@@ -182,6 +182,7 @@ STAGES = [
     "probe",
     "extract_frames",
     "transcribe",
+    "speaker_attribution",
     "analyze_transcript",
     "multimodal_chunks",
     "build_observation_ledger",
@@ -1377,6 +1378,77 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
                     )
                 completed.append("transcribe")
+
+                # Persist a recording-local unknown speaker until real diarization
+                # output is supplied. Never infer speaker identity from voice.
+                current_stage = "speaker_attribution"
+                with factory() as session:
+                    video = session.get(Video, video_id)
+                    if video is None:
+                        raise ValueError(f"Video {video_id} was not found.")
+                    transcription = (video.metadata_json or {}).get("transcription") or {}
+                    transcript_relative = transcription.get("transcript_path")
+                    if not transcript_relative:
+                        raise ValueError("Transcription did not produce a transcript path.")
+                    transcript_path = (storage.root / transcript_relative).resolve()
+                    transcript_records = collect_artifact_records(storage.root, [transcript_path])
+                    diarization_path = (
+                        storage.root / "processed" / f"video_{video_id}" / "audio"
+                        / "speaker_diarization.json"
+                    )
+                    diarization_records = (
+                        collect_artifact_records(storage.root, [diarization_path])
+                        if diarization_path.is_file() else []
+                    )
+                    _progress(session, video_id, "processing", "speaker_attribution", completed)
+
+                speaker_should_execute, speaker_fingerprint, _ = begin_stage_if_needed(
+                    "speaker_attribution",
+                    {
+                        "transcript_sha256": transcript_records[0]["sha256"],
+                        "diarization_artifacts": diarization_records,
+                        "speaker_identity_version": "speaker-identity-v1",
+                    },
+                )
+                if speaker_should_execute:
+                    diarization_document = {}
+                    if diarization_path.is_file():
+                        diarization_document = json.loads(
+                            diarization_path.read_text(encoding="utf-8")
+                        )
+                    turns = diarization_document.get("turns", [])
+                    if not isinstance(turns, list):
+                        raise ValueError("Speaker diarization artifact must contain a turns list.")
+                    from trading_intelligence.learning.speaker_persistence import (
+                        persist_video_speakers,
+                    )
+
+                    with factory() as speaker_session:
+                        speaker_result = persist_video_speakers(
+                            speaker_session,
+                            video_id=video_id,
+                            diarization_turns=turns,
+                            creator_uri=diarization_document.get("creator_uri"),
+                            identity_evidence=diarization_document.get("identity_evidence", []),
+                            teaching_observations=diarization_document.get(
+                                "teaching_observations", []
+                            ),
+                            languages=diarization_document.get("languages", []),
+                            display_name=diarization_document.get("display_name"),
+                        )
+                        speaker_session.commit()
+                    speaker_result["diarization_artifact"] = (
+                        diarization_path.relative_to(storage.root).as_posix()
+                        if diarization_path.is_file() else None
+                    )
+                    finish_stage(
+                        "speaker_attribution",
+                        speaker_fingerprint,
+                        [diarization_path] if diarization_path.is_file() else [transcript_path],
+                        result_json=speaker_result,
+                        stage_status="completed",
+                    )
+                completed.append("speaker_attribution")
 
                 # Analyze transcript while the frame stream is still running.
                 current_stage = "analyze_transcript"

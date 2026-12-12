@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -9,7 +11,9 @@ from trading_intelligence.api.routes import require_zone_reviewer
 from trading_intelligence.database.models import (
     DefinitionApproval,
     DefinitionCandidate,
+    DefinitionEvidence,
     DefinitionExample,
+    SpeakerProfile,
     DefinitionValidationRun,
 )
 from trading_intelligence.database.session import get_db
@@ -37,6 +41,11 @@ class DefinitionValidationInput(BaseModel):
 
 class DefinitionApprovalInput(BaseModel):
     notes: str = Field(default="", max_length=4000)
+
+
+class DefinitionConsolidationInput(BaseModel):
+    concept_key: str = Field(min_length=2, max_length=48)
+    video_ids: list[int] = Field(min_length=2, max_length=50)
 
 
 @router.get("/definitions/concepts")
@@ -242,6 +251,171 @@ def deprecate_definition_candidate(
     session.commit()
     return {"definition_id": definition_id, "status": candidate.status}
 
+
+@router.post("/definitions/consolidate", status_code=201)
+def consolidate_verified_speaker_definitions(
+    payload: DefinitionConsolidationInput, session: Session = Depends(get_db)
+) -> dict:
+    """Consolidate source-video candidates only for one verified cross-video speaker."""
+    concept_key = payload.concept_key.casefold()
+    if concept_key not in CONCEPT_DIMENSIONS:
+        raise HTTPException(status_code=422, detail="Unsupported trading concept.")
+    video_ids = sorted(set(payload.video_ids))
+    if len(video_ids) != len(payload.video_ids):
+        raise HTTPException(status_code=422, detail="video_ids must be unique.")
+    candidates: list[DefinitionCandidate] = []
+    for video_id in video_ids:
+        candidate = session.scalar(
+            select(DefinitionCandidate)
+            .where(
+                DefinitionCandidate.concept_key == concept_key,
+                DefinitionCandidate.source_video_id == video_id,
+                DefinitionCandidate.status != "deprecated",
+            )
+            .order_by(DefinitionCandidate.version_number.desc())
+            .limit(1)
+        )
+        if candidate is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No {concept_key} candidate found for video {video_id}.",
+            )
+        candidates.append(candidate)
+    speaker_ids = {item.source_speaker_id for item in candidates}
+    if len(speaker_ids) != 1 or None in speaker_ids:
+        raise HTTPException(
+            status_code=409,
+            detail="Candidates must all be attributed to the same verified speaker.",
+        )
+    speaker_id = next(iter(speaker_ids))
+    profile = session.get(SpeakerProfile, speaker_id)
+    if (
+        profile is None
+        or profile.identity_status != "verified"
+        or profile.cross_video_link_allowed is not True
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="Cross-video definition learning requires a verified, link-enabled speaker profile.",
+        )
+    merged_dimensions: dict[str, Any] = {}
+    conflicts: dict[str, list[Any]] = {}
+    dimension_keys = set().union(*(item.dimensions.keys() for item in candidates))
+    for key in sorted(dimension_keys):
+        values_by_json = {}
+        for candidate in candidates:
+            if key in candidate.dimensions:
+                value = candidate.dimensions[key]
+                values_by_json[json.dumps(value, sort_keys=True, ensure_ascii=False)] = value
+        values = list(values_by_json.values())
+        if len(values) == 1:
+            merged_dimensions[key] = values[0]
+        elif values:
+            merged_dimensions[key] = values
+            conflicts[key] = values
+    merged_exceptions = sorted({
+        str(value)
+        for candidate in candidates
+        for value in (candidate.exceptions or [])
+    })
+    source_hashes = sorted(item.definition_hash for item in candidates)
+    hash_payload = {
+        "concept_key": concept_key,
+        "speaker_id": speaker_id,
+        "source_video_ids": video_ids,
+        "source_definition_hashes": source_hashes,
+        "dimensions": merged_dimensions,
+        "exceptions": merged_exceptions,
+    }
+    definition_hash = hashlib.sha256(
+        json.dumps(hash_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    anchor_video_id = video_ids[0]
+    existing = session.scalar(
+        select(DefinitionCandidate).where(
+            DefinitionCandidate.concept_key == concept_key,
+            DefinitionCandidate.source_video_id == anchor_video_id,
+            DefinitionCandidate.definition_hash == definition_hash,
+        )
+    )
+    if existing is not None:
+        return {
+            **_candidate_dict(existing),
+            "source_video_ids": video_ids,
+            "cross_video_conflicts": conflicts,
+            "idempotent_reuse": True,
+        }
+    latest_version = session.scalar(
+        select(DefinitionCandidate.version_number)
+        .where(
+            DefinitionCandidate.concept_key == concept_key,
+            DefinitionCandidate.source_video_id == anchor_video_id,
+        )
+        .order_by(DefinitionCandidate.version_number.desc())
+        .limit(1)
+    ) or 0
+    consolidated = DefinitionCandidate(
+        concept_key=concept_key,
+        version_number=latest_version + 1,
+        source_video_id=anchor_video_id,
+        source_speaker_id=speaker_id,
+        status="research_candidate",
+        summary=(
+            f"Cross-video {concept_key.upper()} synthesis from {len(video_ids)} videos; "
+            "conflicts retained for review, not auto-resolved."
+        ),
+        conditions={"cross_video_conflicts": conflicts},
+        exceptions=merged_exceptions,
+        dimensions=merged_dimensions,
+        evidence_count=sum(item.evidence_count for item in candidates),
+        definition_hash=definition_hash,
+        confidence=min(item.confidence for item in candidates),
+    )
+    session.add(consolidated)
+    session.flush()
+    for source_candidate in candidates:
+        evidence_rows = session.scalars(
+            select(DefinitionEvidence).where(
+                DefinitionEvidence.definition_id == source_candidate.id
+            )
+        ).all()
+        for evidence in evidence_rows:
+            session.add(DefinitionEvidence(
+                definition_id=consolidated.id,
+                source_video_id=evidence.source_video_id,
+                segment_index=evidence.segment_index,
+                start_ms=evidence.start_ms,
+                end_ms=evidence.end_ms,
+                speaker_id=evidence.speaker_id,
+                quote=evidence.quote,
+                evidence_kind=evidence.evidence_kind,
+                dimensions=evidence.dimensions,
+                chart_event_ids=evidence.chart_event_ids,
+            ))
+        example_rows = session.scalars(
+            select(DefinitionExample).where(
+                DefinitionExample.definition_id == source_candidate.id
+            )
+        ).all()
+        for example in example_rows:
+            session.add(DefinitionExample(
+                definition_id=consolidated.id,
+                source_video_id=example.source_video_id,
+                start_ms=example.start_ms,
+                end_ms=example.end_ms,
+                label=example.label,
+                quote=example.quote,
+                observed_conditions=example.observed_conditions,
+                review_status="needs_review",
+            ))
+    session.commit()
+    session.refresh(consolidated)
+    return {
+        **_candidate_dict(consolidated),
+        "source_video_ids": video_ids,
+        "cross_video_conflicts": conflicts,
+        "idempotent_reuse": False,
+    }
 
 def _require_candidate(session: Session, definition_id: int) -> DefinitionCandidate:
     candidate = session.get(DefinitionCandidate, definition_id)

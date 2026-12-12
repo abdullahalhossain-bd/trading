@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
-from typing import Sequence
+from collections.abc import Sequence
 
 from .displacement import DisplacementSignal, detect_displacement
 from .engulfing import EngulfingSignal, detect_engulfing
@@ -81,17 +81,25 @@ def evaluate_candlestick_confirmations(
     bull = 0.0
     bear = 0.0
     if sweep:
-        if sweep.direction == "BULLISH": bull += 0.35
-        else: bear += 0.35
+        if sweep.direction == "BULLISH":
+            bull += 0.35
+        else:
+            bear += 0.35
     if displacement:
-        if displacement.direction == "BULLISH": bull += 0.30
-        else: bear += 0.30
+        if displacement.direction == "BULLISH":
+            bull += 0.30
+        else:
+            bear += 0.30
     if engulfing:
-        if engulfing.direction == "BULLISH": bull += 0.25
-        else: bear += 0.25
+        if engulfing.direction == "BULLISH":
+            bull += 0.25
+        else:
+            bear += 0.25
     if compression:
-        if bull > bear: bull += 0.10
-        elif bear > bull: bear += 0.10
+        if bull > bear:
+            bull += 0.10
+        elif bear > bull:
+            bear += 0.10
 
     bias = "BULLISH" if bull > bear else "BEARISH" if bear > bull else None
     confidence = min(1.0, round(max(bull, bear), 2))

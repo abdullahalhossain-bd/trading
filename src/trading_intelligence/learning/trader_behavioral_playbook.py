@@ -11,7 +11,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from math import isfinite
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 EntryStyle = Literal[
     "AGGRESSIVE_LIMIT", "CONSERVATIVE_CONFIRMATION", "HYBRID", "UNKNOWN"

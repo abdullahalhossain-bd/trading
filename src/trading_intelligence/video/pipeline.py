@@ -17,10 +17,10 @@ from sqlalchemy.exc import IntegrityError
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
+from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_evidence_review import review_frame_evidence
-from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,

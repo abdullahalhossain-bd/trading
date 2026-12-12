@@ -2077,10 +2077,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             provider = None
             try:
                 provider = MetaTrader5HistoricalCandleProvider()
-                parsed_times = [
-                    datetime.fromisoformat(value.replace("Z", "+00:00"))
-                    for value in market_times
-                ]
+                parsed_times = [datetime.fromisoformat(value.replace("Z", "+00:00")) for value in market_times]
                 candles = provider.fetch_candles(
                     symbol=symbol,
                     timeframe=timeframe,

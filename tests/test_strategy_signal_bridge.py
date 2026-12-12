@@ -28,7 +28,7 @@ def _candles():
     return [
         {"timestamp": "2026-01-01T00:00:00Z", "open": 9, "high": 10, "low": 8, "close": 9},
         {"timestamp": "2026-01-01T00:01:00Z", "open": 9, "high": 12, "low": 9, "close": 11},
-        {"timestamp": "2026-01-01T00:02:00Z", "open": 11, "high": 11.5, "low": 9.5, "close": 10},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 11, "high": 11.5, "low": 8.5, "close": 10},
         {"timestamp": "2026-01-01T00:03:00Z", "open": 10, "high": 13, "low": 9.8, "close": 12.5},
         {"timestamp": "2026-01-01T00:04:00Z", "open": 12.5, "high": 13, "low": 10, "close": 11},
     ]

@@ -89,9 +89,7 @@ def list_definition_candidates(
 
 
 @router.get("/definitions/{definition_id}")
-def get_definition_candidate(
-    definition_id: int, session: Session = Depends(get_db)
-) -> dict:
+def get_definition_candidate(definition_id: int, session: Session = Depends(get_db)) -> dict:
     candidate = session.get(DefinitionCandidate, definition_id)
     if candidate is None:
         raise HTTPException(status_code=404, detail="Definition candidate not found.")
@@ -124,9 +122,7 @@ def get_definition_candidate(
 
 
 @router.get("/definitions/{definition_id}/evidence")
-def list_definition_evidence(
-    definition_id: int, session: Session = Depends(get_db)
-) -> list[dict]:
+def list_definition_evidence(definition_id: int, session: Session = Depends(get_db)) -> list[dict]:
     _require_candidate(session, definition_id)
     evidence = session.scalars(
         select(DefinitionEvidence)
@@ -137,9 +133,7 @@ def list_definition_evidence(
 
 
 @router.get("/definitions/{definition_id}/examples")
-def list_definition_examples(
-    definition_id: int, session: Session = Depends(get_db)
-) -> list[dict]:
+def list_definition_examples(definition_id: int, session: Session = Depends(get_db)) -> list[dict]:
     _require_candidate(session, definition_id)
     examples = session.scalars(
         select(DefinitionExample)
@@ -150,9 +144,7 @@ def list_definition_examples(
 
 
 @router.get("/definitions/{definition_id}/versions")
-def list_definition_versions(
-    definition_id: int, session: Session = Depends(get_db)
-) -> list[dict]:
+def list_definition_versions(definition_id: int, session: Session = Depends(get_db)) -> list[dict]:
     candidate = _require_candidate(session, definition_id)
     versions = session.scalars(
         select(DefinitionCandidate)
@@ -173,7 +165,9 @@ def validate_definition_candidate(
 ) -> dict:
     candidate = _require_candidate(session, definition_id)
     if candidate.status in {"approved", "deprecated"}:
-        raise HTTPException(status_code=409, detail="Approved or deprecated definitions are immutable.")
+        raise HTTPException(
+            status_code=409, detail="Approved or deprecated definitions are immutable."
+        )
     labelled_examples = [item.model_dump() for item in payload.examples]
     try:
         metrics = calculate_validation_metrics(labelled_examples)
@@ -222,9 +216,7 @@ def approve_definition_candidate(
     strata_passed = bool(stratified) and all(
         item.get("status") == "passed" for item in stratified.values()
     )
-    strata_contextual = bool(stratified) and not any(
-        "unspecified" in key for key in stratified
-    )
+    strata_contextual = bool(stratified) and not any("unspecified" in key for key in stratified)
     if latest is None or latest.status != "passed" or not strata_passed or not strata_contextual:
         raise HTTPException(
             status_code=409,
@@ -235,7 +227,12 @@ def approve_definition_candidate(
         )
     if candidate.concept_key == "bos":
         required_dimensions = {
-            "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context", "exceptions"
+            "swing_reference",
+            "break_direction",
+            "break_basis",
+            "timeframe",
+            "trend_context",
+            "exceptions",
         }
         missing_dimensions = [
             key
@@ -247,7 +244,8 @@ def approve_definition_candidate(
         if missing_dimensions:
             raise HTTPException(
                 status_code=409,
-                detail="BOS definition is missing required dimensions: " + ", ".join(missing_dimensions),
+                detail="BOS definition is missing required dimensions: "
+                + ", ".join(missing_dimensions),
             )
         dimensions = candidate.dimensions or {}
         if dimensions.get("break_basis") not in {"candle_close", "wick"}:
@@ -273,8 +271,15 @@ def approve_definition_candidate(
                 detail="BOS swing reference must match the learned break direction.",
             )
         supported_contexts = {
-            "bullish", "uptrend", "bearish", "downtrend",
-            "range", "ranging", "mixed", "mixed_or_insufficient", "neutral",
+            "bullish",
+            "uptrend",
+            "bearish",
+            "downtrend",
+            "range",
+            "ranging",
+            "mixed",
+            "mixed_or_insufficient",
+            "neutral",
         }
         if not set(map(str.casefold, dimensions.get("trend_context", []))) <= supported_contexts:
             raise HTTPException(
@@ -314,12 +319,14 @@ def deprecate_definition_candidate(
     candidate = _require_candidate(session, definition_id)
     reviewer_identity = require_zone_reviewer(reviewer_token)
     candidate.status = "deprecated"
-    session.add(DefinitionApproval(
-        definition_id=definition_id,
-        reviewer=reviewer_identity,
-        decision="deprecated",
-        notes=payload.notes,
-    ))
+    session.add(
+        DefinitionApproval(
+            definition_id=definition_id,
+            reviewer=reviewer_identity,
+            decision="deprecated",
+            notes=payload.notes,
+        )
+    )
     session.commit()
     return {"definition_id": definition_id, "status": candidate.status}
 
@@ -347,7 +354,11 @@ def consolidate_verified_speaker_definitions(
             .order_by(DefinitionCandidate.version_number.desc())
         ).all()
         candidate = next(
-            (item for item in video_candidates if not (item.conditions or {}).get("is_cross_video_synthesis")),
+            (
+                item
+                for item in video_candidates
+                if not (item.conditions or {}).get("is_cross_video_synthesis")
+            ),
             None,
         )
         if candidate is None:
@@ -388,11 +399,9 @@ def consolidate_verified_speaker_definitions(
         elif values:
             merged_dimensions[key] = values
             conflicts[key] = values
-    merged_exceptions = sorted({
-        str(value)
-        for candidate in candidates
-        for value in (candidate.exceptions or [])
-    })
+    merged_exceptions = sorted(
+        {str(value) for candidate in candidates for value in (candidate.exceptions or [])}
+    )
     source_hashes = sorted(item.definition_hash for item in candidates)
     hash_payload = {
         "concept_key": concept_key,
@@ -420,15 +429,18 @@ def consolidate_verified_speaker_definitions(
             "cross_video_conflicts": conflicts,
             "idempotent_reuse": True,
         }
-    latest_version = session.scalar(
-        select(DefinitionCandidate.version_number)
-        .where(
-            DefinitionCandidate.concept_key == concept_key,
-            DefinitionCandidate.source_video_id == anchor_video_id,
+    latest_version = (
+        session.scalar(
+            select(DefinitionCandidate.version_number)
+            .where(
+                DefinitionCandidate.concept_key == concept_key,
+                DefinitionCandidate.source_video_id == anchor_video_id,
+            )
+            .order_by(DefinitionCandidate.version_number.desc())
+            .limit(1)
         )
-        .order_by(DefinitionCandidate.version_number.desc())
-        .limit(1)
-    ) or 0
+        or 0
+    )
     consolidated = DefinitionCandidate(
         concept_key=concept_key,
         version_number=latest_version + 1,
@@ -459,34 +471,36 @@ def consolidate_verified_speaker_definitions(
             )
         ).all()
         for evidence in evidence_rows:
-            session.add(DefinitionEvidence(
-                definition_id=consolidated.id,
-                source_video_id=evidence.source_video_id,
-                segment_index=evidence.segment_index,
-                start_ms=evidence.start_ms,
-                end_ms=evidence.end_ms,
-                speaker_id=evidence.speaker_id,
-                quote=evidence.quote,
-                evidence_kind=evidence.evidence_kind,
-                dimensions=evidence.dimensions,
-                chart_event_ids=evidence.chart_event_ids,
-            ))
-        example_rows = session.scalars(
-            select(DefinitionExample).where(
-                DefinitionExample.definition_id == source_candidate.id
+            session.add(
+                DefinitionEvidence(
+                    definition_id=consolidated.id,
+                    source_video_id=evidence.source_video_id,
+                    segment_index=evidence.segment_index,
+                    start_ms=evidence.start_ms,
+                    end_ms=evidence.end_ms,
+                    speaker_id=evidence.speaker_id,
+                    quote=evidence.quote,
+                    evidence_kind=evidence.evidence_kind,
+                    dimensions=evidence.dimensions,
+                    chart_event_ids=evidence.chart_event_ids,
+                )
             )
+        example_rows = session.scalars(
+            select(DefinitionExample).where(DefinitionExample.definition_id == source_candidate.id)
         ).all()
         for example in example_rows:
-            session.add(DefinitionExample(
-                definition_id=consolidated.id,
-                source_video_id=example.source_video_id,
-                start_ms=example.start_ms,
-                end_ms=example.end_ms,
-                label=example.label,
-                quote=example.quote,
-                observed_conditions=example.observed_conditions,
-                review_status="needs_review",
-            ))
+            session.add(
+                DefinitionExample(
+                    definition_id=consolidated.id,
+                    source_video_id=example.source_video_id,
+                    start_ms=example.start_ms,
+                    end_ms=example.end_ms,
+                    label=example.label,
+                    quote=example.quote,
+                    observed_conditions=example.observed_conditions,
+                    review_status="needs_review",
+                )
+            )
     session.commit()
     session.refresh(consolidated)
     return {
@@ -495,6 +509,7 @@ def consolidate_verified_speaker_definitions(
         "cross_video_conflicts": conflicts,
         "idempotent_reuse": False,
     }
+
 
 def _require_candidate(session: Session, definition_id: int) -> DefinitionCandidate:
     candidate = session.get(DefinitionCandidate, definition_id)

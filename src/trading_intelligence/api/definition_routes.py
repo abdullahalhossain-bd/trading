@@ -236,7 +236,11 @@ def approve_definition_candidate(
             "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context", "exceptions"
         }
         missing_dimensions = [
-            key for key in sorted(required_dimensions) if not candidate.dimensions.get(key)
+            key
+            for key in sorted(required_dimensions)
+            if key not in candidate.dimensions
+            or candidate.dimensions[key] is None
+            or (key != "exceptions" and not candidate.dimensions[key])
         ]
         if missing_dimensions:
             raise HTTPException(

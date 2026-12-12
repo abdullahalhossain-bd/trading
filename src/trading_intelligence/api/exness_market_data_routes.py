@@ -1,6 +1,6 @@
 """Read-only Exness MT5 symbol discovery endpoints."""
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 
 from trading_intelligence.market_data.mt5 import (
     TIMEFRAMES,
@@ -14,8 +14,8 @@ router = APIRouter(prefix="/api/v1/market-data/mt5", tags=["market-data"])
 
 @router.get("/symbols/search")
 def search_exness_symbols(
-    query: str = Query(min_length=1, max_length=32),
-    limit: int = Query(default=100, ge=1, le=500),
+    query: str,
+    limit: int = 100,
 ) -> dict[str, object]:
     """Return exact symbol names exposed by the connected Exness terminal."""
     adapter = None

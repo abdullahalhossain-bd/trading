@@ -54,3 +54,25 @@ def test_unified_engine_and_index_validation():
     assert result.confidence_score >= 0.55
     with pytest.raises(ValueError):
         evaluate_candlestick_confirmations(candles, 99)
+
+
+def test_mss_filter_requires_matching_directional_displacement():
+    from trading_intelligence.candlestick import confirm_mss_with_candlestick_displacement
+
+    candles = [c(i, 100, 100.5, 99.5, 100.1) for i in range(10)]
+    candles.append(c(10, 100, 103, 99.9, 102.8))
+    event = {"index": 10, "direction": "BULLISH_MSS", "tier": "MINOR_MSS"}
+    result = confirm_mss_with_candlestick_displacement(candles, event)
+    assert result["candlestick_displacement_confirmed"] is True
+    assert result["candlestick_filter_status"] == "confirmed"
+    assert result["direction"] == "BULLISH_MSS"
+
+
+def test_mss_filter_rejects_opposite_direction():
+    from trading_intelligence.candlestick import confirm_mss_with_candlestick_displacement
+
+    candles = [c(i, 100, 100.5, 99.5, 100.1) for i in range(10)]
+    candles.append(c(10, 103, 103.1, 100, 100.2))
+    event = {"index": 10, "direction": "BULLISH_MSS"}
+    result = confirm_mss_with_candlestick_displacement(candles, event)
+    assert result["candlestick_displacement_confirmed"] is False

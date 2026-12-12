@@ -61,8 +61,24 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     dimensions: dict[str, Any] = {}
     has_close = bool(re.search(r"\b(close|closes|closing|candle close|body close)\b", lower))
     has_wick = bool(re.search(r"\bwick\b", lower))
+    wick_requires_close = bool(
+        re.search(
+            r"\bwick\b.{0,120}\b(?:is not|isn't|does not|doesn't|not)\b"
+            r".{0,80}\b(?:bos|break|structure)\b.{0,100}\b(?:unless|until)\b"
+            r".{0,80}\bclose",
+            lower,
+        )
+    )
+    close_not_required = bool(
+        re.search(r"\bclose\b.{0,60}\b(?:is not|required|necessary)|\bno candle close required\b", lower)
+    )
     if has_close and has_wick:
-        dimensions["break_basis"] = "wick_and_close_discussed"
+        if wick_requires_close:
+            dimensions["break_basis"] = "candle_close"
+        elif close_not_required:
+            dimensions["break_basis"] = "wick"
+        else:
+            dimensions["break_basis"] = "wick_and_close_discussed"
     elif has_close:
         dimensions["break_basis"] = "candle_close"
     elif has_wick:
@@ -85,7 +101,14 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["trend_context"] = trend_terms
     if re.search(r"\b(body|displacement|impulse|strong candle)\b", lower):
         dimensions["candle_confirmation"] = "body_or_displacement_mentioned"
-    exceptions = [text[:1000]] if _NEGATIVE.search(text) else []
+    is_exception = bool(
+        re.search(
+            r"\b(?:except|excluding|not when|does not count when|doesn't count when|"
+            r"no bos when|not valid (?:in|during)|invalid (?:in|during)|avoid|ignore)\b",
+            lower,
+        )
+    )
+    exceptions = [text[:1000]] if is_exception else []
     if exceptions:
         dimensions["exceptions"] = exceptions
     if re.search(r"\b(higher|lower|multi|multiple)[ -]?timeframe\b|\bHTF\b|\bLTF\b", text, re.IGNORECASE):

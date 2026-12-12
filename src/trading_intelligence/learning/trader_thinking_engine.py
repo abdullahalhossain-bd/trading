@@ -73,18 +73,36 @@ def _validate(observations: list[DecisionObservation]) -> None:
 _STAGE_PATTERNS = {
     "MARKET_CONTEXT": re.compile(r"\b(context|daily bias|higher timeframe|htf)\b", re.I),
     "BIAS": re.compile(r"\b(bullish bias|bearish bias|directional bias|market bias)\b", re.I),
-    "LIQUIDITY": re.compile(r"\b(liquidity|equal highs|equal lows|buy[- ]side|sell[- ]side|sweep)\b", re.I),
+    "LIQUIDITY": re.compile(
+        r"\b(liquidity|equal highs|equal lows|buy[- ]side|sell[- ]side|sweep)\b", re.I
+    ),
     "SETUP": re.compile(r"\b(order block|fair value gap|fvg|ote|breaker|setup)\b", re.I),
-    "CONFIRMATION": re.compile(r"\b(confirmation|choch|mss|displacement|engulfing|body close)\b", re.I),
+    "CONFIRMATION": re.compile(
+        r"\b(confirmation|choch|mss|displacement|engulfing|body close)\b", re.I
+    ),
     "ENTRY": re.compile(r"\b(entry|enter|limit order|market order|buy|sell)\b", re.I),
-    "RISK": re.compile(r"\b(stop loss|risk|invalidation|position size|risk[- ]to[- ]reward)\b", re.I),
-    "MANAGEMENT": re.compile(r"\b(break[- ]even|partial|trail|take profit|close the trade)\b", re.I),
+    "RISK": re.compile(
+        r"\b(stop loss|risk|invalidation|position size|risk[- ]to[- ]reward)\b", re.I
+    ),
+    "MANAGEMENT": re.compile(
+        r"\b(break[- ]even|partial|trail|take profit|close the trade)\b", re.I
+    ),
 }
-_REJECT = re.compile(r"\b(no trade|do not trade|don't trade|skip the trade|reject the setup|avoid trading)\b", re.I)
-_TAKE = re.compile(r"\b(i take the trade|i enter|i buy|i sell|take this trade|enter long|enter short)\b", re.I)
-_CONDITION = re.compile(r"\b(wait for|only if|unless|needs? confirmation|require[sd]? confirmation)\b", re.I)
+_REJECT = re.compile(
+    r"\b(no trade|do not trade|don't trade|skip the trade|reject the setup|avoid trading)\b",
+    re.I,
+)
+_TAKE = re.compile(
+    r"\b(i take the trade|i enter|i buy|i sell|take this trade|enter long|enter short)\b",
+    re.I,
+)
+_CONDITION = re.compile(
+    r"\b(wait for|only if|unless|needs? confirmation|require[sd]? confirmation)\b", re.I
+)
 _AGGRESSIVE = re.compile(r"\b(blind limit|aggressive limit|direct touch|limit entry)\b", re.I)
-_CONSERVATIVE = re.compile(r"\b(wait for confirmation|confirmation entry|after choch|after mss)\b", re.I)
+_CONSERVATIVE = re.compile(
+    r"\b(wait for confirmation|confirmation entry|after choch|after mss)\b", re.I
+)
 
 
 def extract_decision_observations(
@@ -128,7 +146,11 @@ def extract_decision_observations(
         )
         rule_key = None
         rule_value = None
-        if re.search(r"\b(avoid news|avoid red folder news|no trade during news|stay out during news)\b", text, re.I):
+        if re.search(
+            r"\b(avoid news|avoid red folder news|no trade during news|stay out during news)\b",
+            text,
+            re.I,
+        ):
             rule_key, rule_value = "news_policy", "AVOID_NEWS"
         elif re.search(r"\b(trade news sweep|after news liquidity)\b", text, re.I):
             rule_key, rule_value = "news_policy", "TRADE_NEWS_SWEEP"

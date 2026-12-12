@@ -6,16 +6,17 @@ never changes executable BOS/CHoCH detection and never enables live execution.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from math import isfinite
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
-from trading_intelligence.research_backtest import run_ohlc_research_backtest
 from trading_intelligence.learning.auto_self_learning import (
     BacktestSummary,
     LearnedRuleRecord,
     run_auto_self_learning_step,
 )
+from trading_intelligence.research_backtest import run_ohlc_research_backtest
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,8 @@ def _positive_number(value: Any, name: str, *, allow_zero: bool = False) -> floa
         raise ValueError(f"{name} must be numeric")
     number = float(value)
     if not isfinite(number) or (number < 0 if allow_zero else number <= 0):
-        raise ValueError(f"{name} must be finite and {'non-negative' if allow_zero else 'positive'}")
+        qualifier = "non-negative" if allow_zero else "positive"
+        raise ValueError(f"{name} must be finite and {qualifier}")
     return number
 
 

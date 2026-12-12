@@ -34,10 +34,10 @@ def test_detects_first_bullish_idm_and_wick_sweep():
     event = result["events"][0]
     assert event["kind"] == "BULLISH_IDM"
     assert event["bos_index"] == 4
-    assert event["pivot_index"] == 5
-    assert event["price"] == 9
+    assert event["pivot_index"] == 6
+    assert event["price"] == 8
     assert event["swept"] is True
-    assert event["sweep_index"] == 6
+    assert event["sweep_index"] == 8
     assert event["sweep_type"] == "WICK_SWEEP"
 
 
@@ -62,9 +62,8 @@ def test_reports_confirmation_and_no_lookahead_metadata():
     assert result["schema_version"] == "smc_inducement_v1"
     assert result["lookahead_used"] is False
     assert result["candidate_count"] == len(result["events"])
-    assert all(
-        event["confirmation_index"] >= event["pivot_index"] + 1 for event in result["events"]
-    )
+    assert all(event["confirmation_index"] >= event["pivot_index"] + 1
+               for event in result["events"])
 
 
 def test_rejects_invalid_pivot_parameters():

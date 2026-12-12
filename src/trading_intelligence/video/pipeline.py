@@ -384,29 +384,46 @@ def _process_multimodal_chunk(
     stage_name = f"multimodal_chunk_{chunk_index:04d}"
     stage_fingerprint = None
     if job_id is not None:
+        frame_artifact_fingerprint = _frame_range_fingerprint(
+            storage_root, frame_dir, start_frame, end_frame
+        )
         with factory() as session:
             video = session.get(Video, video_id)
             symbol, timeframe, scale_signature = _zone_memory_context(video_id)
+            settings = get_settings()
+            vision_backend = settings.video_muse_backend.strip().lower()
+            vision_model = (
+                settings.ollama_vision_model
+                if vision_backend == "ollama"
+                else settings.openrouter_zone_model
+            )
+            review_model = (
+                settings.ollama_vision_model
+                if vision_backend == "ollama"
+                else settings.openrouter_muse_model
+            )
             stage_fingerprint = fingerprint_for(
                 stage_name,
                 {
                     "video_sha256": video.sha256 if video else None,
+                    "frame_artifact_fingerprint": frame_artifact_fingerprint,
                     "start_frame": start_frame,
                     "end_frame": end_frame,
                     "fps": fps,
                     "symbol": symbol,
                     "timeframe": timeframe,
                     "price_scale_signature": scale_signature,
-                    "zone_ai_backend": get_settings().video_muse_backend,
-                    "zone_model": (
-                        get_settings().ollama_vision_model
-                        if get_settings().video_muse_backend.lower() == "ollama"
-                        else get_settings().openrouter_zone_model
-                    ),
-                    "ollama_base_url": get_settings().ollama_base_url,
-                    "zone_ai_timeout_seconds": get_settings().video_muse_timeout_seconds,
-                    "zone_ai_budget": get_settings().video_muse_review_max_frames_per_chunk,
-                    "chunk_seconds": get_settings().speech_chunk_seconds,
+                    "chunk_analysis_version": "multimodal-chunk-v3-frame-hash",
+                    "visual_detector_version": "opencv-events-v2",
+                    "ocr_calibration_version": "chart-ocr-price-axis-v3",
+                    "zone_ai_backend": vision_backend,
+                    "zone_model": vision_model,
+                    "vision_review_backend": vision_backend,
+                    "vision_review_model": review_model,
+                    "ollama_base_url": settings.ollama_base_url,
+                    "zone_ai_timeout_seconds": settings.video_muse_timeout_seconds,
+                    "zone_ai_budget": settings.video_muse_review_max_frames_per_chunk,
+                    "chunk_seconds": settings.speech_chunk_seconds,
                 },
             )
             should_execute, previous_result = begin_stage(
@@ -937,6 +954,23 @@ def _process_multimodal_chunk(
                 status="completed" if result["status"] == "completed" else "partial",
             )
     return result
+
+
+def _frame_range_fingerprint(
+    storage_root: Any,
+    frame_dir: Any,
+    start_frame: int,
+    end_frame: int,
+) -> str:
+    """Fingerprint the exact frame bytes consumed by one resumable chunk."""
+    if start_frame < 1 or end_frame < start_frame:
+        raise ValueError("Invalid frame range for multimodal fingerprint.")
+    frame_paths = [
+        frame_dir / f"frame_{frame_index:06d}.jpg"
+        for frame_index in range(start_frame, end_frame + 1)
+    ]
+    records = collect_artifact_records(storage_root, frame_paths)
+    return fingerprint_for("multimodal-frame-inputs", {"artifacts": records})
 
 
 def _build_chunk_ranges(

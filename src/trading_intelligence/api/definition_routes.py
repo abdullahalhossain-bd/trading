@@ -232,7 +232,7 @@ def approve_definition_candidate(
         )
     if candidate.concept_key == "bos":
         required_dimensions = {
-            "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context"
+            "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context", "exceptions"
         }
         missing_dimensions = [
             key for key in sorted(required_dimensions) if not candidate.dimensions.get(key)

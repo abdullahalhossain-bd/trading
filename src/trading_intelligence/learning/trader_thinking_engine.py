@@ -9,9 +9,9 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import isfinite
 import re
+from typing import Literal
 
 from trading_intelligence.learning.trader_behavioral_playbook import TranscriptTurn
-from typing import Literal
 
 Decision = Literal["TAKE", "REJECT", "CONDITION"]
 ExecutionStyle = Literal["AGGRESSIVE", "CONSERVATIVE", "HYBRID", "UNKNOWN"]

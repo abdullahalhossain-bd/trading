@@ -76,13 +76,17 @@ def ingest_video_speakers(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Speaker evidence conflicts with persisted data.") from exc
+        raise HTTPException(
+            status_code=409, detail="Speaker evidence conflicts with persisted data."
+        ) from exc
     return result
 
 
 @router.get("/speakers")
 def list_speaker_profiles(session: Session = Depends(get_db)) -> list[dict]:
-    profiles = session.scalars(select(SpeakerProfile).order_by(SpeakerProfile.updated_at.desc())).all()
+    profiles = session.scalars(
+        select(SpeakerProfile).order_by(SpeakerProfile.updated_at.desc())
+    ).all()
     return [_profile_dict(item) for item in profiles]
 
 
@@ -132,26 +136,38 @@ def list_video_speakers(video_id: int, session: Session = Depends(get_db)) -> di
     return {
         "video_id": video_id,
         "profiles": [_profile_dict(item) for item in profiles if item is not None],
-        "turns": [{
-            "id": item.id, "speaker_id": item.speaker_id,
-            "speaker_label": item.speaker_label, "turn_index": item.turn_index,
-            "start_ms": item.start_ms, "end_ms": item.end_ms,
-            "text": item.text, "language": item.language,
-            "confidence": item.diarization_confidence,
-        } for item in turns],
+        "turns": [
+            {
+                "id": item.id,
+                "speaker_id": item.speaker_id,
+                "speaker_label": item.speaker_label,
+                "turn_index": item.turn_index,
+                "start_ms": item.start_ms,
+                "end_ms": item.end_ms,
+                "text": item.text,
+                "language": item.language,
+                "confidence": item.diarization_confidence,
+            }
+            for item in turns
+        ],
         "status": "diarization_persisted" if turns else "awaiting_diarization",
     }
 
 
 def _profile_dict(item: SpeakerProfile) -> dict:
     return {
-        "speaker_id": item.speaker_id, "identity_status": item.identity_status,
+        "speaker_id": item.speaker_id,
+        "identity_status": item.identity_status,
         "identity_basis": item.identity_basis,
         "cross_video_link_allowed": item.cross_video_link_allowed,
-        "display_name": item.display_name, "creator_uri": item.creator_uri,
-        "languages": item.languages, "source_video_ids": item.source_video_ids,
+        "display_name": item.display_name,
+        "creator_uri": item.creator_uri,
+        "languages": item.languages,
+        "source_video_ids": item.source_video_ids,
         "identity_evidence": item.identity_evidence,
         "teaching_observations": item.teaching_observations,
-        "teaching_style": item.teaching_style, "profile_version": item.profile_version,
-        "profile_status": item.profile_status, "safety": item.safety,
+        "teaching_style": item.teaching_style,
+        "profile_version": item.profile_version,
+        "profile_status": item.profile_status,
+        "safety": item.safety,
     }

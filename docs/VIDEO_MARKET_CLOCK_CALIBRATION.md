@@ -69,3 +69,13 @@ acceptance still requires manually verified multi-anchor annotations from real
 TradingView recordings and independent comparison against broker/MT5 candle
 timestamps. A calibrated clock does not verify chart OHLC, strategy correctness,
 or trade execution.
+
+## Anchor correction and revocation
+
+A reviewer can invalidate a previously accepted source without deleting history:
+`POST /api/v1/videos/{video_id}/market-clock-anchors/{source_id}/revoke`
+with `X-Reviewer-Token` and a reason of at least eight characters. The API
+appends a revocation event containing reviewer identity and reason. The
+calibration endpoint and observation-ledger pipeline exclude revoked anchors;
+the original verification event remains available for audit. Re-revocation
+returns a conflict rather than creating duplicate audit events.

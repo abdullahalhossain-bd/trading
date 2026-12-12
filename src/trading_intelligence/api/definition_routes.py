@@ -171,12 +171,19 @@ def validate_definition_candidate(
     candidate = _require_candidate(session, definition_id)
     if candidate.status in {"approved", "deprecated"}:
         raise HTTPException(status_code=409, detail="Approved or deprecated definitions are immutable.")
-    metrics = calculate_validation_metrics(
-        [item.model_dump() for item in payload.examples]
-    )
+    labelled_examples = [item.model_dump() for item in payload.examples]
+    try:
+        metrics = calculate_validation_metrics(labelled_examples)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    dataset_manifest = sorted(labelled_examples, key=lambda item: item["sample_id"])
+    dataset_sha256 = hashlib.sha256(
+        json.dumps(dataset_manifest, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
     run = DefinitionValidationRun(
         definition_id=definition_id,
         dataset_id=payload.dataset_id,
+        dataset_sha256=dataset_sha256,
         timeframe=payload.timeframe,
         sample_count=metrics["sample_count"],
         positive_count=metrics["positive_count"],
@@ -499,6 +506,7 @@ def _validation_dict(item: DefinitionValidationRun) -> dict:
         "id": item.id,
         "definition_id": item.definition_id,
         "dataset_id": item.dataset_id,
+        "dataset_sha256": item.dataset_sha256,
         "timeframe": item.timeframe,
         "sample_count": item.sample_count,
         "positive_count": item.positive_count,

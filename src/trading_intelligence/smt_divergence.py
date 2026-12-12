@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any, Callable, Literal
@@ -120,7 +120,7 @@ def detect_smt_divergence(
     left_bars: int = 2,
     right_bars: int = 2,
     max_index_gap: int = 2,
-) -> list[dict[str, Any]]:
+) -> list[SMTDivergenceEvent]:
     """Detect confirmed SMT divergence using exact timestamp intersections.
 
     Positive correlation compares highs with highs and lows with lows. Inverse
@@ -211,4 +211,4 @@ def detect_smt_divergence(
         )
 
     events.sort(key=lambda event: (event.index, event.direction))
-    return [asdict(event) for event in events]
+    return events

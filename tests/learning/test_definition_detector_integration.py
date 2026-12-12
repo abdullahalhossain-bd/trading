@@ -30,7 +30,9 @@ def _approved_candidate_session(status="approved"):
     )
     session.add(source)
     session.flush()
-    video = Video(source_id=source.id, title="Approved BOS definition", status="stored", metadata_json={})
+    video = Video(
+        source_id=source.id, title="Approved BOS definition", status="stored", metadata_json={}
+    )
     session.add(video)
     session.flush()
     candidate = DefinitionCandidate(
@@ -86,7 +88,6 @@ def test_approved_definition_runs_in_shadow_mode_without_changing_default_detect
     finally:
         session.close()
         engine.dispose()
-
 
 def test_approved_definition_can_be_applied_only_when_explicitly_requested():
     engine, session, definition_id = _approved_candidate_session()

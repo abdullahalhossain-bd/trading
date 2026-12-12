@@ -49,11 +49,15 @@ def test_weekend_or_session_closure_can_be_excluded_by_calendar():
 def test_recovery_ranges_merge_adjacent_missing_intervals():
     start = datetime(2026, 1, 1, tzinfo=UTC)
     ranges = recoverable_ranges(
-        [{"missing_timestamps": [
-            (start + timedelta(minutes=1)).isoformat(),
-            (start + timedelta(minutes=2)).isoformat(),
-            (start + timedelta(minutes=4)).isoformat(),
-        ]}],
+        [
+            {
+                "missing_timestamps": [
+                    (start + timedelta(minutes=1)).isoformat(),
+                    (start + timedelta(minutes=2)).isoformat(),
+                    (start + timedelta(minutes=4)).isoformat(),
+                ]
+            }
+        ],
         timeframe="M1",
     )
     assert ranges == [

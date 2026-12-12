@@ -129,17 +129,12 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
     assert result["structure_breaks"] == []
 
-    wick_result = analyze_market_structure(candles, left_bars=1, right_bars=1, break_basis="wick")
-    assert len(wick_result["structure_breaks"]) == 1
-    assert wick_result["structure_breaks"][0]["break_basis"] == "wick"
-    assert wick_result["structure_breaks"][0]["status"] == "wick_basis_triggered"
 
-
-def test_learned_bos_basis_does_not_change_choch_confirmation_basis():
+def test_close_break_is_used_for_bos_and_choch():
     candles = [
         {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 9, "low": 6, "close": 8},
-        {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 11, "low": 6, "close": 9},
-        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 10, "low": 4, "close": 6},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 11, "low": 6, "close": 12},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 10, "low": 4, "close": 4},
     ]
     pivots = [
         {
@@ -160,24 +155,9 @@ def test_learned_bos_basis_does_not_change_choch_confirmation_basis():
         },
     ]
 
-    learned_bos_only = _detect_structure_breaks(
-        candles,
-        pivots,
-        break_basis="candle_close",
-        bos_break_basis="wick",
-        choch_break_basis="candle_close",
-    )
-    assert [item["event_type"] for item in learned_bos_only] == ["BOS"]
-    assert learned_bos_only[0]["break_basis"] == "wick"
-
-    wick_for_both = _detect_structure_breaks(
-        candles,
-        pivots,
-        break_basis="candle_close",
-        bos_break_basis="wick",
-        choch_break_basis="wick",
-    )
-    assert [item["event_type"] for item in wick_for_both] == ["BOS", "CHoCH"]
+    close_breaks = _detect_structure_breaks(candles, pivots)
+    assert [item["event_type"] for item in close_breaks] == ["BOS", "CHoCH"]
+    assert close_breaks[0]["break_basis"] == "candle_close"
 
 
 def test_fair_value_gap_detection_and_mitigation_status():

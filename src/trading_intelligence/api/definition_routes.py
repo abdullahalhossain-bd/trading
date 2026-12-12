@@ -248,10 +248,13 @@ def approve_definition_candidate(
                 + ", ".join(missing_dimensions),
             )
         dimensions = candidate.dimensions or {}
-        if dimensions.get("break_basis") not in {"candle_close", "wick"}:
+        if dimensions.get("break_basis") != "candle_close":
             raise HTTPException(
                 status_code=409,
-                detail="BOS approval requires one unambiguous wick or candle-close rule.",
+                detail=(
+                    "BOS approval requires a candle-close break rule; "
+                    "wick-based BOS definitions are not executable by this detector."
+                ),
             )
         if dimensions.get("break_direction") not in {"upward", "downward"}:
             raise HTTPException(

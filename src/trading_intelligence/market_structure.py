@@ -4,6 +4,17 @@ from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
 
+from trading_intelligence.breaker_mitigation_blocks import (
+    OrderBlockInput,
+    detect_breaker_and_mitigation_blocks,
+)
+from trading_intelligence.ifvg_and_bpr import (
+    FVGZone,
+    detect_balanced_price_ranges,
+    detect_inversion_fvgs,
+)
+from trading_intelligence.time_based_liquidity import detect_time_based_liquidity
+
 
 def _mean(values: list[float]) -> float:
     """Calculate a mean without overflowing when finite values share a large offset."""
@@ -26,16 +37,9 @@ def _parse_timestamp(value: Any, index: int) -> datetime:
 
 
 def _detect_structure_breaks(
-    candles: list[dict[str, Any]],
-    pivots: list[dict[str, Any]],
-    *,
-    break_basis: str = "candle_close",
-    bos_break_basis: str | None = None,
-    choch_break_basis: str | None = None,
+    candles: list[dict[str, Any]], pivots: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Detect BOS and CHoCH with independently configurable confirmation bases."""
-    bos_basis = bos_break_basis or break_basis
-    choch_basis = choch_break_basis or break_basis
+    """Detect close-based BOS/CHoCH only after each pivot is confirmed."""
     pivots_by_confirmation: dict[int, list[dict[str, Any]]] = {}
     for pivot in pivots:
         pivots_by_confirmation.setdefault(pivot["confirmed_at_index"], []).append(pivot)
@@ -51,21 +55,15 @@ def _detect_structure_breaks(
 
         high_pivot = active_levels["high"]
         low_pivot = active_levels["low"]
-        bullish_event_type = "BOS" if trend is None or trend == "bullish" else "CHoCH"
-        bearish_event_type = "BOS" if trend is None or trend == "bearish" else "CHoCH"
-        bullish_basis = bos_basis if bullish_event_type == "BOS" else choch_basis
-        bearish_basis = bos_basis if bearish_event_type == "BOS" else choch_basis
-        bullish_price = candle["close"] if bullish_basis == "candle_close" else candle["high"]
-        bearish_price = candle["close"] if bearish_basis == "candle_close" else candle["low"]
         bullish_break = (
             high_pivot is not None
             and ("high", high_pivot["pivot_index"]) not in consumed_pivots
-            and bullish_price > high_pivot["price"]
+            and candle["close"] > high_pivot["price"]
         )
         bearish_break = (
             low_pivot is not None
             and ("low", low_pivot["pivot_index"]) not in consumed_pivots
-            and bearish_price < low_pivot["price"]
+            and candle["close"] < low_pivot["price"]
         )
 
         if not bullish_break and not bearish_break:
@@ -89,7 +87,6 @@ def _detect_structure_breaks(
         direction = "bullish" if bullish_break else "bearish"
         pivot = high_pivot if bullish_break else low_pivot
         event_type = "BOS" if trend is None or trend == direction else "CHoCH"
-        event_basis = bos_basis if event_type == "BOS" else choch_basis
         events.append(
             {
                 "event_type": event_type,
@@ -102,10 +99,8 @@ def _detect_structure_breaks(
                 "pivot_confirmation_index": pivot["confirmed_at_index"],
                 "pivot_confirmation_timestamp": pivot["confirmation_timestamp"],
                 "bars_after_pivot_confirmation": index - pivot["confirmed_at_index"],
-                "break_basis": event_basis,
-                "status": "confirmed_close_break"
-                if event_basis == "candle_close"
-                else "wick_basis_triggered",
+                "break_basis": "candle_close",
+                "status": "confirmed_close_break",
                 "interpretation_status": "ohlc_derived_unverified",
             }
         )
@@ -499,9 +494,6 @@ def analyze_market_structure(
     *,
     left_bars: int = 2,
     right_bars: int = 2,
-    break_basis: str = "candle_close",
-    bos_break_basis: str | None = None,
-    choch_break_basis: str | None = None,
     equal_tolerance_price: float = 0.0,
     min_fvg_gap_price: float = 0.0,
     liquidity_sweep_buffer_price: float = 0.0,
@@ -543,14 +535,6 @@ def analyze_market_structure(
             finite = False
         if not finite:
             raise ValueError(f"{name} must be a finite number.")
-    if break_basis not in {"candle_close", "wick"}:
-        raise ValueError("break_basis must be candle_close or wick.")
-    for name, value in (
-        ("bos_break_basis", bos_break_basis),
-        ("choch_break_basis", choch_break_basis),
-    ):
-        if value is not None and value not in {"candle_close", "wick"}:
-            raise ValueError(f"{name} must be candle_close or wick.")
     if len(candles) < left_bars + right_bars + 1:
         raise ValueError("Not enough candles for the selected left_bars/right_bars.")
     if len(candles) > 10000:
@@ -678,14 +662,45 @@ def analyze_market_structure(
     else:
         bias = "mixed_or_insufficient_structure"
 
-    structure_breaks = _detect_structure_breaks(
-        normalized,
-        pivots,
-        break_basis=break_basis,
-        bos_break_basis=bos_break_basis,
-        choch_break_basis=choch_break_basis,
-    )
+    structure_breaks = _detect_structure_breaks(normalized, pivots)
+    time_based_liquidity = detect_time_based_liquidity(normalized)
     fair_value_gaps = _detect_fair_value_gaps(normalized, min_fvg_gap_price)
+
+    fvg_zones = [
+        FVGZone(
+            index=gap["formation_index"],
+            kind="BULLISH_FVG" if gap["direction"] == "bullish" else "BEARISH_FVG",
+            gap_low=gap["lower_bound"],
+            gap_high=gap["upper_bound"],
+        )
+        for gap in fair_value_gaps
+    ]
+    inversion_fvgs = detect_inversion_fvgs(normalized, fvg_zones)
+    balanced_price_ranges = detect_balanced_price_ranges(fvg_zones)
+    inversion_fvg_events = [
+        {
+            "fvg_index": event.fvg_index,
+            "inversion_index": event.inversion_index,
+            "flipped_polarity": event.flipped_polarity,
+            "zone_low": event.zone_low,
+            "zone_high": event.zone_high,
+            "retested": event.retested,
+            "retest_index": event.retest_index,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in inversion_fvgs
+    ]
+    bpr_events = [
+        {
+            "bullish_fvg_index": event.bullish_fvg_index,
+            "bearish_fvg_index": event.bearish_fvg_index,
+            "overlap_low": event.overlap_low,
+            "overlap_high": event.overlap_high,
+            "dominant_bias": event.dominant_bias,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in balanced_price_ranges
+    ]
     order_blocks = _detect_order_blocks(normalized, structure_breaks)
     liquidity_pools, liquidity_sweeps = _detect_liquidity_pools_and_sweeps(
         normalized,
@@ -707,22 +722,57 @@ def analyze_market_structure(
         max_bars=inducement_max_bars,
     )
 
+    breaker_inputs = []
+    for block in order_blocks:
+        expected_sweep_side = "sell_side" if block["direction"] == "bullish" else "buy_side"
+        had_prior_sweep = any(
+            sweep["liquidity_side"] == expected_sweep_side
+            and sweep["sweep_index"] < block["origin_index"]
+            for sweep in liquidity_sweeps
+        )
+        breaker_inputs.append(
+            OrderBlockInput(
+                ob_index=block["origin_index"],
+                kind="BULLISH_OB" if block["direction"] == "bullish" else "BEARISH_OB",
+                zone_low=block["lower_bound"],
+                zone_high=block["upper_bound"],
+                had_liquidity_sweep=had_prior_sweep,
+            )
+        )
+    flipped_blocks = detect_breaker_and_mitigation_blocks(normalized, breaker_inputs)
+    breaker_blocks = [
+        {
+            "block_type": event.block_type,
+            "polarity": event.polarity,
+            "ob_index": event.ob_index,
+            "break_index": event.break_index,
+            "zone_low": event.zone_low,
+            "zone_high": event.zone_high,
+            "had_liquidity_sweep": event.had_liquidity_sweep,
+            "retested": event.retested,
+            "retest_index": event.retest_index,
+            "interpretation_status": "ohlc_derived_unverified",
+        }
+        for event in flipped_blocks
+    ]
+
     return {
         "detector": "confirmed_fractal_market_structure_v3",
         "structure_breaks": structure_breaks,
         "fair_value_gaps": fair_value_gaps,
+        "inversion_fvgs": inversion_fvg_events,
+        "balanced_price_ranges": bpr_events,
         "order_blocks": order_blocks,
+        "breaker_mitigation_blocks": breaker_blocks,
         "liquidity_pools": liquidity_pools,
         "liquidity_sweeps": liquidity_sweeps,
+        "time_based_liquidity": time_based_liquidity,
         "displacement_candles": displacement_candles,
         "inducement_sequences": inducement_sequences,
         "candle_count": len(normalized),
         "parameters": {
             "left_bars": left_bars,
             "right_bars": right_bars,
-            "break_basis": break_basis,
-            "bos_break_basis": bos_break_basis or break_basis,
-            "choch_break_basis": choch_break_basis or break_basis,
             "equal_tolerance_price": equal_tolerance_price,
             "min_fvg_gap_price": min_fvg_gap_price,
             "liquidity_sweep_buffer_price": liquidity_sweep_buffer_price,
@@ -747,9 +797,24 @@ def analyze_market_structure(
             "CHoCH": sum(item["event_type"] == "CHoCH" for item in structure_breaks),
             "structure_break_count": len(structure_breaks),
             "fair_value_gap_count": len(fair_value_gaps),
+            "inversion_fvg_count": len(inversion_fvg_events),
+            "bearish_ifvg_count": sum(
+                item["flipped_polarity"] == "BEARISH_IFVG" for item in inversion_fvg_events
+            ),
+            "bullish_ifvg_count": sum(
+                item["flipped_polarity"] == "BULLISH_IFVG" for item in inversion_fvg_events
+            ),
+            "balanced_price_range_count": len(bpr_events),
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
             "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
             "order_block_count": len(order_blocks),
+            "breaker_block_count": sum(
+                item["block_type"] == "BREAKER_BLOCK" for item in breaker_blocks
+            ),
+            "mitigation_block_count": sum(
+                item["block_type"] == "MITIGATION_BLOCK" for item in breaker_blocks
+            ),
+            "flipped_block_retest_count": sum(item["retested"] for item in breaker_blocks),
             "bullish_order_block_count": sum(
                 item["direction"] == "bullish" for item in order_blocks
             ),
@@ -764,6 +829,10 @@ def analyze_market_structure(
                 item["liquidity_side"] == "sell_side" for item in liquidity_pools
             ),
             "liquidity_sweep_count": len(liquidity_sweeps),
+            "time_based_liquidity_pool_count": len(time_based_liquidity["pools"]),
+            "time_based_liquidity_sweep_count": sum(
+                pool["swept"] for pool in time_based_liquidity["pools"]
+            ),
             "displacement_candle_count": len(displacement_candles),
             "bullish_displacement_count": sum(
                 item["direction"] == "bullish" for item in displacement_candles
@@ -788,6 +857,10 @@ def analyze_market_structure(
                 "or execution instructions."
             ),
             (
+                "Time-based liquidity sessions use America/New_York wall-clock time; "
+                "naive timestamps are interpreted as UTC, and sweep labels are OHLC-derived."
+            ),
+            (
                 "FVG mitigation status is evaluated using later supplied candles and "
                 "must not be treated as known at formation time."
             ),
@@ -801,6 +874,10 @@ def analyze_market_structure(
                 "back across it, strictly after all pool pivots are confirmed."
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
+            (
+                "Breaker/mitigation classification requires a qualifying detected sweep before "
+                "the OB origin; it is an OHLC-derived candidate, not proof of institutional order flow."
+            ),
             (
                 "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
                 "it is not order-flow evidence."

@@ -40,13 +40,13 @@ def _approved_candidate_session(status="approved"):
         version_number=1,
         source_video_id=video.id,
         status=status,
-        summary="Approved close/wick rule",
+        summary="Approved candle-close rule",
         conditions={},
         exceptions=[],
         dimensions={
             "swing_reference": "previous swing high",
             "break_direction": "upward",
-            "break_basis": "wick",
+            "break_basis": "candle_close",
             "timeframe": ["H1"],
             "trend_context": ["mixed_or_insufficient"],
             "exceptions": [],
@@ -83,8 +83,26 @@ def test_approved_definition_runs_in_shadow_mode_without_changing_default_detect
         result = analyze_market_structure_endpoint(_request(definition_id), session)
         assert result["definition_application"]["status"] == "shadow_only"
         assert result["definition_shadow_comparison"]["baseline_break_count"] == 0
-        assert result["definition_shadow_comparison"]["candidate_break_count"] == 1
+        assert result["definition_shadow_comparison"]["candidate_break_count"] == 0
         assert result["structure_breaks"] == []
+    finally:
+        session.close()
+        engine.dispose()
+
+
+def test_approved_wick_definition_is_rejected_by_market_structure_detector():
+    engine, session, definition_id = _approved_candidate_session()
+    try:
+        candidate = session.get(DefinitionCandidate, definition_id)
+        candidate.dimensions = {
+            **candidate.dimensions,
+            "break_basis": "wick",
+        }
+        session.commit()
+        with pytest.raises(HTTPException) as error:
+            analyze_market_structure_endpoint(_request(definition_id), session)
+        assert error.value.status_code == 409
+        assert "wick-based definitions are not executable" in str(error.value.detail)
     finally:
         session.close()
         engine.dispose()
@@ -95,7 +113,7 @@ def test_approved_definition_can_be_applied_only_when_explicitly_requested():
     try:
         result = analyze_market_structure_endpoint(_request(definition_id, apply=True), session)
         assert result["definition_application"]["status"] == "applied"
-        assert result["structure_breaks"][0]["break_basis"] == "wick"
+        assert result["structure_breaks"] == []
     finally:
         session.close()
         engine.dispose()

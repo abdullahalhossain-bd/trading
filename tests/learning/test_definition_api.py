@@ -72,6 +72,53 @@ def test_definition_cannot_be_approved_without_passing_validation(monkeypatch):
         engine.dispose()
 
 
+def test_wick_based_bos_definition_cannot_be_approved(monkeypatch):
+    engine, session, definition_id = _candidate_session()
+    try:
+        monkeypatch.setattr(definition_routes, "require_zone_reviewer", lambda _token: "reviewer")
+        examples = [
+            ValidationExampleInput(
+                detected=True,
+                ground_truth=True,
+                sample_id=f"p{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
+            for i in range(15)
+        ] + [
+            ValidationExampleInput(
+                detected=False,
+                ground_truth=False,
+                sample_id=f"n{i}",
+                timeframe="H1",
+                trend_context="bullish",
+            )
+            for i in range(15)
+        ]
+        validate_definition_candidate(
+            definition_id,
+            DefinitionValidationInput(
+                dataset_id="held-out-bos-v1", timeframe="H1", examples=examples
+            ),
+            session,
+        )
+        candidate = session.get(DefinitionCandidate, definition_id)
+        candidate.dimensions = {**candidate.dimensions, "break_basis": "wick"}
+        session.commit()
+        with pytest.raises(HTTPException) as error:
+            approve_definition_candidate(
+                definition_id,
+                DefinitionApprovalInput(notes="wick-only definition"),
+                session,
+                "review-token",
+            )
+        assert error.value.status_code == 409
+        assert "candle-close" in str(error.value.detail)
+    finally:
+        session.close()
+        engine.dispose()
+
+
 def test_definition_with_unenforceable_exceptions_cannot_be_approved(monkeypatch):
     engine, session, definition_id = _candidate_session()
     try:

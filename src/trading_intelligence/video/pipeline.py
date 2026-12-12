@@ -20,6 +20,7 @@ from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_evidence_review import review_frame_evidence
+from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
@@ -184,6 +185,7 @@ STAGES = [
     "transcribe",
     "speaker_attribution",
     "analyze_transcript",
+    "definition_learning",
     "multimodal_chunks",
     "build_observation_ledger",
     "strategy_research",
@@ -1561,6 +1563,77 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         },
                     )
                 completed.append("analyze_transcript")
+
+                # Extract evidence-backed definition candidates only after transcript analysis.
+                current_stage = "definition_learning"
+                with factory() as session:
+                    video = session.get(Video, video_id)
+                    if video is None:
+                        raise ValueError(f"Video {video_id} was not found.")
+                    definition_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+                    definition_relative = definition_meta.get("analysis_path")
+                    if not definition_relative:
+                        raise ValueError("Transcript analysis did not produce an analysis path.")
+                    definition_analysis_path = (storage.root / definition_relative).resolve()
+                    if storage.root not in definition_analysis_path.parents:
+                        raise ValueError("Invalid transcript-analysis path for definition learning.")
+                    definition_records = collect_artifact_records(
+                        storage.root, [definition_analysis_path]
+                    )
+                    _progress(session, video_id, "processing", "definition_learning", completed)
+
+                definition_should_execute, definition_fingerprint, definition_previous = (
+                    begin_stage_if_needed(
+                        "definition_learning",
+                        {
+                            "analysis_sha256": definition_records[0]["sha256"],
+                            "engine_version": "definition-learning-v1",
+                        },
+                    )
+                )
+                if definition_should_execute:
+                    analysis_for_definitions = json.loads(
+                        definition_analysis_path.read_text(encoding="utf-8")
+                    )
+                    with factory() as session:
+                        definition_result = learn_definitions_from_analysis(
+                            session,
+                            video_id=video_id,
+                            analysis_document=analysis_for_definitions,
+                        )
+                        session.commit()
+                        video = session.get(Video, video_id)
+                        metadata = dict(video.metadata_json or {})
+                        metadata["definition_learning"] = {
+                            "status": "research_only_unverified",
+                            "candidate_count": definition_result["candidate_count"],
+                            "ignored_bare_mentions": definition_result["ignored_bare_mentions"],
+                            "artifact_path": (
+                                storage.root / "processed" / f"video_{video_id}"
+                                / "definition_learning.json"
+                            ).relative_to(storage.root).as_posix(),
+                        }
+                        video.metadata_json = metadata
+                        session.commit()
+                    definition_path = (
+                        storage.root / "processed" / f"video_{video_id}"
+                        / "definition_learning.json"
+                    )
+                    write_json_atomic(definition_path, definition_result)
+                    finish_stage(
+                        "definition_learning",
+                        definition_fingerprint,
+                        [definition_path],
+                        result_json={
+                            "path": definition_path.relative_to(storage.root).as_posix(),
+                            "candidate_count": definition_result["candidate_count"],
+                            "ignored_bare_mentions": definition_result["ignored_bare_mentions"],
+                            "status": "research_only_unverified",
+                        },
+                    )
+                else:
+                    definition_result = definition_previous
+                completed.append("definition_learning")
             except Exception as exc:
                 stream_error = exc
                 failed_stream_stage = current_stage

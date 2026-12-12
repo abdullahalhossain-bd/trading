@@ -18,8 +18,9 @@ def search_exness_symbols(
     limit: int = Query(default=100, ge=1, le=500),
 ) -> dict[str, object]:
     """Return exact symbol names exposed by the connected Exness terminal."""
-    adapter = MetaTrader5Adapter()
+    adapter = None
     try:
+        adapter = MetaTrader5Adapter()
         connection = adapter.connect()
         broker = str(connection["broker"])
         if "exness" not in broker.casefold():
@@ -47,7 +48,8 @@ def search_exness_symbols(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
-        adapter.close()
+        if adapter is not None:
+            adapter.close()
 
 
 @router.get("/timeframes")

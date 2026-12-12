@@ -55,6 +55,7 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 - `GET /api/v1/definitions/{id}` — candidate, examples, and validation history.
 - `GET /api/v1/definitions/{id}/examples` — examples and labels.
 - `GET /api/v1/definitions/{id}/versions` — candidate versions from the same source video.
+- `POST /api/v1/market-structure/analyze` — optionally pass `definition_id` for shadow comparison, or `apply_approved_definition: true` to apply the approved BOS rule to that request only.
 - `POST /api/v1/definitions/{id}/validate` — persist metrics for a labelled dataset.
 - `POST /api/v1/definitions/{id}/approve` — human approval after a passing validation.
 - `POST /api/v1/definitions/{id}/deprecate` — retire a definition.

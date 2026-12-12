@@ -532,7 +532,7 @@ def review_video_zone_evidence(
         event_payload["reanalysis_status"] = "queued"
         event_payload["reanalysis_job_id"] = reanalysis_job.id
         event_payload["reanalysis_fingerprint"] = correction_fingerprint
-        event.payload = event_payload
+        event.payload = dict(event_payload)
     append_audit(
         session,
         actor=reviewer_identity,
@@ -559,7 +559,7 @@ def review_video_zone_evidence(
         "review_status": {
             "approved": "human_approved",
             "rejected": "human_rejected",
-            "corrected": "correction_submitted_needs_reanalysis",
+            "corrected": "correction_reanalysis_queued",
         }[payload.decision],
         "reanalysis_status": event_payload["reanalysis_status"],
         "reanalysis_job_id": reanalysis_job.id if reanalysis_job is not None else None,

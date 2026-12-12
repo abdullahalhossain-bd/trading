@@ -92,7 +92,12 @@ def review_frame_evidence(
                 "reason": str(exc)[:300],
                 "source": "historical_candle_provider",
             }
-    if analyze_structure and timing.get("frame_time_utc") and candles:
+    if (
+        analyze_structure
+        and timing.get("frame_time_utc")
+        and candles
+        and candle_match.get("status") in {"matched", "matched_previous_closed_only"}
+    ):
         try:
             candle_match["market_structure"] = analyze_frame_market_structure(
                 candles,

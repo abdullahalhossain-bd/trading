@@ -46,7 +46,7 @@ class DefinitionEvidence(Base):
     __tablename__ = "definition_evidence"
     __table_args__ = (
         UniqueConstraint(
-            "definition_id", "segment_index", "evidence_kind",
+            "definition_id", "source_video_id", "segment_index", "evidence_kind,
             name="uq_definition_evidence_segment_kind",
         ),
         Index("ix_definition_evidence_video_time", "source_video_id", "start_ms"),

@@ -114,6 +114,22 @@ def test_detector_rejects_definition_exceptions_it_cannot_enforce():
         engine.dispose()
 
 
+
+def test_detector_enforces_learned_range_exclusion():
+    engine, session, definition_id = _approved_candidate_session()
+    try:
+        candidate = session.get(DefinitionCandidate, definition_id)
+        candidate.exceptions = ["BOS is not valid in a ranging market."]
+        session.commit()
+        with pytest.raises(HTTPException) as error:
+            analyze_market_structure_endpoint(_request(definition_id, apply=True), session)
+        assert error.value.status_code == 409
+        assert "excludes ranging" in str(error.value.detail)
+    finally:
+        session.close()
+        engine.dispose()
+
+
 def test_unapproved_definition_cannot_be_used_by_market_structure_detector():
     engine, session, definition_id = _approved_candidate_session(status="research_candidate")
     try:

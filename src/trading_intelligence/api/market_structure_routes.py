@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from trading_intelligence.market_structure import analyze_market_structure
+from trading_intelligence.market_structure_mapping import build_market_structure_map
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 
@@ -55,6 +56,11 @@ def analyze_market_structure_endpoint(request: MarketStructureRequest) -> dict[s
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    result["market_structure_map"] = build_market_structure_map(
+        [item.model_dump() for item in request.candles],
+        result["pivots"],
+        result["structure_breaks"],
+    )
     result["symbol"] = request.symbol
     result["timeframe"] = request.timeframe
     return result

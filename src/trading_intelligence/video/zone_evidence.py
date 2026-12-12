@@ -253,7 +253,6 @@ def build_zone_evidence_document(
     }
 
 
-
 def attach_human_corrections(
     document: dict[str, Any],
     review_events: list[dict[str, Any]],
@@ -302,7 +301,6 @@ def attach_human_corrections(
         "source_archive_path": source_archive_path,
     }
     return result
-
 
 
 def archive_zone_evidence(

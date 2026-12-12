@@ -1,4 +1,5 @@
 """Liquidity sweep and rejection wick detector."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

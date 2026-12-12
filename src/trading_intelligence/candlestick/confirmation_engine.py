@@ -1,9 +1,9 @@
 """Unified directional candlestick evidence engine (not a standalone trade signal)."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
-from collections.abc import Sequence
 
 from .displacement import DisplacementSignal, detect_displacement
 from .engulfing import EngulfingSignal, detect_engulfing

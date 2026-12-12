@@ -39,7 +39,7 @@ def add_market_clock_anchors(
     session: Session = Depends(get_db),
     reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> dict:
-    """Append reviewer-verified chart-clock anchors; clients cannot self-assert reviewer identity."""
+    """Append reviewer-verified anchors; clients cannot self-assert reviewer identity."""
     reviewer = require_zone_reviewer(reviewer_token)
     if session.get(Video, video_id) is None:
         raise HTTPException(status_code=404, detail="Video not found.")
@@ -47,7 +47,10 @@ def add_market_clock_anchors(
     video_times = [item.video_timestamp_ms for item in payload.anchors]
     source_ids = [item.source_id for item in payload.anchors]
     if len(set(video_times)) != len(video_times) or len(set(source_ids)) != len(source_ids):
-        raise HTTPException(status_code=422, detail="Anchor timestamps and source IDs must be unique.")
+        raise HTTPException(
+            status_code=422,
+            detail="Anchor timestamps and source IDs must be unique.",
+        )
 
     existing = list(
         session.scalars(
@@ -62,7 +65,10 @@ def add_market_clock_anchors(
     }
     existing_times = {item.timestamp_ms for item in existing}
     if existing_ids.intersection(source_ids) or existing_times.intersection(video_times):
-        raise HTTPException(status_code=409, detail="A clock anchor source or timestamp already exists.")
+        raise HTTPException(
+            status_code=409,
+            detail="A clock anchor source or timestamp already exists.",
+        )
 
     try:
         for item in payload.anchors:
@@ -86,7 +92,10 @@ def add_market_clock_anchors(
         session.commit()
     except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Clock anchor conflicts with existing evidence.") from exc
+        raise HTTPException(
+            status_code=409,
+            detail="Clock anchor conflicts with existing evidence.",
+        ) from exc
     return get_market_clock_calibration(
         video_id,
         session,

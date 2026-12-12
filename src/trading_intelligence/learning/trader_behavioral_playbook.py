@@ -152,6 +152,9 @@ def extract_behavioral_playbook(
         r"\b(limit order|set a limit|direct touch|blind limit|aggressive entry)\b",
         re.I,
     )
+    negated_aggressive_pattern = re.compile(
+        r"\b(?:never|don't|do not|avoid|not)\b[^.!?;]{0,48}$", re.I
+    )
     conservative_pattern = re.compile(
         r"\b(wait for (?:confirmation|choch|mss|m1|1m|engulfing)|"
         r"confirmation entry|conservative)\b",
@@ -185,9 +188,12 @@ def extract_behavioral_playbook(
         if not txt:
             continue
 
-        if aggressive_pattern.search(txt):
-            aggressive_hits += 1
-            evidence.append(_evidence("entry_style", "AGGRESSIVE_LIMIT", turn))
+        aggressive_match = aggressive_pattern.search(txt)
+        if aggressive_match:
+            clause_prefix = re.split(r"[.!?;]", txt[: aggressive_match.start()])[-1]
+            if not negated_aggressive_pattern.search(clause_prefix):
+                aggressive_hits += 1
+                evidence.append(_evidence("entry_style", "AGGRESSIVE_LIMIT", turn))
         if conservative_pattern.search(txt):
             conservative_hits += 1
             evidence.append(_evidence("entry_style", "CONSERVATIVE_CONFIRMATION", turn))

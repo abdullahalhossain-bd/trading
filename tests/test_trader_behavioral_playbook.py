@@ -32,9 +32,7 @@ def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
             "choppy sideways market.",
         ),
     ]
-    first = extract_behavioral_playbook(
-        speaker_id="gold_mentor", video_id=1, turns=turns_v1
-    )
+    first = extract_behavioral_playbook(speaker_id="gold_mentor", video_id=1, turns=turns_v1)
     assert first.entry_style == "CONSERVATIVE_CONFIRMATION"
     assert "XAUUSD" in first.instruments
     assert {"LONDON_KZ", "NY_AM_KZ"} <= set(first.preferred_sessions)
@@ -46,9 +44,7 @@ def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
         TranscriptTurn(15.0, 28.0, "Move stop to break even at 1:1 and close 50% at TP1."),
         TranscriptTurn(30.0, 40.0, "Stop after 2 losses per day and never chase a missed entry."),
     ]
-    second = extract_behavioral_playbook(
-        speaker_id="gold_mentor", video_id=2, turns=turns_v2
-    )
+    second = extract_behavioral_playbook(speaker_id="gold_mentor", video_id=2, turns=turns_v2)
     merged = merge_playbooks(first, second)
 
     assert merged.source_video_ids == [1, 2]

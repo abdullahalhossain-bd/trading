@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models import DefinitionCandidate
 from trading_intelligence.database.session import get_db
+from trading_intelligence.learning.definition_learning import classify_bos_exception
 from trading_intelligence.market_structure import analyze_market_structure
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
@@ -108,10 +109,16 @@ def analyze_market_structure_endpoint(
                     status_code=409,
                     detail="Chart structure does not match any approved definition trend context.",
                 )
-            if candidate.exceptions:
+            exception_rules = [classify_bos_exception(item) for item in candidate.exceptions or []]
+            if any(item is None for item in exception_rules):
                 raise HTTPException(
                     status_code=409,
                     detail="This detector cannot safely enforce the definition's learned exceptions yet.",
+                )
+            if "exclude_range" in exception_rules and observed_bias == "mixed_or_insufficient_structure":
+                raise HTTPException(
+                    status_code=409,
+                    detail="The learned BOS definition excludes ranging market conditions.",
                 )
             candidate_result = analyze_market_structure(
                 candles,

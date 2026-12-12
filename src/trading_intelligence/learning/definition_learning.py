@@ -29,8 +29,14 @@ CONCEPT_ALIASES: dict[str, tuple[str, ...]] = {
 }
 CONCEPT_DIMENSIONS: dict[str, tuple[str, ...]] = {
     key: (
-        "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context",
-        "candle_confirmation", "exceptions", "multi_timeframe_context",
+        "swing_reference",
+        "break_direction",
+        "break_basis",
+        "timeframe",
+        "trend_context",
+        "candle_confirmation",
+        "exceptions",
+        "multi_timeframe_context",
     )
     for key in CONCEPT_ALIASES
 }
@@ -83,7 +89,9 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         )
     )
     close_not_required = bool(
-        re.search(r"\bclose\b.{0,60}\b(?:is not|required|necessary)|\bno candle close required\b", lower)
+        re.search(
+            r"\bclose\b.{0,60}\b(?:is not|required|necessary)|\bno candle close required\b", lower
+        )
     )
     if has_close and has_wick:
         if wick_requires_close:
@@ -104,7 +112,10 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["break_direction"] = "upward"
     elif breaks_below:
         dimensions["break_direction"] = "downward"
-    swing = re.search(r"\b(previous swing high|previous swing low|swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
+    swing = re.search(
+        r"\b(previous swing high|previous swing low|swing high|swing low|previous high|previous low|pivot high|pivot low)\b",
+        lower,
+    )
     if swing:
         dimensions["swing_reference"] = swing.group(1)
     timeframes = sorted({item.upper() for item in _TIMEFRAME.findall(text)})
@@ -130,7 +141,9 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     )
     exceptions = [text[:1000]] if is_exception else []
     dimensions["exceptions"] = exceptions
-    if re.search(r"\b(higher|lower|multi|multiple)[ -]?timeframe\b|\bHTF\b|\bLTF\b", text, re.IGNORECASE):
+    if re.search(
+        r"\b(higher|lower|multi|multiple)[ -]?timeframe\b|\bHTF\b|\bLTF\b", text, re.IGNORECASE
+    ):
         dimensions["multi_timeframe_context"] = "explicitly_discussed"
     return dimensions, exceptions
 
@@ -175,7 +188,10 @@ def extract_definition_observations(
                     if context_index != index:
                         neighbor_start = context_item.get("start_ms")
                         neighbor_end = context_item.get("end_ms")
-                        if all(type(value) is int for value in (current_start, current_end, neighbor_start, neighbor_end)):
+                        if all(
+                            type(value) is int
+                            for value in (current_start, current_end, neighbor_start, neighbor_end)
+                        ):
                             gap_ms = (
                                 max(0, current_start - neighbor_end)
                                 if context_index < index
@@ -190,17 +206,21 @@ def extract_definition_observations(
                 continue
             dimensions, exceptions = _extract_dimensions(context_text)
             label = _classify_evidence(context_text, dimensions)
-            starts = [item.get("start_ms") for item in context_items if type(item.get("start_ms")) is int]
+            starts = [
+                item.get("start_ms") for item in context_items if type(item.get("start_ms")) is int
+            ]
             ends = [item.get("end_ms") for item in context_items if type(item.get("end_ms")) is int]
-            grouped[concept_key].append({
-                "segment_index": index,
-                "start_ms": min(starts) if starts else segment.get("start_ms"),
-                "end_ms": max(ends) if ends else segment.get("end_ms"),
-                "quote": context_text[:4000],
-                "label": label,
-                "dimensions": dimensions,
-                "exceptions": exceptions,
-            })
+            grouped[concept_key].append(
+                {
+                    "segment_index": index,
+                    "start_ms": min(starts) if starts else segment.get("start_ms"),
+                    "end_ms": max(ends) if ends else segment.get("end_ms"),
+                    "quote": context_text[:4000],
+                    "label": label,
+                    "dimensions": dimensions,
+                    "exceptions": exceptions,
+                }
+            )
     return {
         "video_id": video_id,
         "concepts": dict(grouped),
@@ -234,7 +254,9 @@ def learn_definitions_from_analysis(
                 if key not in dimensions:
                     dimensions[key] = value
                 elif dimensions[key] != value:
-                    existing = dimensions[key] if isinstance(dimensions[key], list) else [dimensions[key]]
+                    existing = (
+                        dimensions[key] if isinstance(dimensions[key], list) else [dimensions[key]]
+                    )
                     incoming = value if isinstance(value, list) else [value]
                     dimensions[key] = sorted({str(part) for part in existing + incoming})
             exceptions.extend(item["exceptions"])
@@ -251,13 +273,15 @@ def learn_definitions_from_analysis(
             start_value = evidence_item["start_ms"]
             end_value = evidence_item["end_ms"]
             if isinstance(start_value, int) and isinstance(end_value, int):
-                matched_speakers = set(session.scalars(
-                    select(SpeakerTurn.speaker_id).where(
-                        SpeakerTurn.video_id == video_id,
-                        SpeakerTurn.start_ms <= end_value,
-                        SpeakerTurn.end_ms >= start_value,
-                    )
-                ).all())
+                matched_speakers = set(
+                    session.scalars(
+                        select(SpeakerTurn.speaker_id).where(
+                            SpeakerTurn.video_id == video_id,
+                            SpeakerTurn.start_ms <= end_value,
+                            SpeakerTurn.end_ms >= start_value,
+                        )
+                    ).all()
+                )
                 if len(matched_speakers) == 1:
                     source_speaker_ids.update(matched_speakers)
                     matched_speaker_count += 1
@@ -274,12 +298,15 @@ def learn_definitions_from_analysis(
             )
         )
         if existing is None:
-            latest = session.scalar(
-                select(func.max(DefinitionCandidate.version_number)).where(
-                    DefinitionCandidate.concept_key == concept_key,
-                    DefinitionCandidate.source_video_id == video_id,
+            latest = (
+                session.scalar(
+                    select(func.max(DefinitionCandidate.version_number)).where(
+                        DefinitionCandidate.concept_key == concept_key,
+                        DefinitionCandidate.source_video_id == video_id,
+                    )
                 )
-            ) or 0
+                or 0
+            )
             candidate = DefinitionCandidate(
                 concept_key=concept_key,
                 version_number=latest + 1,
@@ -303,24 +330,33 @@ def learn_definitions_from_analysis(
             speaker_id = None
             start_ms, end_ms = item["start_ms"], item["end_ms"]
             if isinstance(start_ms, int) and isinstance(end_ms, int):
-                overlapping_speakers = set(session.scalars(
-                    select(SpeakerTurn.speaker_id).where(
-                        SpeakerTurn.video_id == video_id,
-                        SpeakerTurn.start_ms <= end_ms,
-                        SpeakerTurn.end_ms >= start_ms,
-                    )
-                ).all())
-                speaker_id = next(iter(overlapping_speakers)) if len(overlapping_speakers) == 1 else None
+                overlapping_speakers = set(
+                    session.scalars(
+                        select(SpeakerTurn.speaker_id).where(
+                            SpeakerTurn.video_id == video_id,
+                            SpeakerTurn.start_ms <= end_ms,
+                            SpeakerTurn.end_ms >= start_ms,
+                        )
+                    ).all()
+                )
+                speaker_id = (
+                    next(iter(overlapping_speakers)) if len(overlapping_speakers) == 1 else None
+                )
             visual_event_ids: list[int] = []
             if isinstance(start_ms, int) and isinstance(end_ms, int):
-                visual_event_ids = list(session.scalars(
-                    select(VideoEvent.id).where(
-                        VideoEvent.video_id == video_id,
-                        VideoEvent.event_type == "chart_viewport_shift_candidate",
-                        VideoEvent.timestamp_ms >= max(0, start_ms - 15000),
-                        VideoEvent.timestamp_ms <= end_ms + 15000,
-                    ).order_by(VideoEvent.timestamp_ms).limit(5)
-                ).all())
+                visual_event_ids = list(
+                    session.scalars(
+                        select(VideoEvent.id)
+                        .where(
+                            VideoEvent.video_id == video_id,
+                            VideoEvent.event_type == "chart_viewport_shift_candidate",
+                            VideoEvent.timestamp_ms >= max(0, start_ms - 15000),
+                            VideoEvent.timestamp_ms <= end_ms + 15000,
+                        )
+                        .order_by(VideoEvent.timestamp_ms)
+                        .limit(5)
+                    ).all()
+                )
             evidence_kind = item["label"]
             evidence_exists = session.scalar(
                 select(DefinitionEvidence.id).where(
@@ -330,18 +366,20 @@ def learn_definitions_from_analysis(
                 )
             )
             if evidence_exists is None:
-                session.add(DefinitionEvidence(
-                    definition_id=candidate.id,
-                    source_video_id=video_id,
-                    segment_index=item["segment_index"],
-                    start_ms=start_ms if isinstance(start_ms, int) else None,
-                    end_ms=end_ms if isinstance(end_ms, int) else None,
-                    speaker_id=speaker_id,
-                    quote=item["quote"],
-                    evidence_kind=evidence_kind,
-                    dimensions=item["dimensions"],
-                    chart_event_ids=visual_event_ids,
-                ))
+                session.add(
+                    DefinitionEvidence(
+                        definition_id=candidate.id,
+                        source_video_id=video_id,
+                        segment_index=item["segment_index"],
+                        start_ms=start_ms if isinstance(start_ms, int) else None,
+                        end_ms=end_ms if isinstance(end_ms, int) else None,
+                        speaker_id=speaker_id,
+                        quote=item["quote"],
+                        evidence_kind=evidence_kind,
+                        dimensions=item["dimensions"],
+                        chart_event_ids=visual_event_ids,
+                    )
+                )
             example_exists = session.scalar(
                 select(DefinitionExample.id).where(
                     DefinitionExample.definition_id == candidate.id,
@@ -350,30 +388,34 @@ def learn_definitions_from_analysis(
                 )
             )
             if example_exists is None:
-                session.add(DefinitionExample(
-                    definition_id=candidate.id,
-                    source_video_id=video_id,
-                    start_ms=start_ms if isinstance(start_ms, int) else None,
-                    end_ms=end_ms if isinstance(end_ms, int) else None,
-                    label={
-                        "definition": "positive",
-                        "negative_example": "negative",
-                        "explanation": "ambiguous",
-                    }[evidence_kind],
-                    quote=item["quote"],
-                    observed_conditions=item["dimensions"],
-                    review_status="needs_review",
-                ))
+                session.add(
+                    DefinitionExample(
+                        definition_id=candidate.id,
+                        source_video_id=video_id,
+                        start_ms=start_ms if isinstance(start_ms, int) else None,
+                        end_ms=end_ms if isinstance(end_ms, int) else None,
+                        label={
+                            "definition": "positive",
+                            "negative_example": "negative",
+                            "explanation": "ambiguous",
+                        }[evidence_kind],
+                        quote=item["quote"],
+                        observed_conditions=item["dimensions"],
+                        review_status="needs_review",
+                    )
+                )
         candidate.evidence_count = len(evidence_items)
-        created.append({
-            "definition_id": candidate.id,
-            "concept_key": concept_key,
-            "version_number": candidate.version_number,
-            "status": candidate.status,
-            "evidence_count": candidate.evidence_count,
-            "dimensions": candidate.dimensions,
-            "definition_hash": candidate.definition_hash,
-        })
+        created.append(
+            {
+                "definition_id": candidate.id,
+                "concept_key": concept_key,
+                "version_number": candidate.version_number,
+                "status": candidate.status,
+                "evidence_count": candidate.evidence_count,
+                "dimensions": candidate.dimensions,
+                "definition_hash": candidate.definition_hash,
+            }
+        )
     session.flush()
     return {
         **observations,
@@ -388,8 +430,14 @@ def _score_labelled_examples(
 ) -> dict[str, Any]:
     tp = fp = tn = fn = 0
     for index, item in enumerate(labelled_examples):
-        if not isinstance(item, dict) or type(item.get("detected")) is not bool or type(item.get("ground_truth")) is not bool:
-            raise ValueError(f"Validation example {index} requires boolean detected and ground_truth.")
+        if (
+            not isinstance(item, dict)
+            or type(item.get("detected")) is not bool
+            or type(item.get("ground_truth")) is not bool
+        ):
+            raise ValueError(
+                f"Validation example {index} requires boolean detected and ground_truth."
+            )
         detected, truth = item["detected"], item["ground_truth"]
         if detected and truth:
             tp += 1
@@ -431,7 +479,9 @@ def calculate_validation_metrics(
     if not isinstance(labelled_examples, list) or not labelled_examples:
         raise ValueError("At least one labelled validation example is required.")
     sample_ids = [item.get("sample_id") for item in labelled_examples if isinstance(item, dict)]
-    if len(sample_ids) != len(labelled_examples) or any(not isinstance(value, str) or not value.strip() for value in sample_ids):
+    if len(sample_ids) != len(labelled_examples) or any(
+        not isinstance(value, str) or not value.strip() for value in sample_ids
+    ):
         raise ValueError("Every validation example requires a non-empty sample_id.")
     if len(set(sample_ids)) != len(sample_ids):
         raise ValueError("Validation sample_id values must be unique.")

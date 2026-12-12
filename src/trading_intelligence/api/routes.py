@@ -359,9 +359,8 @@ def get_video_zone_evidence_version(
     session: Session = Depends(get_db),
 ) -> dict:
     """Return an immutable archived zone-evidence snapshot by its SHA-256 identity."""
-    if (
-        len(evidence_sha256) != 64
-        or any(character not in "0123456789abcdef" for character in evidence_sha256)
+    if len(evidence_sha256) != 64 or any(
+        character not in "0123456789abcdef" for character in evidence_sha256
     ):
         raise HTTPException(status_code=404, detail="Evidence version not found.")
     video = session.get(Video, video_id)

@@ -76,3 +76,28 @@ def test_rejects_mixed_trader_profiles_and_invalid_timestamps():
         ])
     with pytest.raises(ValueError, match="timestamps"):
         reconstruct_decision_profile([observation(start_sec=20, end_sec=10)])
+
+
+def test_extracts_only_explicit_decision_cues_from_timestamped_transcript():
+    from trading_intelligence.learning.trader_behavioral_playbook import TranscriptTurn
+    from trading_intelligence.learning.trader_thinking_engine import (
+        extract_decision_observations,
+    )
+
+    turns = [
+        TranscriptTurn(1, 3, "I wait for confirmation after the liquidity sweep."),
+        TranscriptTurn(4, 6, "I enter long after the MSS confirmation."),
+        TranscriptTurn(7, 8, "Gold is interesting today."),
+    ]
+    observations = extract_decision_observations(
+        trader_id="gold_trader",
+        video_id=7,
+        market="XAUUSD",
+        timeframe="5M",
+        turns=turns,
+    )
+    assert len(observations) == 2
+    assert observations[0].decision == "CONDITION"
+    assert observations[0].stage == "LIQUIDITY"
+    assert observations[0].execution_style == "CONSERVATIVE"
+    assert observations[1].decision == "TAKE"

@@ -140,6 +140,8 @@ def validate_definition_candidate(
     session: Session = Depends(get_db),
 ) -> dict:
     candidate = _require_candidate(session, definition_id)
+    if candidate.status in {"approved", "deprecated"}:
+        raise HTTPException(status_code=409, detail="Approved or deprecated definitions are immutable.")
     metrics = calculate_validation_metrics(
         [item.model_dump() for item in payload.examples]
     )
@@ -154,8 +156,9 @@ def validate_definition_candidate(
         status=metrics["status"],
     )
     session.add(run)
-    if metrics["status"] == "passed":
-        candidate.status = "validated_pending_approval"
+    candidate.status = (
+        "validated_pending_approval" if metrics["status"] == "passed" else "research_candidate"
+    )
     session.commit()
     session.refresh(run)
     return _validation_dict(run)

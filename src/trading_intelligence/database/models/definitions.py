@@ -111,6 +111,7 @@ class DefinitionValidationRun(Base):
         ForeignKey("definition_candidates.id", ondelete="CASCADE"), nullable=False
     )
     dataset_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    dataset_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     timeframe: Mapped[str | None] = mapped_column(String(16))
     sample_count: Mapped[int] = mapped_column(Integer, nullable=False)
     positive_count: Mapped[int] = mapped_column(Integer, nullable=False)

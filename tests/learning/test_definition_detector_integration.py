@@ -115,7 +115,6 @@ def test_detector_rejects_definition_exceptions_it_cannot_enforce():
         engine.dispose()
 
 
-
 def test_detector_enforces_learned_range_exclusion():
     engine, session, definition_id = _approved_candidate_session()
     try:

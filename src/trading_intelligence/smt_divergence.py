@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 Correlation = Literal["POSITIVE", "INVERSE"]
 Direction = Literal["BULLISH_SMT", "BEARISH_SMT"]
@@ -164,7 +165,7 @@ def detect_smt_divergence(
         predicate: Callable[[float, float, float, float], bool],
     ) -> None:
         pairs = _pair_swings(primary_swings, reference_swings, max_index_gap)
-        for (p_prev, r_prev), (p_curr, r_curr) in zip(pairs, pairs[1:]):
+        for (p_prev, r_prev), (p_curr, r_curr) in zip(pairs, pairs[1:], strict=False):
             if p_curr <= p_prev or r_curr <= r_prev:
                 continue
             p1 = aligned_primary[p_prev][primary_values[0]]

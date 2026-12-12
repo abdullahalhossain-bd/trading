@@ -89,9 +89,7 @@ def test_detect_fvgs_respects_minimum_gap_and_middle_candle_direction() -> None:
         {"open": 104, "high": 106, "low": 104, "close": 105},
     ]
     assert detect_fvgs(candles, min_gap_size=2.1) == []
-    assert detect_fvgs(candles, min_gap_size=1.9) == [
-        FVGZone(2, "BULLISH_FVG", 102.0, 104.0)
-    ]
+    assert detect_fvgs(candles, min_gap_size=1.9) == [FVGZone(2, "BULLISH_FVG", 102.0, 104.0)]
 
 
 @pytest.mark.parametrize(

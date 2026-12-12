@@ -1,5 +1,8 @@
 import hmac
 import json
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -34,6 +37,7 @@ from trading_intelligence.api.schemas import (
     VideoEventCreate,
     VideoEventRead,
     VideoRead,
+    VideoURLIngestRequest,
     VideoSourceCreate,
     VideoSourceRead,
     ZoneEvidenceReviewRequest,
@@ -89,6 +93,7 @@ from trading_intelligence.video.storage import (
     InsufficientStorageError,
     UnsupportedVideoTypeError,
     VideoStorage,
+    ALLOWED_VIDEO_SUFFIXES,
     VideoStorageError,
     VideoTooLargeError,
 )
@@ -960,6 +965,76 @@ def upload_video(
         raise
     finally:
         file.file.close()
+
+
+@router.post("/videos/from-url", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
+def ingest_video_from_url(
+    payload: VideoURLIngestRequest,
+    response: Response,
+    session: Session = Depends(get_db),
+) -> Video:
+    """Download a supported public video URL, then enqueue the normal full pipeline."""
+    parsed = urlsplit(payload.url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    allowed_hosts = ("youtube.com", "youtu.be")
+    if (
+        parsed.scheme != "https"
+        or not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or not any(host == domain or host.endswith(f".{domain}") for domain in allowed_hosts)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Only public HTTPS YouTube and youtu.be video URLs are supported.",
+        )
+
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="URL ingestion requires the optional youtube dependencies. Install with: pip install -e '.[youtube]'",
+        ) from exc
+
+    max_bytes = get_settings().max_video_upload_mb * 1024 * 1024
+    try:
+        with tempfile.TemporaryDirectory(prefix="trading-video-url-") as temp_dir:
+            output_template = str(Path(temp_dir) / "source.%(ext)s")
+            options = {
+                "format": "bv*+ba/b",
+                "outtmpl": output_template,
+                "merge_output_format": "mp4",
+                "noplaylist": True,
+                "quiet": True,
+                "no_warnings": True,
+                "max_filesize": max_bytes,
+                "overwrites": True,
+            }
+            with yt_dlp.YoutubeDL(options) as downloader:
+                info = downloader.extract_info(payload.url, download=True)
+                title = str(info.get("title") or "video")[:180]
+            candidates = [
+                path
+                for path in Path(temp_dir).iterdir()
+                if path.is_file() and path.suffix.lower() in ALLOWED_VIDEO_SUFFIXES
+            ]
+            if not candidates:
+                raise HTTPException(
+                    status_code=422,
+                    detail="The video URL did not produce a supported media file.",
+                )
+            downloaded = max(candidates, key=lambda path: path.stat().st_size)
+            with downloaded.open("rb") as stream:
+                upload = UploadFile(filename=f"{title}{downloaded.suffix}", file=stream)
+                return upload_video(response, upload, session)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Could not download the supplied video URL: {type(exc).__name__}.",
+        ) from exc
 
 
 @router.post("/videos/{video_id}/probe")

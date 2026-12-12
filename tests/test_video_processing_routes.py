@@ -323,7 +323,8 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                     decision="approved",
                     rationale="The original frame and final zone boundaries were checked.",
                 ),
-                session,
+                reviewer_identity="human-reviewer",
+                session=session,
             )
             assert approved["review_status"] == "human_approved"
 
@@ -334,7 +335,6 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                     zone_id,
                     ZoneEvidenceReviewRequest(
                         decision="approved",
-                        reviewer="human-reviewer",
                         rationale="Attempting to approve after a frame integrity change.",
                     ),
                     reviewer_identity="human-reviewer",

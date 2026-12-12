@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from trading_intelligence.api.routes import require_zone_reviewer
 from trading_intelligence.database.models import Video
 from trading_intelligence.database.models.speaker import (
     SpeakerProfile,
@@ -11,7 +12,6 @@ from trading_intelligence.database.models.speaker import (
     SpeakerTurn,
 )
 from trading_intelligence.database.session import get_db
-from trading_intelligence.api.routes import require_zone_reviewer
 from trading_intelligence.learning.speaker_identity import SpeakerIdentityError
 from trading_intelligence.learning.speaker_persistence import persist_video_speakers
 

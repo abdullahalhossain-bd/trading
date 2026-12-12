@@ -118,3 +118,54 @@ def test_previous_closed_candle_is_used_when_containing_candle_is_missing() -> N
 
     assert match["status"] == "matched_previous_closed_only"
     assert enriched[0]["market_context"] == "outside_previous_closed_candle_range"
+
+
+
+def test_duplicate_containing_candles_fail_closed_as_ambiguous() -> None:
+    candle = {
+        "open_time": "2026-12-10T10:00:00Z",
+        "open": 4205,
+        "high": 4215,
+        "low": 4200,
+        "close": 4210,
+        "volume": 14,
+    }
+    result = match_historical_candle(
+        [candle, {**candle, "close": 4208}],
+        frame_time_utc="2026-12-10T10:01:00Z",
+        timeframe_seconds=300,
+    )
+
+    assert result["status"] == "ambiguous"
+    assert result["reason"] == "duplicate_or_overlapping_containing_candles"
+    assert result["market_time_verified"] is False
+
+
+def test_duplicate_prior_closed_candles_fail_closed_as_ambiguous() -> None:
+    candle = {
+        "open_time": "2026-12-10T09:55:00Z",
+        "open": 4200,
+        "high": 4210,
+        "low": 4190,
+        "close": 4205,
+        "volume": 12,
+    }
+    result = match_historical_candle(
+        [candle, candle.copy()],
+        frame_time_utc="2026-12-10T10:01:00Z",
+        timeframe_seconds=300,
+    )
+
+    assert result["status"] == "ambiguous"
+    assert result["reason"] == "duplicate_prior_closed_candles"
+    assert result["market_time_verified"] is False
+
+
+@pytest.mark.parametrize("timeframe_seconds", [True, 0, -60, 1.5])
+def test_candle_match_rejects_invalid_timeframe_seconds(timeframe_seconds) -> None:
+    with pytest.raises(MarketTimeError, match="positive integer"):
+        match_historical_candle(
+            [],
+            frame_time_utc="2026-12-10T10:01:00Z",
+            timeframe_seconds=timeframe_seconds,
+        )

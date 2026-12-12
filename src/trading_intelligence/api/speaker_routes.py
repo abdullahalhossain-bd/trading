@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models import Video
-from trading_intelligence.database.models.speaker import SpeakerProfile, SpeakerTurn, SpeakerIdentityEvidence
+from trading_intelligence.database.models.speaker import SpeakerProfile, SpeakerTurn
 from trading_intelligence.database.session import get_db
 from trading_intelligence.learning.speaker_identity import SpeakerIdentityError
 from trading_intelligence.learning.speaker_persistence import persist_video_speakers
@@ -33,7 +33,6 @@ class SpeakerEvidenceInput(BaseModel):
 class VideoSpeakerIngest(BaseModel):
     turns: list[SpeakerTurnInput] = Field(default_factory=list, max_length=10000)
     creator_uri: str | None = Field(default=None, max_length=2048)
-    verified_creator_id: str | None = Field(default=None, max_length=512)
     human_confirmed_speaker_id: str | None = Field(default=None, max_length=256)
     display_name: str | None = Field(default=None, max_length=256)
     languages: list[str] = Field(default_factory=list, max_length=20)
@@ -55,7 +54,6 @@ def ingest_video_speakers(
             video_id=video_id,
             diarization_turns=[item.model_dump() for item in payload.turns],
             creator_uri=payload.creator_uri,
-            verified_creator_id=payload.verified_creator_id,
             human_confirmed_speaker_id=payload.human_confirmed_speaker_id,
             identity_evidence=[item.model_dump() for item in payload.identity_evidence],
             teaching_observations=payload.teaching_observations,

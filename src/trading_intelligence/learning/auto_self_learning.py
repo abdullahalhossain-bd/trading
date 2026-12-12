@@ -3,6 +3,7 @@
 This module never enables execution. Promotion requires independent video support,
 strong chart reconciliation, and a passing shadow-backtest summary.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -56,11 +57,7 @@ def _backtest_passes(summary: BacktestSummary | None) -> bool:
         return False
     if not 0 <= summary.max_drawdown <= 1:
         return False
-    return (
-        summary.win_rate >= 0.55
-        and summary.profit_factor >= 1.5
-        and summary.max_drawdown <= 0.12
-    )
+    return summary.win_rate >= 0.55 and summary.profit_factor >= 1.5 and summary.max_drawdown <= 0.12
 
 
 def run_auto_self_learning_step(
@@ -83,9 +80,7 @@ def run_auto_self_learning_step(
     if reconciliation_correct > reconciliation_total:
         raise ValueError("reconciliation_correct cannot exceed reconciliation_total")
 
-    match_rate = (
-        reconciliation_correct / reconciliation_total if reconciliation_total else 0.0
-    )
+    match_rate = reconciliation_correct / reconciliation_total if reconciliation_total else 0.0
     backtest_passed = _backtest_passes(backtest)
     report = AutoSelfLearningReport(
         video_id=video_id,

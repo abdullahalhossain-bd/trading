@@ -37,6 +37,8 @@ def detect_displacement(
     if candle.close == candle.open:
         return None
     return DisplacementSignal(
-        bar_index, "BULLISH" if candle.close > candle.open else "BEARISH",
-        round(body_ratio, 3), round(atr_multiple, 2),
+        bar_index,
+        "BULLISH" if candle.close > candle.open else "BEARISH",
+        round(body_ratio, 3),
+        round(atr_multiple, 2),
     )

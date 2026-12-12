@@ -13,16 +13,19 @@ def _find_confirmed_pivots(
         window = candles[index - left : index + right + 1]
         high = candles[index]["high"]
         low = candles[index]["low"]
-        if high == max(item["high"] for item in window) and sum(
-            item["high"] == high for item in window
-        ) == 1:
-            pivots.append({
-                "index": index,
-                "confirmed_at_index": index + right,
-                "timestamp": candles[index]["timestamp"],
-                "price": high,
-                "kind": "HIGH",
-            })
+        if (
+            high == max(item["high"] for item in window)
+            and sum(item["high"] == high for item in window) == 1
+        ):
+            pivots.append(
+                {
+                    "index": index,
+                    "confirmed_at_index": index + right,
+                    "timestamp": candles[index]["timestamp"],
+                    "price": high,
+                    "kind": "HIGH",
+                }
+            )
         if low == min(item["low"] for item in window) and sum(
             item["low"] == low for item in window
         ) == 1:

@@ -36,7 +36,6 @@ class DefinitionValidationInput(BaseModel):
 
 
 class DefinitionApprovalInput(BaseModel):
-    reviewer: str = Field(min_length=1, max_length=128)
     notes: str = Field(default="", max_length=4000)
 
 

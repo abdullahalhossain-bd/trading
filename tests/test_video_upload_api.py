@@ -1,9 +1,9 @@
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
-from pathlib import Path
 import sys
 import types
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

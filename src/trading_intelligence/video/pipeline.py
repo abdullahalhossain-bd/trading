@@ -1168,7 +1168,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             state = (video.metadata_json or {}).get("automatic_processing") or {}
             if (
                 state.get("status") == "completed_needs_review"
-                and pipeline_version == "video-pipeline-v1"
+                and pipeline_version in {"video-pipeline-v1", "manual-run"}
             ):
                 return
             source_path = storage.resolve_uri(video.storage_uri)

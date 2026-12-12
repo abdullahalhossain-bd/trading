@@ -35,22 +35,18 @@ def build_market_structure_map(
 
     legs: list[dict[str, Any]] = []
     ordered_pivots = sorted(pivots, key=lambda item: (item["pivot_index"], item["pivot_type"]))
-    for previous, current in zip(
-        ordered_pivots,
-        ordered_pivots[1:],
-        strict=False,
-    ):
+    for previous, current in zip(ordered_pivots, ordered_pivots[1:], strict=False):
         price_delta = current["price"] - previous["price"]
         legs.append(
             {
-                "from_pivot_id": (f"pivot:{previous['pivot_type']}:{previous['pivot_index']}"),
+                "from_pivot_id": f"pivot:{previous['pivot_type']}:{previous['pivot_index']}",
                 "to_pivot_id": f"pivot:{current['pivot_type']}:{current['pivot_index']}",
                 "from_index": previous["pivot_index"],
                 "to_index": current["pivot_index"],
                 "from_price": previous["price"],
                 "to_price": current["price"],
                 "price_delta": price_delta,
-                "direction": ("up" if price_delta > 0 else "down" if price_delta < 0 else "flat"),
+                "direction": "up" if price_delta > 0 else "down" if price_delta < 0 else "flat",
                 "structure_label": current["label"],
                 "interpretation_status": "ohlc_derived_unverified",
             }

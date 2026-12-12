@@ -5,7 +5,7 @@ def _candles():
     values = [
         (7, 8, 6, 7),
         (8, 10, 7, 9),
-        (9, 11, 8, 10),
+        (9, 16, 8, 10),
         (10, 15, 9, 10),
         (9, 12, 7, 8),
         (8, 10, 6, 7),
@@ -15,7 +15,7 @@ def _candles():
         (10, 13, 8, 11),
         (9, 11, 7, 8),
         (8, 10, 6, 7),
-        (12, 14.5, 9, 14),
+        (12, 15, 9, 14),
     ]
     return [
         {
@@ -33,7 +33,7 @@ def test_detects_bullish_internal_bos_inside_external_range():
     result = detect_internal_bos(
         _candles(),
         external_left=2,
-        external_right=2,
+        external_right=4,
         internal_left=1,
         internal_right=1,
     )

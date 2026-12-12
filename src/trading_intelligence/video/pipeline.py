@@ -7,6 +7,7 @@ import logging
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
 from datetime import UTC, datetime
 from time import perf_counter
 from typing import Any
@@ -17,6 +18,11 @@ from sqlalchemy.exc import IntegrityError
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
+from trading_intelligence.learning.auto_self_learning import (
+    BacktestSummary,
+    LearnedRuleRecord,
+    run_auto_self_learning_step,
+)
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
@@ -194,6 +200,7 @@ STAGES = [
     "build_observation_ledger",
     "strategy_research",
     "learning_orchestration",
+    "auto_self_learning",
 ]
 
 
@@ -2150,6 +2157,102 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             )
         completed.append("learning_orchestration")
 
+        # Self-learning is gated by explicit verified chart and shadow-backtest evidence.
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            video_metadata = dict(video.metadata_json or {})
+
+        learning_input = video_metadata.get("auto_self_learning_input")
+        with factory() as session:
+            _progress(session, video_id, "processing", "auto_self_learning", completed)
+        self_learning_should_execute, self_learning_fingerprint, self_learning_previous = (
+            begin_stage_if_needed(
+                "auto_self_learning",
+                {
+                    "pipeline_version": pipeline_version,
+                    "learning_input": learning_input,
+                    "self_learning_version": "verified-cross-video-learning-v1",
+                },
+            )
+        )
+        self_learning_path = (
+            storage.root / "processed" / f"video_{video_id}" / "auto_self_learning.json"
+        )
+        if not self_learning_should_execute:
+            self_learning_result = self_learning_previous
+        else:
+            self_learning_result: dict[str, Any] = {
+                "status": "blocked_missing_verified_inputs",
+                "live_execution_enabled": False,
+                "reason": "Requires verified chart reconciliation and verified shadow-backtest evidence.",
+            }
+            if (
+                isinstance(learning_input, dict)
+                and learning_input.get("evidence_status") == "verified"
+            ):
+                backtest_data = learning_input.get("backtest")
+                reconciliation = learning_input.get("reconciliation")
+                candidates = learning_input.get("candidate_rules")
+                speaker_id = learning_input.get("speaker_id")
+                if (
+                    isinstance(backtest_data, dict)
+                    and backtest_data.get("status") == "shadow_backtest_verified"
+                    and isinstance(reconciliation, dict)
+                    and reconciliation.get("status") == "verified"
+                    and isinstance(candidates, list)
+                    and isinstance(speaker_id, str)
+                    and speaker_id.strip()
+                ):
+                    raw_knowledge = video_metadata.get("auto_self_learning_knowledge") or {}
+                    existing_knowledge: dict[str, LearnedRuleRecord] = {}
+                    if isinstance(raw_knowledge, dict):
+                        for key, value in raw_knowledge.items():
+                            if not isinstance(value, dict):
+                                continue
+                            try:
+                                existing_knowledge[key] = LearnedRuleRecord(**value)
+                            except (TypeError, ValueError):
+                                logger.warning("Ignoring malformed learned rule record: %s", key)
+                    report, updated_knowledge = run_auto_self_learning_step(
+                        video_id=video_id,
+                        speaker_id=speaker_id,
+                        candidate_rules=candidates,
+                        reconciliation_correct=int(reconciliation.get("correct", 0)),
+                        reconciliation_total=int(reconciliation.get("total", 0)),
+                        backtest=BacktestSummary(
+                            total_trades=int(backtest_data.get("total_trades", 0)),
+                            win_rate=float(backtest_data.get("win_rate", 0)),
+                            profit_factor=float(backtest_data.get("profit_factor", 0)),
+                            max_drawdown=float(backtest_data.get("max_drawdown", 1)),
+                        ),
+                        existing_knowledge=existing_knowledge,
+                    )
+                    self_learning_result = {
+                        **asdict(report),
+                        "status": "completed",
+                        "knowledge": {
+                            key: asdict(value) for key, value in updated_knowledge.items()
+                        },
+                    }
+                else:
+                    self_learning_result["reason"] = (
+                        "Verified evidence payload is incomplete or lacks verified sub-statuses."
+                    )
+            self_learning_stage_status = (
+                "completed" if self_learning_result.get("status") == "completed" else "partial"
+            )
+            write_json_atomic(self_learning_path, self_learning_result)
+            finish_stage(
+                "auto_self_learning",
+                self_learning_fingerprint,
+                [self_learning_path],
+                result_json=self_learning_result,
+                stage_status=self_learning_stage_status,
+            )
+        completed.append("auto_self_learning")
+
         finished_at = datetime.now(UTC)
         with factory() as session:
             video = session.get(Video, video_id)
@@ -2178,6 +2281,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 **strategy_result,
             }
             metadata["learning_orchestration"] = learning_result
+            metadata["auto_self_learning"] = {
+                "path": self_learning_path.relative_to(storage.root).as_posix(),
+                "status": self_learning_result.get("status"),
+                "live_execution_enabled": False,
+                "promoted_rule_ids": self_learning_result.get("promoted_rule_ids", []),
+                "contradictions": self_learning_result.get("contradictions", []),
+            }
+            if isinstance(self_learning_result.get("knowledge"), dict):
+                metadata["auto_self_learning_knowledge"] = self_learning_result["knowledge"]
             qwen_quality = dict(metadata.get("qwen_transcript_intelligence") or {})
             transcript_coverage_incomplete = qwen_quality.get("status") in {
                 "partial",

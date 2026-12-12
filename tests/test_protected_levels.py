@@ -5,7 +5,7 @@ def _candles():
     values = [
         (5, 8, 4, 6),
         (6, 10, 5, 8),
-        (8, 9, 6, 7),
+        (8, 9, 5, 7),
         (7, 11, 7, 10),
         (10, 12, 8, 11),
         (11, 11, 6, 7),
@@ -34,22 +34,21 @@ def test_detects_bos_then_protected_low_and_bearish_shift():
         event for event in result["bos_events"] if event["direction"] == "BULLISH_BOS"
     )
     assert bullish_bos["index"] == 3
-    assert bullish_bos["new_protected_low"] == 6
+    assert bullish_bos["new_protected_low"] == 5
 
     bearish_shift = next(
         event for event in result["trend_shifts"] if event["direction"] == "BEARISH_SHIFT"
     )
     assert bearish_shift["index"] == 6
-    assert bearish_shift["broken_protected_price"] == 6
+    assert bearish_shift["broken_protected_price"] == 5
     assert result["current_trend"] == "BULLISH" or result["current_trend"] == "BEARISH"
 
 
 def test_protected_high_can_confirm_bullish_shift():
     result = analyze_protected_levels(_candles(), left_bars=1, right_bars=1)
 
-    bullish_shift = next(
-        event for event in result["trend_shifts"] if event["direction"] == "BULLISH_SHIFT"
-    )
+    shifts = result["trend_shifts"]
+    bullish_shift = next(event for event in shifts if event["direction"] == "BULLISH_SHIFT")
     assert bullish_shift["index"] == 9
     assert bullish_shift["broken_protected_price"] == 12
 

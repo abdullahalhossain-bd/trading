@@ -11,12 +11,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from trading_intelligence.database.models.definitions import (
+from trading_intelligence.database.models import (
     DefinitionCandidate,
     DefinitionEvidence,
     DefinitionExample,
+    SpeakerTurn,
 )
-from trading_intelligence.database.models.speaker import SpeakerTurn
 
 CONCEPT_ALIASES: dict[str, tuple[str, ...]] = {
     "bos": (r"\bbos\b", r"break of structure"),

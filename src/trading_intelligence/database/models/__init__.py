@@ -1,5 +1,12 @@
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.evidence import Evidence, TradeEvidence
+from trading_intelligence.database.models.definitions import (
+    DefinitionApproval,
+    DefinitionCandidate,
+    DefinitionEvidence,
+    DefinitionExample,
+    DefinitionValidationRun,
+)
 from trading_intelligence.database.models.market_candle import MarketCandle
 from trading_intelligence.database.models.market_data_run import MarketDataRun
 from trading_intelligence.database.models.market_tick import MarketTick
@@ -20,6 +27,11 @@ from trading_intelligence.database.models.video_worker_slot import VideoWorkerSl
 __all__ = [
     "AuditLog",
     "Evidence",
+    "DefinitionApproval",
+    "DefinitionCandidate",
+    "DefinitionEvidence",
+    "DefinitionExample",
+    "DefinitionValidationRun",
     "MarketCandle",
     "MarketDataRun",
     "MarketTick",

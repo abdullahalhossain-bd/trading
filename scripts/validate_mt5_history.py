@@ -51,7 +51,8 @@ def main() -> None:
         "requested_count_per_series": args.count,
         "series": reports,
         "overall_status": (
-            "success" if reports and all(item["status"] == "valid" for item in reports)
+            "success"
+            if reports and all(item["status"] == "valid" for item in reports)
             else "needs_attention"
         ),
     }

@@ -7,6 +7,7 @@ from trading_intelligence.market_structure import analyze_market_structure
 from trading_intelligence.market_structure_mapping import build_market_structure_map
 from trading_intelligence.market_structure_mss import detect_major_minor_mss
 from trading_intelligence.market_structure_ibos import detect_internal_bos
+from trading_intelligence.protected_levels import analyze_protected_levels
 
 
 DETECTOR_VERSION = "unified_ohlc_evidence_v1"
@@ -38,6 +39,8 @@ def analyze_unified_market(
     ibos_internal_left: int = 2,
     ibos_internal_right: int = 2,
     ibos_require_body_close: bool = True,
+    protected_left_bars: int = 3,
+    protected_right_bars: int = 3,
 ) -> dict[str, Any]:
     """Combine independent OHLC detectors into one timestamped evidence response."""
     structure = analyze_market_structure(
@@ -72,6 +75,9 @@ def analyze_unified_market(
         internal_left=ibos_internal_left,
         internal_right=ibos_internal_right,
         require_body_close=ibos_require_body_close,
+    )
+    protected = analyze_protected_levels(
+        candles, left_bars=protected_left_bars, right_bars=protected_right_bars
     )
     patterns = detect_candlestick_patterns(candles)
     timeline: list[dict[str, Any]] = []
@@ -169,6 +175,8 @@ def analyze_unified_market(
         "major_mss_count": mss["summary"]["major_mss_count"],
         "minor_mss_count": mss["summary"]["minor_mss_count"],
         "ibos_count": ibos["summary"]["ibos_count"],
+        "protected_bos_count": len(protected["bos_events"]),
+        "protected_trend_shift_count": len(protected["trend_shifts"]),
         "fair_value_gap_count": len(structure["fair_value_gaps"]),
         "order_block_count": len(structure["order_blocks"]),
         "liquidity_pool_count": len(structure["liquidity_pools"]),
@@ -192,6 +200,7 @@ def analyze_unified_market(
         "market_structure_map": structure_map,
         "market_structure_mss": mss,
         "internal_bos": ibos,
+        "protected_levels": protected,
         "candlestick_patterns": patterns,
         "status": "analysis_only_no_trade_signal",
         "interpretation_status": "ohlc_derived_unverified",

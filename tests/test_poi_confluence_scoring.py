@@ -118,7 +118,16 @@ def test_wrong_premium_discount_context_blocks_tradability() -> None:
     ],
 )
 def test_grade_thresholds(flags, expected_score, expected_grade) -> None:
-    result = score_poi(_candidate(**flags))
+    baseline = {
+        "htf_aligned": False,
+        "in_ote_zone": False,
+        "idm_swept_before_poi": False,
+        "had_displacement_and_fvg": False,
+        "in_killzone": False,
+        "has_smt_confluence": False,
+    }
+    baseline.update(flags)
+    result = score_poi(_candidate(**baseline))
     assert result.score == expected_score
     assert result.grade == expected_grade
 

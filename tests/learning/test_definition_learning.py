@@ -68,3 +68,17 @@ def test_validation_does_not_pass_on_small_or_one_sided_dataset():
 
     assert result["status"] == "insufficient_data"
     assert result["sample_count"] == 1
+
+def test_definition_extraction_joins_adjacent_asr_segments():
+    result = extract_definition_observations(
+        [
+            {"start_ms": 1000, "end_ms": 1500, "text": "This is what I call BOS."},
+            {"start_ms": 1500, "end_ms": 3000, "text": "It happens when price closes above the previous swing high."},
+        ],
+        video_id=12,
+    )
+
+    evidence = result["concepts"]["bos"][0]
+    assert evidence["start_ms"] == 1000
+    assert evidence["end_ms"] == 3000
+    assert "closes above the previous swing high" in evidence["quote"]

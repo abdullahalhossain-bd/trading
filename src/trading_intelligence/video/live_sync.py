@@ -65,8 +65,7 @@ def assess_live_synchronization(
     if observed_at_ms < 0:
         raise ValueError("observed_at_ms must be non-negative.")
     if any(
-        value is not None
-        and (isinstance(value, bool) or not isinstance(value, int))
+        value is not None and (isinstance(value, bool) or not isinstance(value, int))
         for value in timestamps.values()
     ):
         raise ValueError("modality timestamps must be integers.")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +10,7 @@ from trading_intelligence.database.session import get_db
 from trading_intelligence.video.market_clock_calibration import (
     MarketClockCalibrationError,
     calibrate_video_market_clock,
+    map_video_timestamp_to_market_utc,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["video-market-clock"])
@@ -100,8 +101,9 @@ def get_market_clock_calibration(
     session: Session = Depends(get_db),
     max_drift_ppm: float = 2_000,
     max_residual_ms: float = 1_500,
+    video_timestamp_ms: int | None = Query(default=None, ge=0),
 ) -> dict:
-    """Return a reproducible calibration from append-only verified anchor events."""
+    """Return a reproducible calibration and optionally map one frame timestamp."""
     if session.get(Video, video_id) is None:
         raise HTTPException(status_code=404, detail="Video not found.")
     events = list(
@@ -129,10 +131,16 @@ def get_market_clock_calibration(
         )
     except MarketClockCalibrationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    frame_mapping = (
+        map_video_timestamp_to_market_utc(video_timestamp_ms, calibration)
+        if video_timestamp_ms is not None
+        else None
+    )
     return {
         "video_id": video_id,
         "anchor_count": len(anchors),
         "anchors": anchors,
         "calibration": calibration,
+        "frame_mapping": frame_mapping,
         "status": calibration["status"],
     }

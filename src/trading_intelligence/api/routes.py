@@ -299,6 +299,8 @@ import json
             reviews_by_zone.setdefault(zone_id, []).append(
                 {
                     "review_event_id": event.id,
+                    "review_version": payload.get("review_version"),
+                    "source_evidence_sha256": payload.get("source_evidence_sha256"),
                     "decision": payload.get("decision"),
                     "reviewer": payload.get("reviewer"),
                     "rationale": payload.get("rationale"),

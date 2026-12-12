@@ -271,7 +271,9 @@ def main() -> int:
         "prompt_mode": args.prompt_mode,
         "vad_mode": args.vad_mode,
         "word_timestamps": args.word_timestamps,
-        "word_timestamp_count": sum(len(getattr(segment, "words", None) or []) for segment in segments),
+        "word_timestamp_count": sum(
+            len(getattr(segment, "words", None) or []) for segment in segments
+        ),
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "parallel_workers": args.parallel_workers,

@@ -105,14 +105,55 @@ def analyze_market_structure_endpoint(
                     status_code=409,
                     detail="Chart structure does not match the definition's bullish context.",
                 )
+            expects_range = any(
+                str(item).casefold() in {"range", "ranging"} for item in expected_trends
+            )
             if expects_bearish and observed_bias != "bearish_structure":
                 raise HTTPException(
                     status_code=409,
                     detail="Chart structure does not match the definition's bearish context.",
                 )
+            if expects_range and observed_bias != "mixed_or_insufficient_structure":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Chart structure does not match the definition's range context.",
+                )
+            if candidate.exceptions:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This detector cannot safely enforce the definition's learned exceptions yet.",
+                )
             candidate_result = analyze_market_structure(
                 candles, break_basis=break_basis, **parameters
             )
+            expected_direction = dimensions.get("break_direction")
+            expected_swing = str(dimensions.get("swing_reference", "")).casefold()
+            expected_event_direction = {
+                "upward": "bullish",
+                "downward": "bearish",
+            }.get(expected_direction)
+            if expected_event_direction is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="The approved definition has no supported break direction.",
+                )
+            if ("high" in expected_swing) != (expected_direction == "upward") or (
+                "low" in expected_swing
+            ) != (expected_direction == "downward"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="The approved swing reference conflicts with its break direction.",
+                )
+            mismatched_breaks = [
+                item for item in candidate_result["structure_breaks"]
+                if item["event_type"] == "BOS"
+                and item["direction"] != expected_event_direction
+            ]
+            if mismatched_breaks:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Detected BOS direction does not match the approved definition.",
+                )
             if request.apply_approved_definition:
                 result = candidate_result
             result["definition_application"] = {

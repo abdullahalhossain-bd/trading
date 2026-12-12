@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from trading_intelligence.market_structure import analyze_market_structure
 from trading_intelligence.market_structure_mapping import build_market_structure_map
+from trading_intelligence.market_structure_mss import detect_major_minor_mss
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 
@@ -35,6 +36,12 @@ class MarketStructureRequest(BaseModel):
     displacement_min_body_ratio: float = Field(default=0.65, gt=0.0, le=1.0)
     displacement_close_location_threshold: float = Field(default=0.75, ge=0.5, le=1.0)
     inducement_max_bars: int = Field(default=20, ge=1, le=500)
+    major_mss_left: int = Field(default=6, ge=1, le=100)
+    major_mss_right: int = Field(default=6, ge=1, le=100)
+    minor_mss_left: int = Field(default=2, ge=1, le=100)
+    minor_mss_right: int = Field(default=2, ge=1, le=100)
+    mss_min_displacement: float = Field(default=1.0, ge=0.0)
+    mss_average_body_period: int = Field(default=14, ge=1, le=200)
 
 
 @router.post("/market-structure/analyze")
@@ -60,6 +67,15 @@ def analyze_market_structure_endpoint(request: MarketStructureRequest) -> dict[s
         [item.model_dump() for item in request.candles],
         result["pivots"],
         result["structure_breaks"],
+    )
+    result["market_structure_mss"] = detect_major_minor_mss(
+        [item.model_dump() for item in request.candles],
+        major_left=request.major_mss_left,
+        major_right=request.major_mss_right,
+        minor_left=request.minor_mss_left,
+        minor_right=request.minor_mss_right,
+        min_displacement=request.mss_min_displacement,
+        average_body_period=request.mss_average_body_period,
     )
     result["symbol"] = request.symbol
     result["timeframe"] = request.timeframe

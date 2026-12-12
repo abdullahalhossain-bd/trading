@@ -395,8 +395,24 @@ def review_video_zone_evidence(
             detail="A non-empty correction object is required for corrected decisions.",
         )
 
+    previous_reviews = list(
+        session.scalars(
+            select(VideoEvent).where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type == "zone_human_review",
+            )
+        ).all()
+    )
+    review_version = 1 + sum(
+        1
+        for item in previous_reviews
+        if (item.payload or {}).get("zone_id") == zone_id
+    )
+    evidence_sha256 = storage.sha256_file(evidence_path)
     event_payload = {
         "schema_version": "zone_review_event_v1",
+        "review_version": review_version,
+        "source_evidence_sha256": evidence_sha256,
         "zone_id": zone_id,
         "decision": payload.decision,
         "reviewer": reviewer_identity,
@@ -413,6 +429,7 @@ def review_video_zone_evidence(
         timestamp_ms=record.get("timestamp_ms") or 0,
         description=f"Zone {zone_id} {payload.decision} by {reviewer_identity}"[:1000],
         payload=event_payload,
+        idempotency_key=f"zone-review:{video_id}:{zone_id}:v{review_version}",
     )
     session.add(event)
     _flush(session)
@@ -425,6 +442,8 @@ def review_video_zone_evidence(
         details={
             "video_id": video_id,
             "zone_id": zone_id,
+            "review_version": review_version,
+            "source_evidence_sha256": evidence_sha256,
             "source_event_id": record.get("source_event_id"),
             "rationale": payload.rationale,
         },
@@ -435,6 +454,7 @@ def review_video_zone_evidence(
         "video_id": video_id,
         "zone_id": zone_id,
         "review_event_id": event.id,
+        "review_version": review_version,
         "decision": payload.decision,
         "review_status": {
             "approved": "human_approved",

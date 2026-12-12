@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.speaker import (
     SpeakerIdentityEvidence,
     SpeakerProfile,
+    SpeakerProfileVersion,
     SpeakerTurn,
 )
 from trading_intelligence.learning.speaker_identity import (
@@ -102,6 +103,13 @@ def persist_video_speakers(
         if identity.get("creator_uri"):
             prior.creator_uri = identity["creator_uri"]
         session.flush()
+        session.add(
+            SpeakerProfileVersion(
+                speaker_id=speaker_id,
+                version_number=profile["profile_version"],
+                profile_json=profile,
+            )
+        )
         speaker_ids.append(speaker_id)
 
         for item in validate_identity_evidence(normalized_identity_evidence):

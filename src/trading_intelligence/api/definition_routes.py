@@ -20,6 +20,7 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.learning.definition_learning import (
+    classify_bos_exception,
     CONCEPT_DIMENSIONS,
     calculate_validation_metrics,
 )
@@ -277,7 +278,7 @@ def approve_definition_candidate(
                 status_code=409,
                 detail="BOS trend context contains unsupported or ambiguous values.",
             )
-        if candidate.exceptions:
+        if any(classify_bos_exception(item) is None for item in candidate.exceptions or []):
             raise HTTPException(
                 status_code=409,
                 detail="BOS approval is blocked until all learned exceptions are enforceable by the detector.",

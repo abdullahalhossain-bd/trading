@@ -65,9 +65,7 @@ def add_market_clock_anchors(
             )
         ).all()
     )
-    existing_ids = {
-        str((item.payload or {}).get("source_id")) for item in existing
-    }
+    existing_ids = {str((item.payload or {}).get("source_id")) for item in existing}
     existing_times = {item.timestamp_ms for item in existing}
     if existing_ids.intersection(source_ids) or existing_times.intersection(video_times):
         raise HTTPException(
@@ -89,9 +87,7 @@ def add_market_clock_anchors(
                         "verified": True,
                         "reviewer": reviewer,
                     },
-                    idempotency_key=(
-                        f"video:{video_id}:market_clock_anchor:{item.source_id}"
-                    ),
+                    idempotency_key=(f"video:{video_id}:market_clock_anchor:{item.source_id}"),
                 )
             )
         session.commit()

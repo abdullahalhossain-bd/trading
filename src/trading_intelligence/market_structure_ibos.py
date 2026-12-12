@@ -1,6 +1,5 @@
 from typing import Any, Literal
 
-
 PivotKind = Literal["HIGH", "LOW"]
 IBOSDirection = Literal["BULLISH_IBOS", "BEARISH_IBOS"]
 

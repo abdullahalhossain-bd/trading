@@ -84,8 +84,12 @@ def match_historical_candle(
     timeframe_seconds: int,
 ) -> dict[str, Any]:
     """Find the frame's candle and prior closed candle without hiding look-ahead risk."""
-    if timeframe_seconds <= 0:
-        raise MarketTimeError("timeframe_seconds must be positive.")
+    if (
+        isinstance(timeframe_seconds, bool)
+        or not isinstance(timeframe_seconds, int)
+        or timeframe_seconds <= 0
+    ):
+        raise MarketTimeError("timeframe_seconds must be a positive integer.")
     target = _aware_datetime(frame_time_utc, "frame_time_utc").astimezone(UTC)
     containing: list[tuple[datetime, dict[str, Any]]] = []
     prior_closed: list[tuple[datetime, dict[str, Any]]] = []
@@ -114,8 +118,37 @@ def match_historical_candle(
         elif candle_end <= target:
             prior_closed.append((opened, normalized))
 
-    current = max(containing, key=lambda item: item[0]) if containing else None
-    previous = max(prior_closed, key=lambda item: item[0]) if prior_closed else None
+    if containing:
+        latest_open = max(item[0] for item in containing)
+        latest_containing = [item for item in containing if item[0] == latest_open]
+        if len(latest_containing) != 1:
+            return {
+                "status": "ambiguous",
+                "reason": "duplicate_or_overlapping_containing_candles",
+                "candidate_open_times_utc": [item[0].isoformat() for item in latest_containing],
+                "frame_time_utc": target.isoformat(),
+                "timeframe_seconds": timeframe_seconds,
+                "market_time_verified": False,
+            }
+        current = latest_containing[0]
+    else:
+        current = None
+
+    if prior_closed:
+        latest_prior_open = max(item[0] for item in prior_closed)
+        latest_prior = [item for item in prior_closed if item[0] == latest_prior_open]
+        if len(latest_prior) != 1:
+            return {
+                "status": "ambiguous",
+                "reason": "duplicate_prior_closed_candles",
+                "candidate_open_times_utc": [item[0].isoformat() for item in latest_prior],
+                "frame_time_utc": target.isoformat(),
+                "timeframe_seconds": timeframe_seconds,
+                "market_time_verified": False,
+            }
+        previous = latest_prior[0]
+    else:
+        previous = None
     if current is None and previous is None:
         return {"status": "not_found", "reason": "no_candle_or_prior_closed_candle_found"}
     current_candle = current[1] if current else None

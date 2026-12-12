@@ -38,9 +38,7 @@ def test_a_plus_poi_and_mitigated_poi() -> None:
     assert scored.missing_confluences == ["smt_confluence"]
     assert scored.breakdown["smt_confluence"] == 0
 
-    mitigated = score_poi(
-        _candidate(poi_id="fvg_old", poi_type="FVG", is_unmitigated=False)
-    )
+    mitigated = score_poi(_candidate(poi_id="fvg_old", poi_type="FVG", is_unmitigated=False))
     assert mitigated.grade == "REJECT"
     assert mitigated.tradable is False
 

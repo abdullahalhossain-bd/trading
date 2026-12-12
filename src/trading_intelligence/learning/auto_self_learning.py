@@ -60,7 +60,7 @@ def _backtest_passes(summary: BacktestSummary | None) -> bool:
     meets_win_rate = summary.win_rate >= 0.55
     meets_profit_factor = summary.profit_factor >= 1.5
     meets_drawdown_limit = summary.max_drawdown <= 0.12
-    return meets_win_rate and meets_profit_factor and meets_drawdown_limit
+    return all((meets_win_rate, meets_profit_factor, meets_drawdown_limit))
 
 
 def run_auto_self_learning_step(

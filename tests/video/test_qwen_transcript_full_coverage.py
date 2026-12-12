@@ -91,7 +91,6 @@ def test_evidence_quote_is_validated_against_full_original_segment() -> None:
     assert valid[0]["evidence_quote"] == "price reclaimed the level"
 
 
-
 def _hypothesis(text: str, uncertainty: str = "Medium") -> dict:
     return {
         "segment_index": 1,
@@ -151,9 +150,7 @@ def test_checkpoint_round_trip_and_identity_mismatch(tmp_path) -> None:
     assert _read_checkpoint(checkpoint, identity) == chunks
     assert _read_checkpoint(checkpoint, "different-input") == []
 
-def test_interpreter_resumes_completed_chunks_without_calling_ollama(
-    tmp_path, monkeypatch
-) -> None:
+def test_interpreter_resumes_completed_chunks_without_calling_ollama(tmp_path, monkeypatch) -> None:
     import json
 
     from trading_intelligence.video import qwen_transcript_intelligence as qti
@@ -168,9 +165,13 @@ def test_interpreter_resumes_completed_chunks_without_calling_ollama(
             return False
 
         def __iter__(self):
-            event = {"message": {"content": '{"hypotheses":[]}'}, "done": True,
-                     "done_reason": "stop", "eval_count": 1,
-                     "eval_duration": 1_000_000_000}
+            event = {
+                "message": {"content": '{"hypotheses":[]}'},
+                "done": True,
+                "done_reason": "stop",
+                "eval_count": 1,
+                "eval_duration": 1_000_000_000,
+            }
             yield json.dumps(event).encode("utf-8")
 
     def fake_urlopen(request, timeout):
@@ -206,9 +207,7 @@ def test_interpreter_resumes_completed_chunks_without_calling_ollama(
     assert all(item["status"] == "completed" for item in second["chunk_results"])
     assert len(calls) == 2
 
-def test_interpreter_retries_only_failed_chunks_after_interruption(
-    tmp_path, monkeypatch
-) -> None:
+def test_interpreter_retries_only_failed_chunks_after_interruption(tmp_path, monkeypatch) -> None:
     import json
     import urllib.error
 

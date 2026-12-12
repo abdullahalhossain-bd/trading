@@ -110,3 +110,14 @@ def test_preserves_take_and_reject_conflict_for_same_setup():
     ])
     assert profile["decision_paths"][0]["outcome"] == "CONFLICTING_DECISIONS"
     assert len(profile["decision_paths"][0]["sequence"]) == 2
+
+
+def test_keeps_context_specific_exceptions_with_quote_and_timestamp():
+    profile = reconstruct_decision_profile([
+        observation(
+            quote="I usually avoid news, except when trading the post-news liquidity sweep.",
+            exception_for="CONTEXT_DEPENDENT_RULE",
+        )
+    ])
+    assert profile["exceptions"][0]["applies_to"] == "CONTEXT_DEPENDENT_RULE"
+    assert profile["exceptions"][0]["video_id"] == 1

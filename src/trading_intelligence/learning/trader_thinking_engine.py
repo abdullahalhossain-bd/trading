@@ -8,6 +8,9 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import isfinite
+import re
+
+from trading_intelligence.learning.trader_behavioral_playbook import TranscriptTurn
 from typing import Literal
 
 Decision = Literal["TAKE", "REJECT", "CONDITION"]

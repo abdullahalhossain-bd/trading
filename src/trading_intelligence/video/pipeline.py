@@ -2246,11 +2246,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 self_learning_fingerprint,
                 [self_learning_path],
                 result_json=self_learning_result,
-                stage_status=(
-                    "completed"
-                    if self_learning_result.get("status") == "completed"
-                    else "partial"
-                ),
+                stage_status=("completed" if self_learning_result.get("status") == "completed" else "partial"),
             )
         completed.append("auto_self_learning")
 

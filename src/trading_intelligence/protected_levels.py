@@ -2,7 +2,6 @@ from dataclasses import asdict, dataclass
 from math import isfinite
 from typing import Any, Literal
 
-
 Trend = Literal["BULLISH", "BEARISH", "NEUTRAL"]
 LevelKind = Literal["PROTECTED_LOW", "PROTECTED_HIGH"]
 ShiftDirection = Literal["BEARISH_SHIFT", "BULLISH_SHIFT"]

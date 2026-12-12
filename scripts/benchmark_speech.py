@@ -149,6 +149,12 @@ def main() -> int:
         help="Optional path to save the full timestamped transcript",
     )
     parser.add_argument(
+        "--word-timestamps",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable or disable word-level alignment (default: enabled).",
+    )
+    parser.add_argument(
         "--reference-transcript",
         type=Path,
         help="Optional UTF-8 human-reviewed transcript for objective WER/CER scoring.",
@@ -225,7 +231,7 @@ def main() -> int:
             vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
             initial_prompt=initial_prompt,
-            word_timestamps=False,
+            word_timestamps=args.word_timestamps,
         )
         segments = list(segments_iter)
         inference_seconds = time.perf_counter() - inference_started
@@ -258,6 +264,8 @@ def main() -> int:
         "language_probability": round(info.language_probability, 4),
         "prompt_mode": args.prompt_mode,
         "vad_mode": args.vad_mode,
+        "word_timestamps": args.word_timestamps,
+        "word_timestamp_count": sum(len(getattr(segment, "words", None) or []) for segment in segments),
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "parallel_workers": args.parallel_workers,

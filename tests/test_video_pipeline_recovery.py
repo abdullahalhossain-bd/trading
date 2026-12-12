@@ -177,6 +177,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
             assert stages["probe"].status == "completed"
             assert stages["extract_frames"].status == "completed"
             assert stages["transcribe"].status == "completed"
+            assert stages["speaker_attribution"].status == "completed"
             assert stages["analyze_transcript"].status == "failed"
 
         pipeline.process_video_pipeline(video_id, job_id=job_id)
@@ -201,7 +202,8 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
                     select(VideoProcessingStage).where(VideoProcessingStage.job_id == job_id)
                 ).all()
             )
-            assert len(stages) == 7
+            assert len(stages) == 9
             assert all(stage.status == "completed" for stage in stages)
+            assert {stage.stage_name for stage in stages} >= {"speaker_attribution", "definition_learning"}
     finally:
         engine.dispose()

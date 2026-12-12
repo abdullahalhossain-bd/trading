@@ -54,9 +54,7 @@ def calibrate_video_market_clock(
     At least three inliers are required so residual quality is measurable.
     """
     drift_limit = _validate_positive_number(max_drift_ppm, "max_drift_ppm", allow_zero=True)
-    residual_limit = _validate_positive_number(
-        max_residual_ms, "max_residual_ms", allow_zero=True
-    )
+    residual_limit = _validate_positive_number(max_residual_ms, "max_residual_ms", allow_zero=True)
     if isinstance(min_anchors, bool) or not isinstance(min_anchors, int) or min_anchors < 3:
         raise MarketClockCalibrationError("min_anchors must be an integer of at least 3.")
     if not isinstance(anchors, list):
@@ -118,15 +116,16 @@ def calibrate_video_market_clock(
         }
     intercept = median(point["market_ms"] - slope * point["video_ms"] for point in points)
     residuals = [
-        abs(point["market_ms"] - (slope * point["video_ms"] + intercept))
-        for point in points
+        abs(point["market_ms"] - (slope * point["video_ms"] + intercept)) for point in points
     ]
     inliers = [
-        point for point, residual in zip(points, residuals, strict=True)
+        point
+        for point, residual in zip(points, residuals, strict=True)
         if residual <= residual_limit
     ]
     outliers = [
-        point["source_id"] for point, residual in zip(points, residuals, strict=True)
+        point["source_id"]
+        for point, residual in zip(points, residuals, strict=True)
         if residual > residual_limit
     ]
     if len(inliers) < min_anchors:
@@ -150,8 +149,7 @@ def calibrate_video_market_clock(
     slope = median(inlier_slopes)
     intercept = median(point["market_ms"] - slope * point["video_ms"] for point in inliers)
     inlier_residuals = [
-        abs(point["market_ms"] - (slope * point["video_ms"] + intercept))
-        for point in inliers
+        abs(point["market_ms"] - (slope * point["video_ms"] + intercept)) for point in inliers
     ]
     drift_ppm = (slope - 1.0) * 1_000_000
     if abs(drift_ppm) > drift_limit:

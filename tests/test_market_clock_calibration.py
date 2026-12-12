@@ -90,7 +90,7 @@ def test_calibration_rejects_timezone_naive_market_anchor():
 def test_mapping_never_extrapolates_outside_verified_anchor_range():
     calibration = calibrate_video_market_clock(_anchors())
 
-    before = map_video_timestamp_to_market_utc(0 - 1, calibration)
+    before = map_video_timestamp_to_market_utc(0, calibration)
     after = map_video_timestamp_to_market_utc(35_001, calibration)
 
     assert before["status"] == "out_of_calibration_range"

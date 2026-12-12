@@ -91,33 +91,39 @@ def verify_exness_mt5_data(
             for timeframe in TIMEFRAMES:
                 try:
                     candles = adapter.candles(symbol, timeframe, 3, include_current=False)
-                    timeframe_results.append({
-                        "timeframe": timeframe,
-                        "status": "ok" if candles else "no_history",
-                        "closed_candles": len(candles),
-                        "latest_closed_candle_utc": candles[-1]["timestamp"] if candles else None,
-                    })
+                    timeframe_results.append(
+                        {
+                            "timeframe": timeframe,
+                            "status": "ok" if candles else "no_history",
+                            "closed_candles": len(candles),
+                            "latest_closed_candle_utc": (
+                                candles[-1]["timestamp"] if candles else None
+                            ),
+                        }
+                    )
                 except (ValueError, MetaTrader5UnavailableError) as exc:
-                    timeframe_results.append({
-                        "timeframe": timeframe,
-                        "status": "error",
-                        "error": str(exc),
-                    })
+                    timeframe_results.append(
+                        {"timeframe": timeframe, "status": "error", "error": str(exc)}
+                    )
             successful = sum(item["status"] == "ok" for item in timeframe_results)
-            results.append({
-                "symbol": symbol,
-                "status": "ok" if successful else "no_history",
-                "contract": {
-                    "description": str(getattr(info, "description", "") or ""),
-                    "digits": int(getattr(info, "digits", 0) or 0),
-                    "point": float(getattr(info, "point", 0.0) or 0.0),
-                    "trade_contract_size": float(getattr(info, "trade_contract_size", 0.0) or 0.0),
-                    "visible": bool(getattr(info, "visible", False)),
-                },
-                "timeframes_verified": successful,
-                "timeframes_total": len(TIMEFRAMES),
-                "timeframes": timeframe_results,
-            })
+            results.append(
+                {
+                    "symbol": symbol,
+                    "status": "ok" if successful else "no_history",
+                    "contract": {
+                        "description": str(getattr(info, "description", "") or ""),
+                        "digits": int(getattr(info, "digits", 0) or 0),
+                        "point": float(getattr(info, "point", 0.0) or 0.0),
+                        "trade_contract_size": float(
+                            getattr(info, "trade_contract_size", 0.0) or 0.0
+                        ),
+                        "visible": bool(getattr(info, "visible", False)),
+                    },
+                    "timeframes_verified": successful,
+                    "timeframes_total": len(TIMEFRAMES),
+                    "timeframes": timeframe_results,
+                }
+            )
         return {
             "broker": broker,
             "connected": True,

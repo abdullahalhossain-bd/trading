@@ -4,6 +4,7 @@ from typing import Any
 
 from trading_intelligence.candlestick_patterns import detect_candlestick_patterns
 from trading_intelligence.market_structure import analyze_market_structure
+from trading_intelligence.market_structure_mapping import build_market_structure_map
 
 
 DETECTOR_VERSION = "unified_ohlc_evidence_v1"
@@ -38,6 +39,9 @@ def analyze_unified_market(
         displacement_min_body_ratio=displacement_min_body_ratio,
         displacement_close_location_threshold=displacement_close_location_threshold,
         inducement_max_bars=inducement_max_bars,
+    )
+    structure_map = build_market_structure_map(
+        candles, structure["pivots"], structure["structure_breaks"]
     )
     patterns = detect_candlestick_patterns(candles)
     timeline: list[dict[str, Any]] = []
@@ -148,6 +152,7 @@ def analyze_unified_market(
         "summary": summary,
         "evidence_timeline": timeline,
         "market_structure": structure,
+        "market_structure_map": structure_map,
         "candlestick_patterns": patterns,
         "status": "analysis_only_no_trade_signal",
         "interpretation_status": "ohlc_derived_unverified",

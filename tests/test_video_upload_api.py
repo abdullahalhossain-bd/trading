@@ -22,7 +22,6 @@ from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProce
 from trading_intelligence.video.storage import VideoStorage
 
 
-
 def _valid_probe() -> dict:
     return {
         "duration_ms": 60_000,
@@ -71,7 +70,6 @@ def upload_api(monkeypatch, tmp_path):
         engine.dispose()
 
 
-
 @pytest.mark.parametrize("suffix", [".mp4", ".mkv", ".mov"])
 def test_video_upload_api_persists_file_checksum_and_media_metadata(upload_api, suffix):
     client, engine, storage_root = upload_api
@@ -103,7 +101,6 @@ def test_video_upload_api_persists_file_checksum_and_media_metadata(upload_api, 
         assert len(session.scalars(select(AuditLog)).all()) == 1
 
 
-
 def test_video_upload_api_rejects_corrupt_media_and_removes_temp_file(upload_api, monkeypatch):
     client, engine, storage_root = upload_api
 
@@ -123,7 +120,6 @@ def test_video_upload_api_rejects_corrupt_media_and_removes_temp_file(upload_api
         assert session.scalars(select(VideoSource)).all() == []
 
 
-
 def test_video_upload_api_rejects_unsupported_extension(upload_api):
     client, engine, storage_root = upload_api
     response = client.post(
@@ -137,7 +133,6 @@ def test_video_upload_api_rejects_unsupported_extension(upload_api):
         assert session.scalars(select(Video)).all() == []
 
 
-
 def test_video_upload_api_returns_payload_too_large(upload_api):
     client, engine, storage_root = upload_api
     response = client.post(
@@ -149,7 +144,6 @@ def test_video_upload_api_returns_payload_too_large(upload_api):
     assert list(storage_root.iterdir()) == []
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
-
 
 
 def test_video_upload_api_returns_service_unavailable_without_ffprobe(upload_api, monkeypatch):
@@ -171,7 +165,6 @@ def test_video_upload_api_returns_service_unavailable_without_ffprobe(upload_api
         assert session.scalars(select(VideoSource)).all() == []
 
 
-
 def test_video_upload_api_returns_insufficient_storage(upload_api, monkeypatch):
     client, engine, storage_root = upload_api
     guarded_storage = VideoStorage(
@@ -189,7 +182,6 @@ def test_video_upload_api_returns_insufficient_storage(upload_api, monkeypatch):
     assert list(storage_root.iterdir()) == []
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
-
 
 
 def test_identical_uploads_reuse_existing_video_and_processing_job(upload_api):
@@ -217,7 +209,6 @@ def test_identical_uploads_reuse_existing_video_and_processing_job(upload_api):
         assert len(jobs) == 1
         assert jobs[0].id == first.json()["metadata_json"]["processing_job_id"]
         assert len(session.scalars(select(AuditLog)).all()) == 2
-
 
 
 def test_concurrent_identical_uploads_create_only_one_video_and_job(monkeypatch, tmp_path):
@@ -265,7 +256,6 @@ def test_concurrent_identical_uploads_create_only_one_video_and_job(monkeypatch,
         engine.dispose()
 
 
-
 def test_video_url_ingestion_rejects_non_youtube_hosts(upload_api):
     client, engine, storage_root = upload_api
     response = client.post(
@@ -278,7 +268,6 @@ def test_video_url_ingestion_rejects_non_youtube_hosts(upload_api):
     with Session(engine) as session:
         assert session.scalars(select(Video)).all() == []
         assert session.scalars(select(VideoProcessingJob)).all() == []
-
 
 
 def test_video_url_ingestion_downloads_then_queues_full_pipeline(upload_api, monkeypatch):

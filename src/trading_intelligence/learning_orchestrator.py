@@ -96,11 +96,7 @@ def run_full_video_learning_pipeline(
                     ("BULLISH" if "BULLISH" in event["direction"] else "BEARISH")
                     == video_event.direction
                     and abs(
-                        float(
-                            event.get("broken_swing_high")
-                            or event.get("broken_swing_low")
-                            or 0.0
-                        )
+                        float(broken_swing)
                         - video_event.level
                     )
                     <= max(abs(video_event.level) * 0.0015, 1e-9)

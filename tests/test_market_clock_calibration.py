@@ -5,6 +5,7 @@ import pytest
 from trading_intelligence.video.market_clock_calibration import (
     MarketClockCalibrationError,
     calibrate_video_market_clock,
+    enrich_observation_ledger_with_market_clock,
     map_video_timestamp_to_market_utc,
 )
 
@@ -124,3 +125,31 @@ def test_calibration_rejects_duplicate_evidence_source_ids():
 
     with pytest.raises(MarketClockCalibrationError, match="duplicate source IDs"):
         calibrate_video_market_clock(anchors)
+
+
+def test_observation_ledger_receives_only_in_range_verified_market_times():
+    ledger = {
+        "timeline_basis": "video_playback_time",
+        "records": [
+            {"timestamp_ms": 155_000, "modality": "visual"},
+            {"timestamp_ms": 400_000, "modality": "speech"},
+        ],
+    }
+
+    result = enrich_observation_ledger_with_market_clock(ledger, _anchors())
+
+    assert result["market_time_mapping"] == "calibrated"
+    assert result["records"][0]["market_time_status"] == "mapped"
+    assert result["records"][0]["market_time_utc"]
+    assert result["records"][1]["market_time_status"] == "out_of_calibration_range"
+    assert "market_time_utc" not in result["records"][1]
+
+
+def test_observation_ledger_remains_unresolved_without_verified_anchors():
+    ledger = {"records": [{"timestamp_ms": 1000, "modality": "visual"}]}
+
+    result = enrich_observation_ledger_with_market_clock(ledger, [])
+
+    assert result["market_time_mapping"] == "unresolved"
+    assert result["records"][0]["market_time_status"] == "unresolved"
+    assert "market_time_utc" not in result["records"][0]

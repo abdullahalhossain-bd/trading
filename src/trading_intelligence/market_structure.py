@@ -795,14 +795,22 @@ def analyze_market_structure(
             "structure_break_count": len(structure_breaks),
             "fair_value_gap_count": len(fair_value_gaps),
             "inversion_fvg_count": len(inversion_fvg_events),
-            "bearish_ifvg_count": sum(item["flipped_polarity"] == "BEARISH_IFVG" for item in inversion_fvg_events),
-            "bullish_ifvg_count": sum(item["flipped_polarity"] == "BULLISH_IFVG" for item in inversion_fvg_events),
+            "bearish_ifvg_count": sum(
+                item["flipped_polarity"] == "BEARISH_IFVG" for item in inversion_fvg_events
+            ),
+            "bullish_ifvg_count": sum(
+                item["flipped_polarity"] == "BULLISH_IFVG" for item in inversion_fvg_events
+            ),
             "balanced_price_range_count": len(bpr_events),
             "bullish_fvg_count": sum(item["direction"] == "bullish" for item in fair_value_gaps),
             "bearish_fvg_count": sum(item["direction"] == "bearish" for item in fair_value_gaps),
             "order_block_count": len(order_blocks),
-            "breaker_block_count": sum(item["block_type"] == "BREAKER_BLOCK" for item in breaker_blocks),
-            "mitigation_block_count": sum(item["block_type"] == "MITIGATION_BLOCK" for item in breaker_blocks),
+            "breaker_block_count": sum(
+                item["block_type"] == "BREAKER_BLOCK" for item in breaker_blocks
+            ),
+            "mitigation_block_count": sum(
+                item["block_type"] == "MITIGATION_BLOCK" for item in breaker_blocks
+            ),
             "flipped_block_retest_count": sum(item["retested"] for item in breaker_blocks),
             "bullish_order_block_count": sum(
                 item["direction"] == "bullish" for item in order_blocks
@@ -855,7 +863,10 @@ def analyze_market_structure(
                 "back across it, strictly after all pool pivots are confirmed."
             ),
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
-            "Breaker/mitigation classification requires a qualifying detected sweep before the OB origin; it is an OHLC-derived candidate, not proof of institutional order flow.",
+            (
+                "Breaker/mitigation classification requires a qualifying detected sweep before "
+                "the OB origin; it is an OHLC-derived candidate, not proof of institutional order flow."
+            ),
             (
                 "Displacement is a candle-range/body heuristic measured against prior-only ATR; "
                 "it is not order-flow evidence."

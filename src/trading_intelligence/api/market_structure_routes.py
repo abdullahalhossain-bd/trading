@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from trading_intelligence.market_structure import analyze_market_structure
 from trading_intelligence.market_structure_mapping import build_market_structure_map
 from trading_intelligence.market_structure_mss import detect_major_minor_mss
+from trading_intelligence.market_structure_ibos import detect_internal_bos
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 
@@ -42,6 +43,11 @@ class MarketStructureRequest(BaseModel):
     minor_mss_right: int = Field(default=2, ge=1, le=100)
     mss_min_displacement: float = Field(default=1.0, ge=0.0)
     mss_average_body_period: int = Field(default=14, ge=1, le=200)
+    ibos_external_left: int = Field(default=8, ge=1, le=100)
+    ibos_external_right: int = Field(default=8, ge=1, le=100)
+    ibos_internal_left: int = Field(default=2, ge=1, le=100)
+    ibos_internal_right: int = Field(default=2, ge=1, le=100)
+    ibos_require_body_close: bool = True
 
 
 @router.post("/market-structure/analyze")
@@ -76,6 +82,14 @@ def analyze_market_structure_endpoint(request: MarketStructureRequest) -> dict[s
         minor_right=request.minor_mss_right,
         min_displacement=request.mss_min_displacement,
         average_body_period=request.mss_average_body_period,
+    )
+    result["internal_bos"] = detect_internal_bos(
+        [item.model_dump() for item in request.candles],
+        external_left=request.ibos_external_left,
+        external_right=request.ibos_external_right,
+        internal_left=request.ibos_internal_left,
+        internal_right=request.ibos_internal_right,
+        require_body_close=request.ibos_require_body_close,
     )
     result["symbol"] = request.symbol
     result["timeframe"] = request.timeframe

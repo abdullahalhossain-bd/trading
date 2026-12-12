@@ -248,6 +248,40 @@ def approve_definition_candidate(
                 status_code=409,
                 detail="BOS definition is missing required dimensions: " + ", ".join(missing_dimensions),
             )
+        dimensions = candidate.dimensions or {}
+        if dimensions.get("break_basis") not in {"candle_close", "wick"}:
+            raise HTTPException(
+                status_code=409,
+                detail="BOS approval requires one unambiguous wick or candle-close rule.",
+            )
+        if dimensions.get("break_direction") not in {"upward", "downward"}:
+            raise HTTPException(
+                status_code=409,
+                detail="BOS approval requires one unambiguous break direction.",
+            )
+        swing_reference = str(dimensions.get("swing_reference", "")).casefold()
+        expected_swing = "high" if dimensions["break_direction"] == "upward" else "low"
+        if expected_swing not in swing_reference or not any(
+            token in swing_reference for token in ("swing", "pivot", "previous")
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="BOS swing reference must match the learned break direction.",
+            )
+        supported_contexts = {
+            "bullish", "uptrend", "bearish", "downtrend",
+            "range", "ranging", "mixed", "mixed_or_insufficient", "neutral",
+        }
+        if not set(map(str.casefold, dimensions.get("trend_context", []))) <= supported_contexts:
+            raise HTTPException(
+                status_code=409,
+                detail="BOS trend context contains unsupported or ambiguous values.",
+            )
+        if candidate.exceptions:
+            raise HTTPException(
+                status_code=409,
+                detail="BOS approval is blocked until all learned exceptions are enforceable by the detector.",
+            )
     candidate.status = "approved"
     approval = DefinitionApproval(
         definition_id=definition_id,

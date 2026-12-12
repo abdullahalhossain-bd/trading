@@ -3,8 +3,8 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
     _checkpoint_identity,
     _classify_hypothesis_quality,
     _read_checkpoint,
-    _write_checkpoint,
     _validate_chunk_hypotheses,
+    _write_checkpoint,
 )
 
 

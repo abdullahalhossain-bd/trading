@@ -95,6 +95,4 @@ def test_rejects_invalid_tolerance_and_action():
     with pytest.raises(ValueError, match="non-negative"):
         evaluate_price_in_dealing_range(130, levels, eq_tolerance_pct=-0.1)
     with pytest.raises(ValueError, match="action"):
-        is_trade_aligned_with_premium_discount(
-            130, 100, 200, "BULLISH", "HOLD"
-        )
+        is_trade_aligned_with_premium_discount(130, 100, 200, "BULLISH", "HOLD")

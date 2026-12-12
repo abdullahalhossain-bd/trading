@@ -1,6 +1,5 @@
 from typing import Any, Literal
 
-
 Trend = Literal["BULLISH", "BEARISH", "NEUTRAL"]
 Tier = Literal["MAJOR_MSS", "MINOR_MSS"]
 

@@ -177,6 +177,7 @@ def detect_internal_bos(
             if direction == "BEARISH_IBOS" and close <= ext_low["price"]:
                 continue
             broken.add(pivot["index"])
+            pivot_confirmation_timestamp = candles[pivot["confirmed_at_index"]]["timestamp"]
             events.append(
                 {
                     "event_type": direction,
@@ -189,7 +190,7 @@ def detect_internal_bos(
                     "pivot_index": pivot["index"],
                     "pivot_timestamp": pivot["timestamp"],
                     "pivot_confirmation_index": pivot["confirmed_at_index"],
-                    "pivot_confirmation_timestamp": candles[pivot["confirmed_at_index"]]["timestamp"],
+                    "pivot_confirmation_timestamp": pivot_confirmation_timestamp,
                     "external_high": ext_high["price"],
                     "external_low": ext_low["price"],
                     "external_high_pivot_index": ext_high["index"],

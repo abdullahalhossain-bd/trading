@@ -21,6 +21,7 @@ from trading_intelligence.video.job_queue import (
 )
 
 
+
 def _database(tmp_path=None):
     if tmp_path is None:
         engine = create_engine(
@@ -38,6 +39,7 @@ def _database(tmp_path=None):
         session.add_all(VideoWorkerSlot(slot_number=index) for index in range(1, 5))
         session.commit()
     return engine
+
 
 
 def _create_video(session: Session, name: str = "sample") -> Video:
@@ -62,6 +64,7 @@ def _create_video(session: Session, name: str = "sample") -> Video:
     return video
 
 
+
 def test_enqueue_is_idempotent_for_video_and_pipeline_version():
     engine = _database()
     try:
@@ -78,6 +81,7 @@ def test_enqueue_is_idempotent_for_video_and_pipeline_version():
             assert len(session.scalars(select(VideoProcessingJob)).all()) == 1
     finally:
         engine.dispose()
+
 
 
 def test_claim_lease_heartbeat_and_expired_lease_recovery():
@@ -151,6 +155,7 @@ def test_claim_lease_heartbeat_and_expired_lease_recovery():
         engine.dispose()
 
 
+
 def test_retry_delay_and_terminal_failure_after_max_attempts():
     engine = _database()
     now = datetime(2026, 12, 10, 6, 0, tzinfo=UTC)
@@ -191,6 +196,7 @@ def test_retry_delay_and_terminal_failure_after_max_attempts():
         engine.dispose()
 
 
+
 def test_completion_requires_current_lease_owner():
     engine = _database()
     try:
@@ -213,6 +219,7 @@ def test_completion_requires_current_lease_owner():
             assert job.lease_owner is None
     finally:
         engine.dispose()
+
 
 
 def test_concurrent_workers_cannot_claim_the_same_job(tmp_path):
@@ -246,6 +253,7 @@ def test_concurrent_workers_cannot_claim_the_same_job(tmp_path):
         assert sum(item is not None for item in claimed) == 1
     finally:
         engine.dispose()
+
 
 
 def test_global_worker_capacity_limits_concurrent_jobs(tmp_path):
@@ -302,6 +310,7 @@ def test_global_worker_capacity_limits_concurrent_jobs(tmp_path):
         engine.dispose()
 
 
+
 def test_configured_two_worker_slots_allow_two_distinct_jobs(tmp_path):
     engine = _database(tmp_path)
     now = datetime.now(UTC)
@@ -343,6 +352,7 @@ def test_retry_delay_rejects_non_integer_and_non_positive_limits():
     ):
         with pytest.raises(ValueError):
             retry_delay_seconds(**kwargs)
+
 
 
 def test_claim_rejects_invalid_worker_and_lease_limits():

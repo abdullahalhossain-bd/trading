@@ -38,14 +38,16 @@ def compute_atr(candles: Sequence[Candle], period: int = 14) -> list[float]:
     true_ranges: list[float] = []
     for i, candle in enumerate(candles):
         previous_close = candles[i - 1].close if i else candle.close
-        true_ranges.append(max(
-            candle.high - candle.low,
-            abs(candle.high - previous_close),
-            abs(candle.low - previous_close),
-        ))
+        true_ranges.append(
+            max(
+                candle.high - candle.low,
+                abs(candle.high - previous_close),
+                abs(candle.low - previous_close),
+            )
+        )
     return [
-        sum(true_ranges[max(0, i - period + 1):i + 1]) /
-        len(true_ranges[max(0, i - period + 1):i + 1])
+        sum(true_ranges[max(0, i - period + 1) : i + 1])
+        / len(true_ranges[max(0, i - period + 1) : i + 1])
         for i in range(len(true_ranges))
     ]
 
@@ -74,7 +76,8 @@ def evaluate_candlestick_confirmations(
     displacement = detect_displacement(current, bar_index, atr)
     engulfing = (
         detect_engulfing(candles[bar_index - 1], current, bar_index, poi_zone)
-        if bar_index > 0 else None
+        if bar_index > 0
+        else None
     )
     compression = detect_inside_bar_compression(candles, bar_index, atr)
 
@@ -104,5 +107,11 @@ def evaluate_candlestick_confirmations(
     bias = "BULLISH" if bull > bear else "BEARISH" if bear > bull else None
     confidence = min(1.0, round(max(bull, bear), 2))
     return CandlestickConfirmationResult(
-        bar_index, sweep, displacement, engulfing, compression, bias, confidence
+        bar_index,
+        sweep,
+        displacement,
+        engulfing,
+        compression,
+        bias,
+        confidence,
     )

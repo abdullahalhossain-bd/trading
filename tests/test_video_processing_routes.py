@@ -307,6 +307,7 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 session=session,
             )
             assert result["original_evidence_preserved"] is True
+            assert result["review_version"] == 1
             assert result["reanalysis_status"] == "pending"
 
             returned = get_video_zone_evidence(video.id, session)
@@ -314,6 +315,8 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             assert record["reasoning_summary"] == "Original AI explanation."
             assert record["review_status"] == "correction_submitted_needs_reanalysis"
             assert record["latest_review"]["decision"] == "corrected"
+            assert record["latest_review"]["review_version"] == 1
+            assert record["latest_review"]["source_evidence_sha256"]
             assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
 
             approved = review_video_zone_evidence(
@@ -327,6 +330,7 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 session=session,
             )
             assert approved["review_status"] == "human_approved"
+            assert approved["review_version"] == 2
 
             frame_path.write_bytes(b"tampered-frame")
             try:

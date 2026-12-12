@@ -4,7 +4,13 @@ from trading_intelligence.market_structure_mapping import build_market_structure
 
 def _candles():
     return [
-        {"timestamp": f"2026-01-01T00:0{index}:00Z", "open": open_, "high": high, "low": low, "close": close}
+        {
+            "timestamp": f"2026-01-01T00:0{index}:00Z",
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+        }
         for index, (open_, high, low, close) in enumerate(
             [
                 (8, 10, 6, 8),

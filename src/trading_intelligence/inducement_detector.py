@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import Any, Literal
 
 from trading_intelligence.protected_levels import analyze_protected_levels

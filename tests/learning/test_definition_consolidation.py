@@ -47,19 +47,21 @@ def _consolidation_fixture(identity_status="verified", cross_video_link_allowed=
         session.flush()
         video_ids.append(video.id)
     speaker_id = "verified-speaker-001"
-    session.add(SpeakerProfile(
-        speaker_id=speaker_id,
-        identity_status=identity_status,
-        identity_basis="human_confirmation",
-        cross_video_link_allowed=cross_video_link_allowed,
-        display_name="Verified Trader",
-        languages=["en"],
-        source_video_ids=[str(item) for item in video_ids],
-        identity_evidence=[],
-        teaching_observations=[],
-        teaching_style={},
-        safety={"unverified_identity_auto_merge": False},
-    ))
+    session.add(
+        SpeakerProfile(
+            speaker_id=speaker_id,
+            identity_status=identity_status,
+            identity_basis="human_confirmation",
+            cross_video_link_allowed=cross_video_link_allowed,
+            display_name="Verified Trader",
+            languages=["en"],
+            source_video_ids=[str(item) for item in video_ids],
+            identity_evidence=[],
+            teaching_observations=[],
+            teaching_style={},
+            safety={"unverified_identity_auto_merge": False},
+        )
+    )
     for index, video_id in enumerate(video_ids):
         dimensions = {
             "swing_reference": "previous swing high",
@@ -84,28 +86,32 @@ def _consolidation_fixture(identity_status="verified", cross_video_link_allowed=
         )
         session.add(candidate)
         session.flush()
-        session.add(DefinitionEvidence(
-            definition_id=candidate.id,
-            source_video_id=video_id,
-            segment_index=0,
-            start_ms=1000,
-            end_ms=2000,
-            speaker_id=speaker_id,
-            quote=f"Video {index}: BOS requires candle close above swing high.",
-            evidence_kind="definition",
-            dimensions=dimensions,
-            chart_event_ids=[],
-        ))
-        session.add(DefinitionExample(
-            definition_id=candidate.id,
-            source_video_id=video_id,
-            start_ms=1000,
-            end_ms=2000,
-            label="positive",
-            quote=f"Video {index}: BOS example.",
-            observed_conditions=dimensions,
-            review_status="needs_review",
-        ))
+        session.add(
+            DefinitionEvidence(
+                definition_id=candidate.id,
+                source_video_id=video_id,
+                segment_index=0,
+                start_ms=1000,
+                end_ms=2000,
+                speaker_id=speaker_id,
+                quote=f"Video {index}: BOS requires candle close above swing high.",
+                evidence_kind="definition",
+                dimensions=dimensions,
+                chart_event_ids=[],
+            )
+        )
+        session.add(
+            DefinitionExample(
+                definition_id=candidate.id,
+                source_video_id=video_id,
+                start_ms=1000,
+                end_ms=2000,
+                label="positive",
+                quote=f"Video {index}: BOS example.",
+                observed_conditions=dimensions,
+                review_status="needs_review",
+            )
+        )
     session.commit()
     return engine, session, video_ids
 

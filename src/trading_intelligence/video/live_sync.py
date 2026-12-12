@@ -14,10 +14,18 @@ class LiveSyncPolicy:
     max_clock_skew_ms: int = 750
 
     def __post_init__(self) -> None:
-        if self.max_staleness_ms < 1:
-            raise ValueError("max_staleness_ms must be positive.")
-        if self.max_clock_skew_ms < 0:
-            raise ValueError("max_clock_skew_ms cannot be negative.")
+        if (
+            isinstance(self.max_staleness_ms, bool)
+            or not isinstance(self.max_staleness_ms, int)
+            or self.max_staleness_ms < 1
+        ):
+            raise ValueError("max_staleness_ms must be a positive integer.")
+        if (
+            isinstance(self.max_clock_skew_ms, bool)
+            or not isinstance(self.max_clock_skew_ms, int)
+            or self.max_clock_skew_ms < 0
+        ):
+            raise ValueError("max_clock_skew_ms must be a non-negative integer.")
 
 
 @dataclass(frozen=True)
@@ -52,8 +60,16 @@ def assess_live_synchronization(
         "video": video_timestamp_ms,
         "market": market_timestamp_ms,
     }
+    if isinstance(observed_at_ms, bool) or not isinstance(observed_at_ms, int):
+        raise ValueError("observed_at_ms must be an integer.")
     if observed_at_ms < 0:
         raise ValueError("observed_at_ms must be non-negative.")
+    if any(
+        value is not None
+        and (isinstance(value, bool) or not isinstance(value, int))
+        for value in timestamps.values()
+    ):
+        raise ValueError("modality timestamps must be integers.")
     if any(value is not None and value < 0 for value in timestamps.values()):
         raise ValueError("modality timestamps must be non-negative.")
 

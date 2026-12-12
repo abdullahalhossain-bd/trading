@@ -7,10 +7,15 @@ from trading_intelligence.api.speaker_routes import (
     get_speaker_profile,
     ingest_video_speakers,
     list_video_speakers,
+    list_speaker_profile_versions,
 )
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
-from trading_intelligence.database.models.speaker import SpeakerProfile, SpeakerTurn
+from trading_intelligence.database.models.speaker import (
+    SpeakerProfile,
+    SpeakerProfileVersion,
+    SpeakerTurn,
+)
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.learning.speaker_identity import SpeakerIdentityError
 from trading_intelligence.learning.speaker_persistence import persist_video_speakers
@@ -242,5 +247,56 @@ def test_confirmed_identity_cannot_merge_multiple_labels_in_one_request():
                 pass
             else:
                 raise AssertionError("Different diarization labels must not be merged.")
+    finally:
+        engine.dispose()
+
+
+def test_profile_versions_are_immutable_database_snapshots():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            video = _video(session, "version-history")
+            identity = {
+                "speaker_id": "speaker-versioned",
+                "identity_status": "verified",
+                "identity_basis": "explicit_human_confirmation",
+                "cross_video_link_allowed": True,
+            }
+            from trading_intelligence.learning.speaker_identity import build_speaker_profile
+
+            first = build_speaker_profile(identity=identity, video_id=str(video.id), languages=["en"])
+            profile = SpeakerProfile(
+                speaker_id=first["speaker_id"],
+                **{key: first[key] for key in (
+                    "identity_status", "identity_basis", "cross_video_link_allowed",
+                    "display_name", "languages", "source_video_ids", "identity_evidence",
+                    "teaching_observations", "teaching_style", "profile_version",
+                    "profile_status", "safety",
+                )},
+            )
+            session.add(profile)
+            session.add(SpeakerProfileVersion(
+                speaker_id=profile.speaker_id,
+                version_number=first["profile_version"],
+                profile_json=first,
+            ))
+            second = build_speaker_profile(
+                identity=identity, video_id=str(video.id), languages=["bn"],
+                previous_profile=first,
+            )
+            profile.languages = second["languages"]
+            profile.profile_version = second["profile_version"]
+            session.add(SpeakerProfileVersion(
+                speaker_id=profile.speaker_id,
+                version_number=second["profile_version"],
+                profile_json=second,
+            ))
+            session.commit()
+
+            versions = list_speaker_profile_versions(profile.speaker_id, session)
+            assert [item["version_number"] for item in versions] == [1, 2]
+            assert versions[0]["profile"]["languages"] == ["en"]
+            assert versions[1]["profile"]["languages"] == ["bn", "en"]
+            assert len(session.scalars(select(SpeakerProfileVersion)).all()) == 2
     finally:
         engine.dispose()

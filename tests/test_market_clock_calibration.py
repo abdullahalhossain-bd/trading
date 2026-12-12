@@ -13,7 +13,7 @@ def _anchors(*, drift_ppm: float = 100.0, outlier_index: int | None = None):
     origin = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
     slope = 1 + drift_ppm / 1_000_000
     result = []
-    for index, video_ms in enumerate((0, 10_000, 20_000, 30_000)):
+    for index, video_ms in enumerate((5_000, 15_000, 25_000, 35_000)):
         market_ms = round(origin.timestamp() * 1000 + slope * video_ms)
         if index == outlier_index:
             market_ms += 10_000
@@ -91,7 +91,7 @@ def test_mapping_never_extrapolates_outside_verified_anchor_range():
     calibration = calibrate_video_market_clock(_anchors())
 
     before = map_video_timestamp_to_market_utc(0 - 1, calibration)
-    after = map_video_timestamp_to_market_utc(30_001, calibration)
+    after = map_video_timestamp_to_market_utc(35_001, calibration)
 
     assert before["status"] == "out_of_calibration_range"
     assert after["status"] == "out_of_calibration_range"

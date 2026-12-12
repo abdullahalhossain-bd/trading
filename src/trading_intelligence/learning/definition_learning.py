@@ -16,6 +16,7 @@ from trading_intelligence.database.models import (
     DefinitionEvidence,
     DefinitionExample,
     SpeakerTurn,
+    VideoEvent,
 )
 
 CONCEPT_ALIASES: dict[str, tuple[str, ...]] = {
@@ -239,6 +240,16 @@ def learn_definitions_from_analysis(
                         SpeakerTurn.end_ms >= start_ms,
                     ).order_by(SpeakerTurn.start_ms).limit(1)
                 )
+            visual_event_ids: list[int] = []
+            if isinstance(start_ms, int) and isinstance(end_ms, int):
+                visual_event_ids = list(session.scalars(
+                    select(VideoEvent.id).where(
+                        VideoEvent.video_id == video_id,
+                        VideoEvent.event_type == "chart_viewport_shift_candidate",
+                        VideoEvent.timestamp_ms >= max(0, start_ms - 15000),
+                        VideoEvent.timestamp_ms <= end_ms + 15000,
+                    ).order_by(VideoEvent.timestamp_ms).limit(5)
+                ).all())
             evidence_kind = item["label"]
             evidence_exists = session.scalar(
                 select(DefinitionEvidence.id).where(
@@ -258,7 +269,7 @@ def learn_definitions_from_analysis(
                     quote=item["quote"],
                     evidence_kind=evidence_kind,
                     dimensions=item["dimensions"],
-                    chart_event_ids=[],
+                    chart_event_ids=visual_event_ids,
                 ))
             example_exists = session.scalar(
                 select(DefinitionExample.id).where(

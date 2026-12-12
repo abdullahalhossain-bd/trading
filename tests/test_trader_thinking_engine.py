@@ -32,7 +32,7 @@ def observation(**overrides):
 
 def test_reconstructs_ordered_decision_sequence_and_trade_outcome():
     items = [
-        observation(start_sec=20, stage="ENTRY", decision="TAKE"),
+        observation(start_sec=20, end_sec=22, stage="ENTRY", decision="TAKE"),
         observation(start_sec=10, stage="BIAS"),
     ]
     profile = reconstruct_decision_profile(items)
@@ -45,7 +45,7 @@ def test_reconstructs_ordered_decision_sequence_and_trade_outcome():
 def test_preserves_conflicting_rules_with_video_evidence():
     items = [
         observation(video_id=1, rule_value="AVOID_NEWS"),
-        observation(video_id=2, rule_value="TRADE_NEWS_SWEEP", start_sec=30),
+        observation(video_id=2, rule_value="TRADE_NEWS_SWEEP", start_sec=30, end_sec=32),
     ]
     profile = reconstruct_decision_profile(items)
     conflict = profile["rule_conflicts"][0]

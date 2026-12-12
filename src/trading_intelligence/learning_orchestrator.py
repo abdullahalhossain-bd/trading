@@ -175,7 +175,7 @@ def run_full_video_learning_pipeline(
             "current_trend": protected["current_trend"],
             "bos_count": len(protected["bos_events"]),
             "trend_shifts": len(protected["trend_shifts"]),
-            "inducements": len(inducements),
+            "inducements": len(inducements["events"]),
             "fvgs": len(fvgs),
             "ifvgs": len(ifvgs),
             "bprs": len(bprs),

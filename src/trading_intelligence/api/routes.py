@@ -102,7 +102,6 @@ from trading_intelligence.video.transcript_analysis import analyze_transcript
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
 
 
-
 def require_zone_reviewer(
     reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> str:
@@ -139,7 +138,6 @@ def require_zone_reviewer(
     return matched_identity
 
 
-
 def _flush(session: Session) -> None:
     try:
         session.flush()
@@ -149,7 +147,6 @@ def _flush(session: Session) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="The record conflicts with an existing record or references a missing record.",
         ) from exc
-
 
 
 def _commit(session: Session) -> None:

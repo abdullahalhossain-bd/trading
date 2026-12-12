@@ -19,7 +19,7 @@ def test_bearish_ifvg_and_bpr() -> None:
         {"open": 103.5, "high": 103.8, "low": 100, "close": 100.5},
         {"open": 100.5, "high": 102.5, "low": 99, "close": 99.5},
     ]
-    fvgs = detect_fvgs(candles)
+    fvgs = detect_fvgs(candles, min_gap_size=0.5)
     assert len(fvgs) == 2
 
     ifvgs = detect_inversion_fvgs(candles, fvgs)

@@ -80,9 +80,11 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["trend_context"] = trend_terms
     if re.search(r"\b(body|displacement|impulse|strong candle)\b", lower):
         dimensions["candle_confirmation"] = "body_or_displacement_mentioned"
-    exceptions = [match.group(0) for match in _NEGATIVE.finditer(text)]
+    exceptions = [text[:1000]] if _NEGATIVE.search(text) else []
     if exceptions:
         dimensions["exceptions"] = exceptions
+    if re.search(r"\b(higher|lower|multi|multiple)[ -]?timeframe\b|\bHTF\b|\bLTF\b", text, re.IGNORECASE):
+        dimensions["multi_timeframe_context"] = "explicitly_discussed"
     return dimensions, exceptions
 
 

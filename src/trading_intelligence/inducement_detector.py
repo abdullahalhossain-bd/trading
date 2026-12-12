@@ -40,9 +40,7 @@ def _sweep_for_candidate(
             )
             return index, sweep_type
         if kind == "BEARISH_IDM" and float(candle["high"]) > price:
-            sweep_type = (
-                "WICK_SWEEP" if float(candle["close"]) <= price else "BODY_BREAK"
-            )
+            sweep_type = "WICK_SWEEP" if float(candle["close"]) <= price else "BODY_BREAK"
             return index, sweep_type
     return None
 

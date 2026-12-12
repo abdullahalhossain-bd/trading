@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from trading_intelligence.api.schemas import (
     AuditLogRead,
@@ -358,9 +359,8 @@ def get_video_zone_evidence_version(
     session: Session = Depends(get_db),
 ) -> dict:
     """Return an immutable archived zone-evidence snapshot by its SHA-256 identity."""
-    if (
-        len(evidence_sha256) != 64
-        or any(character not in "0123456789abcdef" for character in evidence_sha256)
+    if len(evidence_sha256) != 64 or any(
+        character not in "0123456789abcdef" for character in evidence_sha256
     ):
         raise HTTPException(status_code=404, detail="Evidence version not found.")
     video = session.get(Video, video_id)
@@ -533,6 +533,8 @@ def review_video_zone_evidence(
         event_payload["reanalysis_job_id"] = reanalysis_job.id
         event_payload["reanalysis_fingerprint"] = correction_fingerprint
         event.payload = dict(event_payload)
+        flag_modified(event, "payload")
+        session.flush()
     append_audit(
         session,
         actor=reviewer_identity,

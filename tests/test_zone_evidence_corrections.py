@@ -90,7 +90,6 @@ def test_attach_human_corrections_requires_pipeline_version():
         attach_human_corrections({"records": []}, [], pipeline_version="")
 
 
-
 def test_archive_zone_evidence_preserves_exact_source_bytes(tmp_path):
     source = tmp_path / "zone_evidence.json"
     source_bytes = b'{ "records": [], "source": "reviewed" }\\n'

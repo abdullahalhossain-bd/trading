@@ -192,7 +192,9 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                 "probe",
                 "extract_frames",
                 "transcribe",
+                "speaker_attribution",
                 "analyze_transcript",
+                "definition_learning",
                 "multimodal_chunks",
                 "build_observation_ledger",
                 "strategy_research",
@@ -227,7 +229,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                             )
                         ).all()
                     )
-                    == 7
+                    == 9
                 )
     finally:
         app.dependency_overrides.clear()

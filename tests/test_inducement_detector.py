@@ -62,7 +62,11 @@ def test_reports_confirmation_and_no_lookahead_metadata():
     assert result["schema_version"] == "smc_inducement_v1"
     assert result["lookahead_used"] is False
     assert result["candidate_count"] == len(result["events"])
-    assert all(event["confirmation_index"] >= event["pivot_index"] + 1 for event in result["events"])
+    confirmed = [
+        event["confirmation_index"] >= event["pivot_index"] + 1
+        for event in result["events"]
+    ]
+    assert all(confirmed)
 
 
 def test_rejects_invalid_pivot_parameters():

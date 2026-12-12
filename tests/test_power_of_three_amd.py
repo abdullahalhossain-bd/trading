@@ -74,7 +74,12 @@ def test_distribution_must_follow_manipulation_and_be_within_lookahead() -> None
         {"high": 100.2, "low": 98.8, "close": 99.8},
         {"high": 101.8, "low": 99.7, "close": 101.5},
     ]
-    assert detect_po3_amd(candles, accum_bars=4, max_accum_range_pct=0.02, max_lookahead_bars=1) == []
+    assert (
+        detect_po3_amd(
+            candles, accum_bars=4, max_accum_range_pct=0.02, max_lookahead_bars=1
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize(

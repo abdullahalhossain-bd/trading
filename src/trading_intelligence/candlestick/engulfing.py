@@ -1,4 +1,5 @@
 """Engulfing entry confirmation, optionally constrained to an FVG/OB POI."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -70,7 +70,11 @@ def detect_inducement(
         raise ValueError("All swing and internal pivot parameters must be at least 1.")
 
     # Reuse the same external BOS and protected-level rules to avoid drift.
-    protected = analyze_protected_levels(candles, left_bars=swing_left, right_bars=swing_right)
+    protected = analyze_protected_levels(
+        candles,
+        left_bars=swing_left,
+        right_bars=swing_right,
+    )
     internal_highs, internal_lows = _find_internal_pivots(
         candles, internal_left, internal_right
     )

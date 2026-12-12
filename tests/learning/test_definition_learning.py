@@ -63,7 +63,7 @@ def test_explicit_range_exclusion_is_preserved_as_definition_exception():
     evidence = result["concepts"]["bos"][0]
     assert evidence["label"] == "negative_example"
     assert evidence["exceptions"]
-    assert evidence["dimensions"]["trend_context"] == ["range"]
+    assert "trend_context" not in evidence["dimensions"]
 
 
 def test_validation_metrics_require_positive_and_negative_held_out_examples():

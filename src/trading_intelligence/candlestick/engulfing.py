@@ -38,10 +38,18 @@ def detect_engulfing(
         in_zone = curr_candle.low <= high and curr_candle.high >= low
         if not in_zone:
             return None
-    if (prev_candle.close < prev_candle.open and curr_candle.close > curr_candle.open
-        and curr_candle.close >= prev_candle.open and curr_candle.open <= prev_candle.close):
+    if (
+        prev_candle.close < prev_candle.open
+        and curr_candle.close > curr_candle.open
+        and curr_candle.close >= prev_candle.open
+        and curr_candle.open <= prev_candle.close
+    ):
         return EngulfingSignal(bar_index, "BULLISH", round(curr_body / prev_body, 2), in_zone)
-    if (prev_candle.close > prev_candle.open and curr_candle.close < curr_candle.open
-        and curr_candle.close <= prev_candle.open and curr_candle.open >= prev_candle.close):
+    if (
+        prev_candle.close > prev_candle.open
+        and curr_candle.close < curr_candle.open
+        and curr_candle.close <= prev_candle.open
+        and curr_candle.open >= prev_candle.close
+    ):
         return EngulfingSignal(bar_index, "BEARISH", round(curr_body / prev_body, 2), in_zone)
     return None

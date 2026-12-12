@@ -61,9 +61,7 @@ def test_mapping_keeps_pivot_extreme_time_separate_from_confirmation_time():
 def test_mapping_creates_ordered_swing_legs_and_chronological_nodes():
     candles = _candles()
     analysis = analyze_market_structure(candles, left_bars=1, right_bars=1)
-    mapped = build_market_structure_map(
-        candles, analysis["pivots"], analysis["structure_breaks"]
-    )
+    mapped = build_market_structure_map(candles, analysis["pivots"], analysis["structure_breaks"])
 
     indices = [node["index"] for node in mapped["nodes"]]
     assert indices == sorted(indices)

@@ -150,6 +150,7 @@ def test_checkpoint_round_trip_and_identity_mismatch(tmp_path) -> None:
     assert _read_checkpoint(checkpoint, identity) == chunks
     assert _read_checkpoint(checkpoint, "different-input") == []
 
+
 def test_interpreter_resumes_completed_chunks_without_calling_ollama(tmp_path, monkeypatch) -> None:
     import json
 

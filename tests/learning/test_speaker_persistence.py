@@ -192,9 +192,12 @@ def test_explicit_human_confirmation_links_same_speaker_across_videos():
         engine.dispose()
 
 
-def test_api_ingests_diarization_and_returns_profile():
+def test_api_ingests_diarization_and_returns_profile(monkeypatch):
     engine = _session()
     try:
+        import trading_intelligence.api.speaker_routes as speaker_routes
+
+        monkeypatch.setattr(speaker_routes, "require_zone_reviewer", lambda token: "reviewer")
         with Session(engine) as session:
             video = _video(session, "api")
             result = ingest_video_speakers(

@@ -179,10 +179,20 @@ def approve_definition_candidate(
         .order_by(DefinitionValidationRun.created_at.desc())
         .limit(1)
     )
-    if latest is None or latest.status != "passed":
+    stratified = (latest.metrics or {}).get("stratified_metrics", {}) if latest else {}
+    strata_passed = bool(stratified) and all(
+        item.get("status") == "passed" for item in stratified.values()
+    )
+    strata_contextual = bool(stratified) and not any(
+        "unspecified" in key for key in stratified
+    )
+    if latest is None or latest.status != "passed" or not strata_passed or not strata_contextual:
         raise HTTPException(
             status_code=409,
-            detail="A passing labelled validation run is required before approval.",
+            detail=(
+                "Approval requires a passing labelled validation run with adequately "
+                "represented timeframe and trend-context strata."
+            ),
         )
     candidate.status = "approved"
     approval = DefinitionApproval(

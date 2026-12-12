@@ -151,3 +151,15 @@ def test_provisional_profile_cannot_be_updated_from_another_video():
         build_speaker_profile(
             identity=second_identity, video_id="video-b", previous_profile=first
         )
+
+
+def test_provisional_creator_uri_does_not_merge_two_speakers_in_one_video():
+    first = resolve_speaker_identity(
+        video_id="video-a", creator_uri="https://youtube.com/@trader",
+        diarization_label="SPEAKER_00",
+    )
+    second = resolve_speaker_identity(
+        video_id="video-a", creator_uri="https://youtube.com/@trader",
+        diarization_label="SPEAKER_01",
+    )
+    assert first["speaker_id"] != second["speaker_id"]

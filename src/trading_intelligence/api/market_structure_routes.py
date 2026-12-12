@@ -71,7 +71,11 @@ def analyze_market_structure_endpoint(
         result = baseline
         if request.definition_id is not None:
             candidate = session.get(DefinitionCandidate, request.definition_id)
-            if candidate is None or candidate.status != "approved" or candidate.concept_key != "bos":
+            if (
+                candidate is None
+                or candidate.status != "approved"
+                or candidate.concept_key != "bos"
+            ):
                 raise HTTPException(
                     status_code=409,
                     detail="Only an approved BOS definition can be used by this detector.",
@@ -87,7 +91,8 @@ def analyze_market_structure_endpoint(
             if (
                 not request.timeframe
                 or not isinstance(allowed_timeframes, list)
-                or request.timeframe.upper() not in {str(item).upper() for item in allowed_timeframes}
+                or request.timeframe.upper()
+                not in {str(item).upper() for item in allowed_timeframes}
             ):
                 raise HTTPException(
                     status_code=409,
@@ -115,7 +120,10 @@ def analyze_market_structure_endpoint(
                     status_code=409,
                     detail="This detector cannot safely enforce the definition's learned exceptions yet.",
                 )
-            if "exclude_range" in exception_rules and observed_bias == "mixed_or_insufficient_structure":
+            if (
+                "exclude_range" in exception_rules
+                and observed_bias == "mixed_or_insufficient_structure"
+            ):
                 raise HTTPException(
                     status_code=409,
                     detail="The learned BOS definition excludes ranging market conditions.",
@@ -145,9 +153,9 @@ def analyze_market_structure_endpoint(
                     detail="The approved swing reference conflicts with its break direction.",
                 )
             mismatched_breaks = [
-                item for item in candidate_result["structure_breaks"]
-                if item["event_type"] == "BOS"
-                and item["direction"] != expected_event_direction
+                item
+                for item in candidate_result["structure_breaks"]
+                if item["event_type"] == "BOS" and item["direction"] != expected_event_direction
             ]
             if mismatched_breaks:
                 raise HTTPException(

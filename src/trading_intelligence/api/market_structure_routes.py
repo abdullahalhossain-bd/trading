@@ -92,40 +92,21 @@ def analyze_market_structure_endpoint(
                     status_code=409,
                     detail="The request timeframe does not match the approved definition.",
                 )
-            expected_trends = dimensions.get("trend_context") or []
+            expected_trends = {
+                str(item).casefold() for item in (dimensions.get("trend_context") or [])
+            }
             observed_bias = (baseline.get("summary") or {}).get("structure_bias")
-            expects_bullish = any(
-                str(item).casefold() in {"bullish", "uptrend"} for item in expected_trends
-            )
-            expects_bearish = any(
-                str(item).casefold() in {"bearish", "downtrend"} for item in expected_trends
-            )
-            if expects_bullish and observed_bias != "bullish_structure":
+            expected_biases = set()
+            if expected_trends & {"bullish", "uptrend"}:
+                expected_biases.add("bullish_structure")
+            if expected_trends & {"bearish", "downtrend"}:
+                expected_biases.add("bearish_structure")
+            if expected_trends & {"range", "ranging", "mixed", "mixed_or_insufficient", "neutral"}:
+                expected_biases.add("mixed_or_insufficient_structure")
+            if not expected_biases or observed_bias not in expected_biases:
                 raise HTTPException(
                     status_code=409,
-                    detail="Chart structure does not match the definition's bullish context.",
-                )
-            expects_range = any(
-                str(item).casefold() in {"range", "ranging"} for item in expected_trends
-            )
-            expects_mixed = any(
-                str(item).casefold() in {"mixed", "mixed_or_insufficient", "neutral"}
-                for item in expected_trends
-            )
-            if expects_bearish and observed_bias != "bearish_structure":
-                raise HTTPException(
-                    status_code=409,
-                    detail="Chart structure does not match the definition's bearish context.",
-                )
-            if expects_range and observed_bias != "mixed_or_insufficient_structure":
-                raise HTTPException(
-                    status_code=409,
-                    detail="Chart structure does not match the definition's range context.",
-                )
-            if expects_mixed and observed_bias != "mixed_or_insufficient_structure":
-                raise HTTPException(
-                    status_code=409,
-                    detail="Chart structure does not match the definition's mixed/neutral context.",
+                    detail="Chart structure does not match any approved definition trend context.",
                 )
             if candidate.exceptions:
                 raise HTTPException(

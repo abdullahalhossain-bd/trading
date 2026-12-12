@@ -6,6 +6,7 @@ from trading_intelligence.video.frame_evidence_review import review_frame_eviden
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.muse_visual_review import review_uncertain_chart_frame
 
+
 class FakeCandleProvider:
     def __init__(self) -> None:
         self.calls = []

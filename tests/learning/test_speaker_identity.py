@@ -163,3 +163,17 @@ def test_provisional_creator_uri_does_not_merge_two_speakers_in_one_video():
         diarization_label="SPEAKER_01",
     )
     assert first["speaker_id"] != second["speaker_id"]
+
+
+def test_provisional_profile_can_accumulate_evidence_from_same_recording():
+    identity = resolve_speaker_identity(
+        video_id="video-a", creator_uri="https://youtube.com/@trader",
+        diarization_label="SPEAKER_00",
+    )
+    first = build_speaker_profile(identity=identity, video_id="video-a")
+    second = build_speaker_profile(
+        identity=identity, video_id="video-a", languages=["en"],
+        previous_profile=first,
+    )
+    assert second["profile_version"] == 2
+    assert second["source_video_ids"] == ["video-a"]

@@ -19,21 +19,41 @@ class FakeMT5:
 
 
 def test_symbol_discovery_returns_exact_exness_names_and_contract_metadata():
-    mt5 = FakeMT5([
-        SimpleNamespace(
-            name="XAUUSDm", description="Gold vs US Dollar", path="Metals\\Gold",
-            currency_base="XAU", currency_profit="USD", digits=2, point=0.01,
-            trade_mode=4, visible=True, trade_contract_size=100.0,
-            volume_min=0.01, volume_max=200.0, volume_step=0.01,
-        ),
-        SimpleNamespace(
-            name="XAUUSD", description="Gold vs US Dollar", path="Metals\\Gold",
-            currency_base="XAU", currency_profit="USD", digits=2, point=0.01,
-            trade_mode=4, visible=False, trade_contract_size=100.0,
-            volume_min=0.01, volume_max=200.0, volume_step=0.01,
-        ),
-        SimpleNamespace(name="BTCUSDm", description="Bitcoin"),
-    ])
+    mt5 = FakeMT5(
+        [
+            SimpleNamespace(
+                name="XAUUSDm",
+                description="Gold vs US Dollar",
+                path="Metals\\Gold",
+                currency_base="XAU",
+                currency_profit="USD",
+                digits=2,
+                point=0.01,
+                trade_mode=4,
+                visible=True,
+                trade_contract_size=100.0,
+                volume_min=0.01,
+                volume_max=200.0,
+                volume_step=0.01,
+            ),
+            SimpleNamespace(
+                name="XAUUSD",
+                description="Gold vs US Dollar",
+                path="Metals\\Gold",
+                currency_base="XAU",
+                currency_profit="USD",
+                digits=2,
+                point=0.01,
+                trade_mode=4,
+                visible=False,
+                trade_contract_size=100.0,
+                volume_min=0.01,
+                volume_max=200.0,
+                volume_step=0.01,
+            ),
+            SimpleNamespace(name="BTCUSDm", description="Bitcoin"),
+        ]
+    )
 
     result = discover_symbols(mt5, "xauusd")
 

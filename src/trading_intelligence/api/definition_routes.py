@@ -293,7 +293,7 @@ def consolidate_verified_speaker_definitions(
         raise HTTPException(status_code=422, detail="video_ids must be unique.")
     candidates: list[DefinitionCandidate] = []
     for video_id in video_ids:
-        candidate = session.scalar(
+        video_candidates = session.scalars(
             select(DefinitionCandidate)
             .where(
                 DefinitionCandidate.concept_key == concept_key,
@@ -301,7 +301,10 @@ def consolidate_verified_speaker_definitions(
                 DefinitionCandidate.status != "deprecated",
             )
             .order_by(DefinitionCandidate.version_number.desc())
-            .limit(1)
+        ).all()
+        candidate = next(
+            (item for item in video_candidates if not (item.conditions or {}).get("is_cross_video_synthesis")),
+            None,
         )
         if candidate is None:
             raise HTTPException(
@@ -392,7 +395,7 @@ def consolidate_verified_speaker_definitions(
             f"Cross-video {concept_key.upper()} synthesis from {len(video_ids)} videos; "
             "conflicts retained for review, not auto-resolved."
         ),
-        conditions={"cross_video_conflicts": conflicts},
+        conditions={"cross_video_conflicts": conflicts, "is_cross_video_synthesis": True},
         exceptions=merged_exceptions,
         dimensions=merged_dimensions,
         evidence_count=sum(item.evidence_count for item in candidates),

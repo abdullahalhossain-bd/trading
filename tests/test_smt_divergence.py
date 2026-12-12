@@ -22,7 +22,7 @@ def test_positive_correlation_bearish_smt():
         [198, 199, 201, 200, 198, 199, 200, 198, 197, 196],
     )
     events = detect_smt_divergence(primary, reference)
-    assert any(event["direction"] == "BEARISH_SMT" for event in events)
+    assert any(event.direction == "BEARISH_SMT" for event in events)
 
 
 def test_inverse_correlation_bullish_smt():
@@ -38,7 +38,7 @@ def test_inverse_correlation_bullish_smt():
         primary, reference, primary_symbol="EURUSD",
         reference_symbol="DXY", correlation="INVERSE"
     )
-    assert any(event["direction"] == "BULLISH_SMT" for event in events)
+    assert any(event.direction == "BULLISH_SMT" for event in events)
 
 
 def test_timestamp_alignment_uses_instants_not_string_format():

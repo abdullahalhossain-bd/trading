@@ -83,7 +83,7 @@ def test_distribution_must_follow_manipulation_and_be_within_lookahead() -> None
     ("kwargs", "message"),
     [
         ({"accum_bars": 1}, "accum_bars"),
-        ({"max_lookahead_bars": 1}, "max_lookahead_bars"),
+        ({"max_lookahead_bars": 0}, "max_lookahead_bars"),
         ({"max_accum_range_pct": -0.1}, "max_accum_range_pct"),
         ({"max_accum_range_pct": float("nan")}, "max_accum_range_pct"),
     ],

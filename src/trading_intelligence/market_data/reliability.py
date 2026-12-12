@@ -5,15 +5,15 @@ the module deliberately does not assume that every broker/symbol trades 24/7.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from math import isfinite
-from statistics import median
 from collections.abc import (
     Callable,
     Iterable,
     Mapping,
     Sequence,
 )
+from datetime import UTC, datetime, timedelta
+from math import isfinite
+from statistics import median
 
 TIMEFRAME_SECONDS: dict[str, int] = {
     "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,

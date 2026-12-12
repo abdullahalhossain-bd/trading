@@ -17,10 +17,8 @@ from trading_intelligence.database.models.video_worker_slot import VideoWorkerSl
 PIPELINE_VERSION = "video-pipeline-v1"
 
 
-
 def video_job_idempotency_key(video_id: int, pipeline_version: str = PIPELINE_VERSION) -> str:
     return f"video:{video_id}:pipeline:{pipeline_version}"
-
 
 
 def enqueue_video_processing(
@@ -99,7 +97,6 @@ def enqueue_video_processing(
         return existing, False
 
 
-
 def _eligible_job_clause(now: datetime):
     return or_(
         and_(
@@ -112,7 +109,6 @@ def _eligible_job_clause(now: datetime):
             VideoProcessingJob.lease_expires_at <= now,
         ),
     )
-
 
 
 def claim_next_video_job(
@@ -221,7 +217,6 @@ def claim_next_video_job(
     return session.get(VideoProcessingJob, job_id)
 
 
-
 def heartbeat_video_job(
     session: Session,
     job_id: int,
@@ -255,7 +250,6 @@ def heartbeat_video_job(
     return result.rowcount == 1 and slot_result.rowcount == 1
 
 
-
 def retry_delay_seconds(
     attempts: int,
     *,
@@ -273,7 +267,6 @@ def retry_delay_seconds(
     delay = min(max_seconds, base_seconds * (2 ** (attempts - 1)))
     jitter = random.random() if random_value is None else random_value
     return delay + max(0.0, min(1.0, jitter)) * min(30, base_seconds)
-
 
 
 def complete_video_job(
@@ -310,7 +303,6 @@ def complete_video_job(
         )
     session.commit()
     return result.rowcount == 1
-
 
 
 def fail_video_job(

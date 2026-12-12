@@ -39,9 +39,7 @@ def build_market_structure_map(
         price_delta = current["price"] - previous["price"]
         legs.append(
             {
-                "from_pivot_id": (
-                    f"pivot:{previous['pivot_type']}:{previous['pivot_index']}"
-                ),
+                "from_pivot_id": f"pivot:{previous['pivot_type']}:{previous['pivot_index']}",
                 "to_pivot_id": f"pivot:{current['pivot_type']}:{current['pivot_index']}",
                 "from_index": previous["pivot_index"],
                 "to_index": current["pivot_index"],

@@ -202,15 +202,20 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
                     select(VideoProcessingStage).where(VideoProcessingStage.job_id == job_id)
                 ).all()
             )
-            assert len(stages) == 10
+            assert len(stages) == 11
             assert all(
                 stage.status
-                == ("partial" if stage.stage_name == "learning_orchestration" else "completed")
+                == (
+                    "partial"
+                    if stage.stage_name in {"learning_orchestration", "auto_self_learning"}
+                    else "completed"
+                )
                 for stage in stages
             )
             assert {stage.stage_name for stage in stages} >= {
                 "speaker_attribution",
                 "definition_learning",
+                "auto_self_learning",
             }
     finally:
         engine.dispose()

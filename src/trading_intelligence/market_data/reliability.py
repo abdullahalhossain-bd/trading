@@ -6,7 +6,12 @@ the module deliberately does not assume that every broker/symbol trades 24/7.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import median
@@ -161,7 +166,6 @@ def recoverable_ranges(
     if key not in TIMEFRAME_SECONDS:
         raise ValueError(f"Unsupported timeframe: {timeframe}")
     from datetime import timedelta
-
     interval = timedelta(seconds=TIMEFRAME_SECONDS[key])
     missing = sorted(
         {
@@ -213,8 +217,9 @@ def compare_candles(
     """Compare two feeds by exact UTC candle open time and OHLC price tolerance."""
     if tolerance < 0:
         raise ValueError("tolerance cannot be negative.")
-
-    def index(items: Sequence[Mapping[str, object]]) -> dict[datetime, Mapping[str, object]]:
+    def index(
+        items: Sequence[Mapping[str, object]],
+    ) -> dict[datetime, Mapping[str, object]]:
         return {_timestamp(item): item for item in items}
 
     a, b = index(left), index(right)

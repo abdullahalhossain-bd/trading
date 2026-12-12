@@ -101,7 +101,11 @@ def main() -> int:
     parser.add_argument("--max-characters", type=int, default=12_000, help="Characters per chunk.")
     parser.add_argument("--num-predict", type=int, default=4096)
     parser.add_argument("--max-retries", type=int, default=1)
-    parser.add_argument("--checkpoint", type=Path, help="Atomic chunk checkpoint for crash recovery/resume.")
+    parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        help="Atomic chunk checkpoint for crash recovery/resume.",
+    )
     parser.add_argument("--output", type=Path, help="Optional path to save the full JSON report.")
     args = parser.parse_args()
 

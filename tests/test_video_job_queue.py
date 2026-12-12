@@ -80,6 +80,40 @@ def test_enqueue_is_idempotent_for_video_and_pipeline_version():
         engine.dispose()
 
 
+def test_versioned_reanalysis_jobs_are_idempotent_and_distinct():
+    engine = _database()
+    try:
+        with Session(engine, expire_on_commit=False) as session:
+            video = _create_video(session)
+            first, created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v1-abc123",
+            )
+            duplicate, duplicate_created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v1-abc123",
+            )
+            second, second_created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v2-def456",
+            )
+            session.commit()
+
+            assert created is True
+            assert duplicate_created is False
+            assert second_created is True
+            assert first.id == duplicate.id
+            assert first.id != second.id
+            assert first.pipeline_version == "zone-review-v1-abc123"
+            assert second.pipeline_version == "zone-review-v2-def456"
+            assert len(session.scalars(select(VideoProcessingJob)).all()) == 2
+    finally:
+        engine.dispose()
+
+
 def test_claim_lease_heartbeat_and_expired_lease_recovery():
     engine = _database()
     now = datetime(2026, 12, 10, 6, 0, tzinfo=UTC)

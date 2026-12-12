@@ -203,11 +203,11 @@ def detect_smt_divergence(
     else:
         emit(
             p_highs, r_lows, "BEARISH_SMT", (2,), (3,),
-            lambda p1, p2, r1, r2: p2 > p1 and r2 < r1,
+            lambda p1, p2, r1, r2: p2 > p1 and r2 > r1,
         )
         emit(
             p_lows, r_highs, "BULLISH_SMT", (3,), (2,),
-            lambda p1, p2, r1, r2: p2 < p1 and r2 > r1,
+            lambda p1, p2, r1, r2: p2 < p1 and r2 < r1,
         )
 
     events.sort(key=lambda event: (event.index, event.direction))

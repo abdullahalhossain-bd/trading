@@ -36,6 +36,15 @@ def persist_video_speakers(
     labels = sorted({turn["speaker_label"] for turn in validated_turns})
     if not labels:
         labels = ["unknown"]
+    if human_confirmed_speaker_id is not None and len(labels) > 1:
+        raise SpeakerIdentityError(
+            "Confirm one diarization speaker per request; separate labels must not be merged."
+        )
+    normalized_identity_evidence = [
+        {**item, "source_video_id": str(video_id)}
+        for item in (identity_evidence or [])
+        if isinstance(item, dict)
+    ]
     stored_turn_count = 0
     speaker_ids = []
     for label in labels:
@@ -67,7 +76,7 @@ def persist_video_speakers(
             video_id=str(video_id),
             display_name=display_name,
             languages=languages,
-            identity_evidence=identity_evidence,
+            identity_evidence=normalized_identity_evidence,
             teaching_observations=teaching_observations,
             previous_profile=prior_profile,
         )
@@ -86,7 +95,7 @@ def persist_video_speakers(
         session.flush()
         speaker_ids.append(speaker_id)
 
-        for item in validate_identity_evidence(identity_evidence or []):
+        for item in validate_identity_evidence(normalized_identity_evidence):
             exists = session.scalar(
                 select(SpeakerIdentityEvidence.id).where(
                     SpeakerIdentityEvidence.speaker_id == speaker_id,

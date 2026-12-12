@@ -6,7 +6,6 @@ from trading_intelligence.video.frame_evidence_review import review_frame_eviden
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.muse_visual_review import review_uncertain_chart_frame
 
-
 class FakeCandleProvider:
     def __init__(self) -> None:
         self.calls = []
@@ -23,7 +22,6 @@ class FakeCandleProvider:
                 "volume": 10,
             }
         ]
-
 
 class FakeMT5Adapter:
     def __init__(self) -> None:
@@ -47,7 +45,6 @@ class FakeMT5Adapter:
 
     def close(self):
         self.closed = True
-
 
 def test_frame_review_uses_candle_as_context_and_calls_muse(monkeypatch) -> None:
     provider = FakeCandleProvider()
@@ -86,7 +83,6 @@ def test_frame_review_uses_candle_as_context_and_calls_muse(monkeypatch) -> None
     assert seen["model"] == "meta/muse-ember-1.1:free"
     assert result["safety"]["ground_truth_created"] is False
 
-
 def test_upload_time_and_unmapped_pts_never_claim_exact_market_time(monkeypatch) -> None:
     provider = FakeCandleProvider()
     monkeypatch.setattr(
@@ -113,7 +109,6 @@ def test_upload_time_and_unmapped_pts_never_claim_exact_market_time(monkeypatch)
     assert result["market_time"]["status"] == "provisional_frame_timeline"
     assert result["historical_candle"]["status"] == "matched"
 
-
 def test_mt5_provider_normalizes_timestamp_and_volume() -> None:
     adapter = FakeMT5Adapter()
     provider = MetaTrader5HistoricalCandleProvider(adapter=adapter)
@@ -130,7 +125,6 @@ def test_mt5_provider_normalizes_timestamp_and_volume() -> None:
     provider.close()
     assert adapter.closed is True
 
-
 def test_muse_skips_cleanly_when_openrouter_key_is_missing(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("VIDEO_MUSE_BACKEND", "openrouter")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
@@ -144,7 +138,6 @@ def test_muse_skips_cleanly_when_openrouter_key_is_missing(monkeypatch, tmp_path
     )
     assert result["status"] == "skipped"
     assert result["reason"] == "OPENROUTER_API_KEY_not_configured"
-
 
 def test_candle_provider_failure_does_not_block_muse_review(monkeypatch) -> None:
     class BrokenProvider:
@@ -172,7 +165,6 @@ def test_candle_provider_failure_does_not_block_muse_review(monkeypatch) -> None
 
     assert result["historical_candle"]["status"] == "failed"
     assert result["muse_visual_review"]["status"] == "completed"
-
 
 def test_muse_budget_can_skip_remote_review_without_losing_candle_context(monkeypatch) -> None:
     provider = FakeCandleProvider()
@@ -203,7 +195,6 @@ def test_muse_budget_can_skip_remote_review_without_losing_candle_context(monkey
     assert result["historical_candle"]["status"] == "matched"
     assert result["muse_visual_review"]["reason"] == "review_budget_exhausted"
 
-
 def test_invalid_market_timezone_does_not_suppress_muse_explanation(monkeypatch) -> None:
     monkeypatch.setattr(
         review_module,
@@ -226,7 +217,6 @@ def test_invalid_market_timezone_does_not_suppress_muse_explanation(monkeypatch)
     assert result["market_time"]["status"] == "unresolved"
     assert result["historical_candle"]["status"] == "unavailable"
     assert result["muse_visual_review"]["status"] == "completed"
-
 
 def test_local_ollama_vision_review_needs_no_api_key(tmp_path, monkeypatch):
     import json
@@ -271,7 +261,6 @@ def test_local_ollama_vision_review_needs_no_api_key(tmp_path, monkeypatch):
     assert captured["url"].endswith("/api/chat")
     assert captured["payload"]["messages"][0]["images"]
     assert result["ground_truth_created"] is False
-
 
 def test_selected_frame_review_attaches_closed_candle_smc_context(monkeypatch):
     from datetime import UTC, timedelta
@@ -329,8 +318,6 @@ def test_selected_frame_review_attaches_closed_candle_smc_context(monkeypatch):
     assert structure["excluded_unclosed_count"] == 1
     assert structure["premium_discount"]["status"] == "calculated_from_explicit_range"
     assert structure["fibonacci"]["status"] == "calculated_from_explicit_anchors"
-
-
 
 def test_ambiguous_duplicate_candles_skip_market_structure_analysis(monkeypatch) -> None:
     class DuplicateProvider:

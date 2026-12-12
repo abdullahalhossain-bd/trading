@@ -20,9 +20,9 @@ from trading_intelligence.database.models import (
 )
 from trading_intelligence.database.session import get_db
 from trading_intelligence.learning.definition_learning import (
-    classify_bos_exception,
     CONCEPT_DIMENSIONS,
     calculate_validation_metrics,
+    classify_bos_exception,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["definition-learning"])

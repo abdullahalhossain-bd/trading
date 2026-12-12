@@ -74,6 +74,18 @@ def run_full_video_learning_pipeline(
         if existing_playbook is not None
         else extracted_playbook
     )
+    decision_observations = extract_decision_observations(
+        trader_id=speaker_id,
+        video_id=video_id,
+        market=symbol,
+        timeframe=timeframe,
+        turns=turns,
+    )
+    decision_profile = (
+        reconstruct_decision_profile(decision_observations)
+        if decision_observations
+        else None
+    )
 
     protected = analyze_protected_levels(market_candles)
     inducements = detect_inducement(market_candles)

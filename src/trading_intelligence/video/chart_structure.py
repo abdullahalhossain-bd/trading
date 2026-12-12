@@ -150,9 +150,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             if active_columns.size:
                 row_spans[row_index] = int(active_columns[-1] - active_columns[0] + 1)
         minimum_body_span = max(2, int(np.ceil(local.shape[1] * 0.60)))
-        body_row_mask = (row_counts >= body_threshold) & (
-            row_spans >= minimum_body_span
-        )
+        body_row_mask = (row_counts >= body_threshold) & (row_spans >= minimum_body_span)
 
         # Find contiguous body bands. This prevents isolated horizontal marks
         # elsewhere in a connected component from stretching the body bbox.

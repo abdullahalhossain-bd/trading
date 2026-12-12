@@ -108,6 +108,10 @@ def analyze_market_structure_endpoint(
             expects_range = any(
                 str(item).casefold() in {"range", "ranging"} for item in expected_trends
             )
+            expects_mixed = any(
+                str(item).casefold() in {"mixed", "mixed_or_insufficient", "neutral"}
+                for item in expected_trends
+            )
             if expects_bearish and observed_bias != "bearish_structure":
                 raise HTTPException(
                     status_code=409,
@@ -117,6 +121,11 @@ def analyze_market_structure_endpoint(
                 raise HTTPException(
                     status_code=409,
                     detail="Chart structure does not match the definition's range context.",
+                )
+            if expects_mixed and observed_bias != "mixed_or_insufficient_structure":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Chart structure does not match the definition's mixed/neutral context.",
                 )
             if candidate.exceptions:
                 raise HTTPException(

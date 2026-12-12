@@ -1,8 +1,9 @@
 """Consecutive inside-bar and low-volatility compression detector."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol, Sequence
+from typing import Protocol
 
 
 class CandleLike(Protocol):

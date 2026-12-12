@@ -52,7 +52,7 @@ def test_multimodal_chunk_fingerprint_rejects_missing_frame(tmp_path) -> None:
 
     try:
         _frame_range_fingerprint(storage_root, frame_dir, 1, 2)
-    except ValueError as exc:
+    except FileNotFoundError as exc:
         assert "Stage artifact was not found" in str(exc)
     else:
         raise AssertionError("A missing chunk frame must invalidate its checkpoint.")

@@ -81,12 +81,14 @@ def test_merge_rejects_different_speakers() -> None:
 
 def test_incoming_explicit_news_policy_wins_but_none_does_not_erase() -> None:
     avoid = extract_behavioral_playbook(
-        speaker_id="same", video_id=1,
+        speaker_id="same",
+        video_id=1,
         turns=[TranscriptTurn(0, 1, "Avoid news during CPI.")],
     )
     unspecified = extract_behavioral_playbook(speaker_id="same", video_id=2, turns=[])
     trade = extract_behavioral_playbook(
-        speaker_id="same", video_id=3,
+        speaker_id="same",
+        video_id=3,
         turns=[TranscriptTurn(0, 1, "I trade news sweep after news liquidity.")],
     )
     assert merge_playbooks(avoid, unspecified).news_policy == "AVOID_NEWS"
@@ -121,7 +123,8 @@ def test_invalid_video_id_is_rejected() -> None:
 
 def test_no_match_returns_unknown_and_empty_collections() -> None:
     result = extract_behavioral_playbook(
-        speaker_id="mentor", video_id=1,
+        speaker_id="mentor",
+        video_id=1,
         turns=[TranscriptTurn(0, 1, "Interesting market today.")],
     )
     assert result.entry_style == "UNKNOWN"

@@ -1,4 +1,5 @@
 """Consecutive inside-bar and low-volatility compression detector."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence

@@ -123,10 +123,25 @@ def extract_definition_observations(
             if _RULE_CUES.search(text) or _NEGATIVE.search(text):
                 context_items = [segment]
             else:
-                context_items = [
-                    item for item in segments[max(0, index - 1): min(len(segments), index + 2)]
-                    if isinstance(item, dict) and _segment_text(item)
-                ]
+                context_items = []
+                current_start = segment.get("start_ms")
+                current_end = segment.get("end_ms")
+                for context_index in range(max(0, index - 1), min(len(segments), index + 2)):
+                    context_item = segments[context_index]
+                    if not isinstance(context_item, dict) or not _segment_text(context_item):
+                        continue
+                    if context_index != index:
+                        neighbor_start = context_item.get("start_ms")
+                        neighbor_end = context_item.get("end_ms")
+                        if all(type(value) is int for value in (current_start, current_end, neighbor_start, neighbor_end)):
+                            gap_ms = (
+                                max(0, current_start - neighbor_end)
+                                if context_index < index
+                                else max(0, neighbor_start - current_end)
+                            )
+                            if gap_ms > 2500:
+                                continue
+                    context_items.append(context_item)
             context_text = " ".join(_segment_text(item) for item in context_items)
             if not _RULE_CUES.search(context_text) and not _NEGATIVE.search(context_text):
                 ignored_mentions += 1

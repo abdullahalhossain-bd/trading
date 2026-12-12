@@ -194,9 +194,7 @@ def test_clock_anchor_cannot_be_revoked_twice(monkeypatch):
             payload = MarketClockAnchorRevocation(reason="Reviewer invalidated this frame.")
             revoke_market_clock_anchor(video.id, "clock-frame-0", payload, session, "secret")
             with pytest.raises(HTTPException) as exc_info:
-                revoke_market_clock_anchor(
-                    video.id, "clock-frame-0", payload, session, "secret"
-                )
+                revoke_market_clock_anchor(video.id, "clock-frame-0", payload, session, "secret")
             assert exc_info.value.status_code == 409
             assert len(session.scalars(select(VideoEvent)).all()) == 4
     finally:

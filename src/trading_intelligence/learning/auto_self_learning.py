@@ -57,11 +57,7 @@ def _backtest_passes(summary: BacktestSummary | None) -> bool:
         return False
     if not 0 <= summary.max_drawdown <= 1:
         return False
-    return (
-        summary.win_rate >= 0.55
-        and summary.profit_factor >= 1.5
-        and summary.max_drawdown <= 0.12
-    )
+    return summary.win_rate >= 0.55 and summary.profit_factor >= 1.5 and summary.max_drawdown <= 0.12
 
 
 def run_auto_self_learning_step(

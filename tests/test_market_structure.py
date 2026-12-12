@@ -128,6 +128,11 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     result = analyze_market_structure(candles, left_bars=1, right_bars=1)
     assert result["structure_breaks"] == []
 
+    wick_result = analyze_market_structure(candles, left_bars=1, right_bars=1, break_basis="wick")
+    assert len(wick_result["structure_breaks"]) == 1
+    assert wick_result["structure_breaks"][0]["break_basis"] == "wick"
+    assert wick_result["structure_breaks"][0]["status"] == "wick_break_only"
+
 
 def test_fair_value_gap_detection_and_mitigation_status():
     candles = [

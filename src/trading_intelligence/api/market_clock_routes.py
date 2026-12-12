@@ -127,9 +127,9 @@ def revoke_market_clock_anchor(
     )
     anchor = next(
         (
-            item for item in events
-            if item.event_type == _EVENT_TYPE
-            and (item.payload or {}).get("source_id") == source_id
+            item
+            for item in events
+            if item.event_type == _EVENT_TYPE and (item.payload or {}).get("source_id") == source_id
         ),
         None,
     )
@@ -153,9 +153,7 @@ def revoke_market_clock_anchor(
                     "reason": payload.reason,
                     "reviewer": reviewer,
                 },
-                idempotency_key=(
-                    f"video:{video_id}:market_clock_anchor_revoked:{source_id}"
-                ),
+                idempotency_key=(f"video:{video_id}:market_clock_anchor_revoked:{source_id}"),
             )
         )
         session.commit()

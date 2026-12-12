@@ -15,7 +15,9 @@ def upgrade() -> None:
         sa.Column("speaker_id", sa.String(length=256), primary_key=True),
         sa.Column("identity_status", sa.String(length=24), nullable=False),
         sa.Column("identity_basis", sa.String(length=64), nullable=False),
-        sa.Column("cross_video_link_allowed", sa.Boolean(), nullable=False, server_default=sa.false()),
+        sa.Column(
+            "cross_video_link_allowed", sa.Boolean(), nullable=False, server_default=sa.false()
+        ),
         sa.Column("display_name", sa.String(length=256)),
         sa.Column("creator_uri", sa.String(length=2048)),
         sa.Column("languages", sa.JSON(), nullable=False),
@@ -24,7 +26,9 @@ def upgrade() -> None:
         sa.Column("teaching_observations", sa.JSON(), nullable=False),
         sa.Column("teaching_style", sa.JSON(), nullable=False),
         sa.Column("profile_version", sa.Integer(), nullable=False, server_default="1"),
-        sa.Column("profile_status", sa.String(length=32), nullable=False, server_default="needs_review"),
+        sa.Column(
+            "profile_status", sa.String(length=32), nullable=False, server_default="needs_review"
+        ),
         sa.Column("safety", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -33,8 +37,15 @@ def upgrade() -> None:
     op.create_table(
         "speaker_turns",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("video_id", sa.Integer(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("speaker_id", sa.String(length=256), sa.ForeignKey("speaker_profiles.speaker_id"), nullable=False),
+        sa.Column(
+            "video_id", sa.Integer(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+        ),
+        sa.Column(
+            "speaker_id",
+            sa.String(length=256),
+            sa.ForeignKey("speaker_profiles.speaker_id"),
+            nullable=False,
+        ),
         sa.Column("turn_index", sa.Integer(), nullable=False),
         sa.Column("speaker_label", sa.String(length=128), nullable=False),
         sa.Column("start_ms", sa.Integer(), nullable=False),
@@ -51,8 +62,18 @@ def upgrade() -> None:
     op.create_table(
         "speaker_identity_evidence",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("speaker_id", sa.String(length=256), sa.ForeignKey("speaker_profiles.speaker_id"), nullable=False),
-        sa.Column("source_video_id", sa.Integer(), sa.ForeignKey("videos.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "speaker_id",
+            sa.String(length=256),
+            sa.ForeignKey("speaker_profiles.speaker_id"),
+            nullable=False,
+        ),
+        sa.Column(
+            "source_video_id",
+            sa.Integer(),
+            sa.ForeignKey("videos.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
         sa.Column("evidence_type", sa.String(length=48), nullable=False),
         sa.Column("value", sa.String(length=512), nullable=False),
         sa.Column("start_ms", sa.Integer()),
@@ -62,8 +83,12 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_speaker_identity_evidence_speaker", "speaker_identity_evidence", ["speaker_id"])
-    op.create_index("ix_speaker_identity_evidence_video", "speaker_identity_evidence", ["source_video_id"])
+    op.create_index(
+        "ix_speaker_identity_evidence_speaker", "speaker_identity_evidence", ["speaker_id"]
+    )
+    op.create_index(
+        "ix_speaker_identity_evidence_video", "speaker_identity_evidence", ["source_video_id"]
+    )
 
 
 def downgrade() -> None:

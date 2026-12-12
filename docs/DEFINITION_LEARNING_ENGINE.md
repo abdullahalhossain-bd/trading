@@ -44,9 +44,9 @@ Apply migrations with `alembic upgrade head`.
 
 ## Validation policy
 
-Validation examples must contain independently labelled boolean `detected` and `ground_truth` values. The engine reports TP, FP, TN, FN, precision, recall, specificity, and F1. A run passes only with at least 30 samples, at least 5 positive and 5 negative examples, precision >= 0.90, recall >= 0.80, and specificity >= 0.90.
+Validation examples must contain independently labelled boolean `detected` and `ground_truth` values. The engine reports TP, FP, TN, FN, precision, recall, specificity, and F1 globally and separately by timeframe and trend-context strata. A run passes globally only with at least 30 samples, at least 5 positive and 5 negative examples, precision >= 0.90, recall >= 0.80, and specificity >= 0.90. Human approval additionally requires every supplied timeframe and trend stratum to meet those sample and performance thresholds; unspecified context cannot qualify for approval.
 
-This API scores labels supplied from a held-out dataset; it does not manufacture ground truth. Timeframe and trend context should be stratified in the dataset. A passing run is still not approval: the reviewer endpoint requires the configured `X-Reviewer-Token`.
+This API scores labels supplied from a held-out dataset; it does not manufacture ground truth. Timeframe and trend context should be stratified in the dataset. Validation sample IDs must be unique. A passing run is still not approval: the reviewer endpoint requires the configured `X-Reviewer-Token` and a sufficiently populated timeframe/trend breakdown.
 
 ## API
 

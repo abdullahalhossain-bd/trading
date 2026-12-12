@@ -140,7 +140,7 @@ def extract_decision_observations(
             continue
         exception_for = (
             "CONTEXT_DEPENDENT_RULE"
-            if re.search(r"\\b(except|unless|only when|however|in this case)\\b", text, re.I)
+            if re.search(r"\b(except|unless|only when|however|in this case)\b", text, re.I)
             else None
         )
         stage = next(

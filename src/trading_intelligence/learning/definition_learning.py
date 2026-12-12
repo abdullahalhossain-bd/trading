@@ -165,6 +165,21 @@ def learn_definitions_from_analysis(
             "evidence": [(item["segment_index"], item["quote"]) for item in evidence_items],
         }
         definition_hash = _stable_hash(definition_payload)
+        source_speaker_ids: set[str] = set()
+        for evidence_item in evidence_items:
+            start_value = evidence_item["start_ms"]
+            end_value = evidence_item["end_ms"]
+            if isinstance(start_value, int) and isinstance(end_value, int):
+                matched_speaker = session.scalar(
+                    select(SpeakerTurn.speaker_id).where(
+                        SpeakerTurn.video_id == video_id,
+                        SpeakerTurn.start_ms <= end_value,
+                        SpeakerTurn.end_ms >= start_value,
+                    ).order_by(SpeakerTurn.start_ms).limit(1)
+                )
+                if matched_speaker:
+                    source_speaker_ids.add(matched_speaker)
+        source_speaker_id = next(iter(source_speaker_ids)) if len(source_speaker_ids) == 1 else None
         existing = session.scalar(
             select(DefinitionCandidate).where(
                 DefinitionCandidate.concept_key == concept_key,
@@ -183,6 +198,7 @@ def learn_definitions_from_analysis(
                 concept_key=concept_key,
                 version_number=latest + 1,
                 source_video_id=video_id,
+                source_speaker_id=source_speaker_id,
                 status="research_candidate",
                 summary=f"Evidence-derived candidate for {concept_key.upper()}; not yet verified.",
                 conditions=dimensions,

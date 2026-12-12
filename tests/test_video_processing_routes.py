@@ -300,11 +300,11 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 zone_id,
                 ZoneEvidenceReviewRequest(
                     decision="corrected",
-                    reviewer="human-reviewer",
                     rationale="The marked zone starts before the actual swing.",
                     correction={"corrected_kind": "demand", "note": "Use the later base."},
                 ),
-                session,
+                reviewer_identity="human-reviewer",
+                session=session,
             )
             assert result["original_evidence_preserved"] is True
             assert result["reanalysis_status"] == "pending"
@@ -321,7 +321,6 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 zone_id,
                 ZoneEvidenceReviewRequest(
                     decision="approved",
-                    reviewer="human-reviewer",
                     rationale="The original frame and final zone boundaries were checked.",
                 ),
                 session,
@@ -338,7 +337,8 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                         reviewer="human-reviewer",
                         rationale="Attempting to approve after a frame integrity change.",
                     ),
-                    session,
+                    reviewer_identity="human-reviewer",
+                    session=session,
                 )
             except Exception as exc:
                 assert getattr(exc, "status_code", None) == 409
@@ -346,3 +346,43 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 raise AssertionError("Approval must fail when the source frame hash changes.")
     finally:
         engine.dispose()
+
+
+
+def test_zone_reviewer_authentication_resolves_only_configured_identity(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from fastapi import HTTPException
+
+    import trading_intelligence.api.routes as api_routes
+
+    monkeypatch.setattr(
+        api_routes,
+        "get_settings",
+        lambda: SimpleNamespace(zone_review_api_keys={"secret-token": "reviewer-7"}),
+    )
+    assert api_routes.require_zone_reviewer("secret-token") == "reviewer-7"
+
+    for token in (None, "", "wrong-token"):
+        with pytest.raises(HTTPException) as error:
+            api_routes.require_zone_reviewer(token)
+        assert error.value.status_code == 401
+
+
+def test_zone_reviewer_authentication_fails_closed_without_credentials(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from fastapi import HTTPException
+
+    import trading_intelligence.api.routes as api_routes
+
+    monkeypatch.setattr(
+        api_routes,
+        "get_settings",
+        lambda: SimpleNamespace(zone_review_api_keys={}),
+    )
+    with pytest.raises(HTTPException) as error:
+        api_routes.require_zone_reviewer("any-token")
+    assert error.value.status_code == 503

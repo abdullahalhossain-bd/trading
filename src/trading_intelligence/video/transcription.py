@@ -57,6 +57,20 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         result.get("segments") or [], trading_terms=result.get("language") == "hi"
     )
     result["segments"] = segments
+    aligned_segments = sum(bool(segment.get("words")) for segment in segments)
+    word_count = sum(
+        len(segment.get("words") or [])
+        for segment in segments
+        if isinstance(segment.get("words"), list)
+    )
+    word_alignment_coverage = aligned_segments / len(segments) if segments else 0.0
+    result["word_alignment"] = {
+        "enabled": bool(result.get("word_timestamps")),
+        "segment_count": len(segments),
+        "aligned_segment_count": aligned_segments,
+        "word_count": word_count,
+        "segment_coverage": round(word_alignment_coverage, 4),
+    }
     warnings: list[str] = list(result.get("asr_warnings") or [])
     script_quality = analyze_script_quality(segments, result.get("language"))
     segment_diagnostics = diagnose_segments(segments)
@@ -98,6 +112,8 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
             previous_text = text
     if not segments:
         warnings.append("empty_transcript")
+    elif result.get("word_timestamps") and aligned_segments < len(segments):
+        warnings.append("incomplete_word_alignment")
     if invalid_timestamps:
         warnings.append("invalid_timestamps")
     if overlaps:
@@ -132,6 +148,9 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
+        "word_count": word_count,
+        "word_aligned_segment_count": aligned_segments,
+        "word_alignment_coverage": round(word_alignment_coverage, 4),
         "invalid_timestamp_count": invalid_timestamps,
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,

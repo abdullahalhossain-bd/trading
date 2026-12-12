@@ -208,6 +208,7 @@ def test_interpreter_resumes_completed_chunks_without_calling_ollama(tmp_path, m
     assert all(item["status"] == "completed" for item in second["chunk_results"])
     assert len(calls) == 2
 
+
 def test_interpreter_retries_only_failed_chunks_after_interruption(tmp_path, monkeypatch) -> None:
     import json
     import urllib.error
@@ -267,4 +268,3 @@ def test_interpreter_retries_only_failed_chunks_after_interruption(tmp_path, mon
     assert resumed["failed_chunk_count"] == 0
     assert resumed["resumed_chunk_count"] == 1
     assert len(calls) == 3
-

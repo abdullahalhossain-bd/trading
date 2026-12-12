@@ -56,24 +56,35 @@ def test_preserves_conflicting_rules_with_video_evidence():
 
 
 def test_distinguishes_aggressive_conservative_and_hybrid_styles():
-    assert reconstruct_decision_profile([
-        observation(execution_style="AGGRESSIVE")
-    ])["execution_style"] == "AGGRESSIVE"
-    assert reconstruct_decision_profile([
-        observation(execution_style="CONSERVATIVE")
-    ])["execution_style"] == "CONSERVATIVE"
-    assert reconstruct_decision_profile([
-        observation(execution_style="AGGRESSIVE"),
-        observation(video_id=2, execution_style="CONSERVATIVE"),
-    ])["execution_style"] == "HYBRID"
+    assert (
+        reconstruct_decision_profile([observation(execution_style="AGGRESSIVE")])["execution_style"]
+        == "AGGRESSIVE"
+    )
+    assert (
+        reconstruct_decision_profile([observation(execution_style="CONSERVATIVE")])[
+            "execution_style"
+        ]
+        == "CONSERVATIVE"
+    )
+    assert (
+        reconstruct_decision_profile(
+            [
+                observation(execution_style="AGGRESSIVE"),
+                observation(video_id=2, execution_style="CONSERVATIVE"),
+            ]
+        )["execution_style"]
+        == "HYBRID"
+    )
 
 
 def test_rejects_mixed_trader_profiles_and_invalid_timestamps():
     with pytest.raises(ValueError, match="one trader"):
-        reconstruct_decision_profile([
-            observation(),
-            observation(trader_id="another_trader"),
-        ])
+        reconstruct_decision_profile(
+            [
+                observation(),
+                observation(trader_id="another_trader"),
+            ]
+        )
     with pytest.raises(ValueError, match="timestamps"):
         reconstruct_decision_profile([observation(start_sec=20, end_sec=10)])
 
@@ -104,20 +115,24 @@ def test_extracts_only_explicit_decision_cues_from_timestamped_transcript():
 
 
 def test_preserves_take_and_reject_conflict_for_same_setup():
-    profile = reconstruct_decision_profile([
-        observation(decision="TAKE", start_sec=10),
-        observation(decision="REJECT", start_sec=20, end_sec=22, video_id=2),
-    ])
+    profile = reconstruct_decision_profile(
+        [
+            observation(decision="TAKE", start_sec=10),
+            observation(decision="REJECT", start_sec=20, end_sec=22, video_id=2),
+        ]
+    )
     assert profile["decision_paths"][0]["outcome"] == "CONFLICTING_DECISIONS"
     assert len(profile["decision_paths"][0]["sequence"]) == 2
 
 
 def test_keeps_context_specific_exceptions_with_quote_and_timestamp():
-    profile = reconstruct_decision_profile([
-        observation(
-            quote="I usually avoid news, except when trading the post-news liquidity sweep.",
-            exception_for="CONTEXT_DEPENDENT_RULE",
-        )
-    ])
+    profile = reconstruct_decision_profile(
+        [
+            observation(
+                quote="I usually avoid news, except when trading the post-news liquidity sweep.",
+                exception_for="CONTEXT_DEPENDENT_RULE",
+            )
+        ]
+    )
     assert profile["exceptions"][0]["applies_to"] == "CONTEXT_DEPENDENT_RULE"
     assert profile["exceptions"][0]["video_id"] == 1

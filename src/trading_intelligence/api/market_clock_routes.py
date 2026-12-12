@@ -117,6 +117,7 @@ def get_market_clock_calibration(
             "market_time_utc": (item.payload or {}).get("market_time_utc"),
             "source_id": (item.payload or {}).get("source_id"),
             "verified": (item.payload or {}).get("verified") is True,
+            "reviewer": (item.payload or {}).get("reviewer"),
         }
         for item in events
     ]

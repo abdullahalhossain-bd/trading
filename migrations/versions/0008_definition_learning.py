@@ -46,7 +46,7 @@ def upgrade() -> None:
         sa.Column("dimensions", sa.JSON(), nullable=False),
         sa.Column("chart_event_ids", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("definition_id", "segment_index", "evidence_kind", name="uq_definition_evidence_segment_kind"),
+        sa.UniqueConstraint("definition_id", "source_video_id", "segment_index", "evidence_kind", name="uq_definition_evidence_segment_kind"),
     )
     op.create_index("ix_definition_evidence_video_time", "definition_evidence", ["source_video_id", "start_ms"])
 

@@ -39,7 +39,11 @@ def enqueue_video_processing(
         or configured_attempts < 1
     ):
         raise ValueError("max_attempts must be a positive integer.")
-    if not isinstance(pipeline_version, str) or not pipeline_version.strip() or len(pipeline_version) > 64:
+    if (
+        not isinstance(pipeline_version, str)
+        or not pipeline_version.strip()
+        or len(pipeline_version) > 64
+    ):
         raise ValueError("pipeline_version must contain 1 to 64 characters.")
     key = video_job_idempotency_key(video_id, pipeline_version)
     existing = session.scalar(

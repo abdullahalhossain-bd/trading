@@ -53,7 +53,9 @@ def main() -> None:
                     inserted += repository.upsert_many(ticks)
             logger.info(
                 "tick stream connected=%s received=%d inserted=%d",
-                connection["connected"], received, inserted,
+                connection["connected"],
+                received,
+                inserted,
             )
             delay = args.interval
             if args.once:

@@ -31,12 +31,7 @@ def detect_inside_bar_compression(
     min_inside_bars: int = 2,
     max_atr_ratio: float = 0.75,
 ) -> CompressionSignal | None:
-    if (
-        atr <= 0
-        or min_inside_bars < 1
-        or end_index >= len(candles)
-        or end_index < min_inside_bars
-    ):
+    if atr <= 0 or min_inside_bars < 1 or end_index >= len(candles) or end_index < min_inside_bars:
         return None
     # Search each possible mother bar backwards; all following bars must be inside it.
     for mother_idx in range(end_index - min_inside_bars, -1, -1):

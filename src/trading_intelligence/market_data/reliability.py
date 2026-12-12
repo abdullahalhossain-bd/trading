@@ -3,41 +3,31 @@
 All timestamps are normalized to UTC. Session calendars are injected by callers:
 the module deliberately does not assume that every broker/symbol trades 24/7.
 """
-
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import median
 
 TIMEFRAME_SECONDS: dict[str, int] = {
-    "M1": 60,
-    "M2": 120,
-    "M3": 180,
-    "M4": 240,
-    "M5": 300,
-    "M6": 360,
-    "M10": 600,
-    "M12": 720,
-    "M15": 900,
-    "M20": 1200,
-    "M30": 1800,
-    "H1": 3600,
-    "H2": 7200,
-    "H3": 10800,
-    "H4": 14400,
-    "H6": 21600,
-    "H8": 28800,
-    "H12": 43200,
-    "D1": 86400,
-    "W1": 604800,
+    "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,
+    "M6": 360, "M10": 600, "M12": 720, "M15": 900, "M20": 1200,
+    "M30": 1800, "H1": 3600, "H2": 7200, "H3": 10800, "H4": 14400,
+    "H6": 21600, "H8": 28800, "H12": 43200, "D1": 86400, "W1": 604800,
 }
 
 
 def _utc(value: datetime | str) -> datetime:
     parsed = (
-        datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if isinstance(value, str)
+        else value
     )
     if parsed.tzinfo is None:
         raise ValueError("Candle timestamps must be timezone-aware.")
@@ -105,20 +95,15 @@ def validate_candles(
                     missing.append(candidate.isoformat())
                 cursor = candidate
             if missing:
-                gaps.append(
-                    {
-                        "from": previous.isoformat(),
-                        "to": current.isoformat(),
-                        "missing_timestamps": missing,
-                        "missing_count": len(missing),
-                    }
-                )
+                gaps.append({
+                    "from": previous.isoformat(),
+                    "to": current.isoformat(),
+                    "missing_timestamps": missing,
+                    "missing_count": len(missing),
+                })
     received = len(candles)
-    valid = (
-        received
-        - len(invalid_ohlc)
-        - len(invalid_timestamps)
-        - sum(count - 1 for count in counts.values() if count > 1)
+    valid = received - len(invalid_ohlc) - len(invalid_timestamps) - sum(
+        count - 1 for count in counts.values() if count > 1
     )
     return {
         "timeframe": key,
@@ -127,8 +112,7 @@ def validate_candles(
         "valid_unique_count": max(0, valid),
         "coverage_ratio": (
             round(min(1.0, len(unique_sorted) / requested_count), 6)
-            if requested_count and requested_count > 0
-            else None
+            if requested_count and requested_count > 0 else None
         ),
         "first_timestamp": unique_sorted[0].isoformat() if unique_sorted else None,
         "last_timestamp": unique_sorted[-1].isoformat() if unique_sorted else None,
@@ -139,10 +123,7 @@ def validate_candles(
         "gaps": gaps,
         "missing_candle_count": sum(int(gap["missing_count"]) for gap in gaps),
         "status": (
-            "valid"
-            if received
-            and not invalid_ohlc
-            and not invalid_timestamps
+            "valid" if received and not invalid_ohlc and not invalid_timestamps
             and not duplicates
             and not gaps
             and (requested_count is None or received >= requested_count)
@@ -161,15 +142,12 @@ def recoverable_ranges(
     if key not in TIMEFRAME_SECONDS:
         raise ValueError(f"Unsupported timeframe: {timeframe}")
     from datetime import timedelta
-
     interval = timedelta(seconds=TIMEFRAME_SECONDS[key])
-    missing = sorted(
-        {
-            _utc(value)
-            for gap in gaps
-            for value in gap.get("missing_timestamps", [])  # type: ignore[union-attr]
-        }
-    )
+    missing = sorted({
+        _utc(value)
+        for gap in gaps
+        for value in gap.get("missing_timestamps", [])  # type: ignore[union-attr]
+    })
     if not missing:
         return []
     ranges: list[tuple[datetime, datetime]] = []
@@ -213,10 +191,8 @@ def compare_candles(
     """Compare two feeds by exact UTC candle open time and OHLC price tolerance."""
     if tolerance < 0:
         raise ValueError("tolerance cannot be negative.")
-
     def index(items: Sequence[Mapping[str, object]]) -> dict[datetime, Mapping[str, object]]:
         return {_timestamp(item): item for item in items}
-
     a, b = index(left), index(right)
     shared = sorted(a.keys() & b.keys())
     fields = ("open", "high", "low", "close")
@@ -224,17 +200,16 @@ def compare_candles(
     breaches = 0
     for stamp in shared:
         differences = {
-            field: abs(float(a[stamp][field]) - float(b[stamp][field])) for field in fields
+            field: abs(float(a[stamp][field]) - float(b[stamp][field]))
+            for field in fields
         }
         exceeded = any(value > tolerance for value in differences.values())
         breaches += int(exceeded)
-        comparisons.append(
-            {
-                "timestamp": stamp.isoformat(),
-                "absolute_differences": differences,
-                "within_tolerance": not exceeded,
-            }
-        )
+        comparisons.append({
+            "timestamp": stamp.isoformat(),
+            "absolute_differences": differences,
+            "within_tolerance": not exceeded,
+        })
     return {
         "matched_count": len(shared),
         "left_only_count": len(a.keys() - b.keys()),
@@ -259,7 +234,9 @@ def map_video_time(
     if not points[0][0] <= video_ms <= points[-1][0]:
         raise ValueError("Video timestamp is outside the verified anchor range.")
     slopes = [
-        (y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(points) for x2, y2 in points[i + 1 :]
+        (y2 - y1) / (x2 - x1)
+        for i, (x1, y1) in enumerate(points)
+        for x2, y2 in points[i + 1:]
     ]
     slope = median(slopes)
     intercept = median([y - slope * x for x, y in points])

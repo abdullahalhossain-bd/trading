@@ -28,7 +28,9 @@ def test_mapping_links_existing_bos_to_its_source_pivot_without_reclassification
     analysis = analyze_market_structure(candles, left_bars=1, right_bars=1)
     original_breaks = [dict(event) for event in analysis["structure_breaks"]]
 
-    mapped = build_market_structure_map(candles, analysis["pivots"], analysis["structure_breaks"])
+    mapped = build_market_structure_map(
+        candles, analysis["pivots"], analysis["structure_breaks"]
+    )
 
     assert mapped["bos_detection_modified"] is False
     assert analysis["structure_breaks"] == original_breaks
@@ -42,16 +44,18 @@ def test_mapping_links_existing_bos_to_its_source_pivot_without_reclassification
         assert link["broken_level"] == event.get("broken_level")
         if event.get("pivot_index") is not None:
             assert link["source_pivot_id"] == (
-                f"pivot:high:{event['pivot_index']}"
+                f'pivot:high:{event["pivot_index"]}'
                 if event["direction"] == "bullish"
-                else f"pivot:low:{event['pivot_index']}"
+                else f'pivot:low:{event["pivot_index"]}'
             )
 
 
 def test_mapping_keeps_pivot_extreme_time_separate_from_confirmation_time():
     candles = _candles()
     analysis = analyze_market_structure(candles, left_bars=1, right_bars=1)
-    mapped = build_market_structure_map(candles, analysis["pivots"], analysis["structure_breaks"])
+    mapped = build_market_structure_map(
+        candles, analysis["pivots"], analysis["structure_breaks"]
+    )
     pivot_node = next(node for node in mapped["nodes"] if node["node_type"] == "swing_pivot")
 
     assert pivot_node["timestamp"] != pivot_node["available_at_timestamp"]
@@ -61,9 +65,13 @@ def test_mapping_keeps_pivot_extreme_time_separate_from_confirmation_time():
 def test_mapping_creates_ordered_swing_legs_and_chronological_nodes():
     candles = _candles()
     analysis = analyze_market_structure(candles, left_bars=1, right_bars=1)
-    mapped = build_market_structure_map(candles, analysis["pivots"], analysis["structure_breaks"])
+    mapped = build_market_structure_map(
+        candles, analysis["pivots"], analysis["structure_breaks"]
+    )
 
     indices = [node["index"] for node in mapped["nodes"]]
     assert indices == sorted(indices)
-    assert mapped["summary"]["swing_leg_count"] == max(0, len(analysis["pivots"]) - 1)
+    assert mapped["summary"]["swing_leg_count"] == max(
+        0, len(analysis["pivots"]) - 1
+    )
     assert all(leg["from_index"] < leg["to_index"] for leg in mapped["swing_legs"])

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -48,6 +49,10 @@ class VideoSourceRead(ORMModel):
     metadata_json: dict
     created_at: datetime
     updated_at: datetime
+
+
+class VideoURLIngestRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=2048)
 
 
 class VideoCreate(BaseModel):
@@ -149,6 +154,18 @@ class StrategyVersionRead(ORMModel):
     evidence_summary: dict
     created_at: datetime
     updated_at: datetime
+
+
+class StrategyVersionReview(BaseModel):
+    decision: Literal["approved", "rejected", "revoked"]
+    reviewer: str = Field(min_length=1, max_length=160)
+    rationale: str = Field(min_length=8, max_length=4000)
+
+
+class ZoneEvidenceReviewRequest(BaseModel):
+    decision: Literal["approved", "rejected", "corrected"]
+    rationale: str = Field(min_length=8, max_length=4000)
+    correction: dict = Field(default_factory=dict)
 
 
 class VideoEventCreate(BaseModel):

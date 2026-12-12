@@ -17,8 +17,10 @@ from trading_intelligence.database.models.video_worker_slot import VideoWorkerSl
 PIPELINE_VERSION = "video-pipeline-v1"
 
 
+
 def video_job_idempotency_key(video_id: int, pipeline_version: str = PIPELINE_VERSION) -> str:
     return f"video:{video_id}:pipeline:{pipeline_version}"
+
 
 
 def enqueue_video_processing(
@@ -97,6 +99,7 @@ def enqueue_video_processing(
         return existing, False
 
 
+
 def _eligible_job_clause(now: datetime):
     return or_(
         and_(
@@ -111,6 +114,7 @@ def _eligible_job_clause(now: datetime):
     )
 
 
+
 def claim_next_video_job(
     session: Session,
     worker_id: str,
@@ -122,11 +126,7 @@ def claim_next_video_job(
     """Atomically claim one queued or expired-lease job across worker processes."""
     if not isinstance(worker_id, str) or not worker_id or len(worker_id) > 128:
         raise ValueError("worker_id must contain 1 to 128 characters.")
-    if (
-        isinstance(lease_seconds, bool)
-        or not isinstance(lease_seconds, int)
-        or lease_seconds < 5
-    ):
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds < 5:
         raise ValueError("lease_seconds must be an integer of at least 5.")
     current = now or datetime.now(UTC)
     max_slots = (
@@ -134,11 +134,7 @@ def claim_next_video_job(
         if max_concurrent_jobs is None
         else max_concurrent_jobs
     )
-    if (
-        isinstance(max_slots, bool)
-        or not isinstance(max_slots, int)
-        or not 1 <= max_slots <= 4
-    ):
+    if isinstance(max_slots, bool) or not isinstance(max_slots, int) or not 1 <= max_slots <= 4:
         raise ValueError("max_concurrent_jobs must be an integer between 1 and 4.")
 
     try:
@@ -225,6 +221,7 @@ def claim_next_video_job(
     return session.get(VideoProcessingJob, job_id)
 
 
+
 def heartbeat_video_job(
     session: Session,
     job_id: int,
@@ -258,6 +255,7 @@ def heartbeat_video_job(
     return result.rowcount == 1 and slot_result.rowcount == 1
 
 
+
 def retry_delay_seconds(
     attempts: int,
     *,
@@ -275,6 +273,7 @@ def retry_delay_seconds(
     delay = min(max_seconds, base_seconds * (2 ** (attempts - 1)))
     jitter = random.random() if random_value is None else random_value
     return delay + max(0.0, min(1.0, jitter)) * min(30, base_seconds)
+
 
 
 def complete_video_job(
@@ -311,6 +310,7 @@ def complete_video_job(
         )
     session.commit()
     return result.rowcount == 1
+
 
 
 def fail_video_job(

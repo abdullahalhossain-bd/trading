@@ -36,7 +36,7 @@ def test_inverse_correlation_bullish_smt():
     )
     events = detect_smt_divergence(
         primary, reference, primary_symbol="EURUSD",
-        reference_symbol="DXY", correlation="INVERSE"
+        reference_symbol="DXY", correlation="INVERSE", left_bars=1, right_bars=1
     )
     assert any(event.direction == "BULLISH_SMT" for event in events)
 

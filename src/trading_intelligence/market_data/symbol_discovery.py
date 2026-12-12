@@ -24,20 +24,24 @@ def discover_symbols(mt5: Any, query: str, *, limit: int = 100) -> list[dict[str
         if not name or normalized not in name.upper() or name in seen:
             continue
         seen.add(name)
-        matches.append({
-            "name": name,
-            "description": str(getattr(item, "description", "") or ""),
-            "path": str(getattr(item, "path", "") or ""),
-            "currency_base": str(getattr(item, "currency_base", "") or ""),
-            "currency_profit": str(getattr(item, "currency_profit", "") or ""),
-            "digits": int(getattr(item, "digits", 0) or 0),
-            "point": float(getattr(item, "point", 0.0) or 0.0),
-            "trade_mode": int(getattr(item, "trade_mode", 0) or 0),
-            "visible": bool(getattr(item, "visible", False)),
-            "trade_contract_size": float(getattr(item, "trade_contract_size", 0.0) or 0.0),
-            "volume_min": float(getattr(item, "volume_min", 0.0) or 0.0),
-            "volume_max": float(getattr(item, "volume_max", 0.0) or 0.0),
-            "volume_step": float(getattr(item, "volume_step", 0.0) or 0.0),
-        })
+        matches.append(
+            {
+                "name": name,
+                "description": str(getattr(item, "description", "") or ""),
+                "path": str(getattr(item, "path", "") or ""),
+                "currency_base": str(getattr(item, "currency_base", "") or ""),
+                "currency_profit": str(getattr(item, "currency_profit", "") or ""),
+                "digits": int(getattr(item, "digits", 0) or 0),
+                "point": float(getattr(item, "point", 0.0) or 0.0),
+                "trade_mode": int(getattr(item, "trade_mode", 0) or 0),
+                "visible": bool(getattr(item, "visible", False)),
+                "trade_contract_size": float(
+                    getattr(item, "trade_contract_size", 0.0) or 0.0
+                ),
+                "volume_min": float(getattr(item, "volume_min", 0.0) or 0.0),
+                "volume_max": float(getattr(item, "volume_max", 0.0) or 0.0),
+                "volume_step": float(getattr(item, "volume_step", 0.0) or 0.0),
+            }
+        )
     matches.sort(key=lambda row: (row["name"].upper() != normalized, row["name"].upper()))
     return matches[:limit]

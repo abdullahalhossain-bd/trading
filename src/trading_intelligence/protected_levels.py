@@ -168,9 +168,14 @@ def analyze_protected_levels(
             swing_index, swing_price = active_swing_high
             if swing_index not in broken_high_indices and close > swing_price:
                 leg_start = swing_index
-                origin_index = min(
-                    range(leg_start, index + 1),
-                    key=lambda item: float(candles[item]["low"]),
+                origin_index = (
+                    active_swing_low[0]
+                    if active_swing_low is not None
+                    and active_swing_low[0] < swing_index
+                    else min(
+                        range(leg_start, index + 1),
+                        key=lambda item: float(candles[item]["low"]),
+                    )
                 )
                 protected_low = ProtectedLevel(
                     kind="PROTECTED_LOW",
@@ -202,9 +207,14 @@ def analyze_protected_levels(
             swing_index, swing_price = active_swing_low
             if swing_index not in broken_low_indices and close < swing_price:
                 leg_start = swing_index
-                origin_index = max(
-                    range(leg_start, index + 1),
-                    key=lambda item: float(candles[item]["high"]),
+                origin_index = (
+                    active_swing_high[0]
+                    if active_swing_high is not None
+                    and active_swing_high[0] < swing_index
+                    else max(
+                        range(leg_start, index + 1),
+                        key=lambda item: float(candles[item]["high"]),
+                    )
                 )
                 protected_high = ProtectedLevel(
                     kind="PROTECTED_HIGH",

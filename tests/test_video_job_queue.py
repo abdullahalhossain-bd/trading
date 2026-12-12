@@ -325,3 +325,44 @@ def test_configured_two_worker_slots_allow_two_distinct_jobs(tmp_path):
         assert {first.id, second.id} == expected_ids
     finally:
         engine.dispose()
+
+
+
+def test_retry_delay_rejects_non_integer_and_non_positive_limits():
+    import pytest
+
+    from trading_intelligence.video.job_queue import retry_delay_seconds
+
+    for kwargs in (
+        {"attempts": True},
+        {"attempts": 1.5},
+        {"attempts": 1, "base_seconds": 0},
+        {"attempts": 1, "base_seconds": 1.5},
+        {"attempts": 1, "max_seconds": -1},
+        {"attempts": 1, "max_seconds": True},
+    ):
+        with pytest.raises(ValueError):
+            retry_delay_seconds(**kwargs)
+
+
+def test_claim_rejects_invalid_worker_and_lease_limits():
+    import pytest
+
+    engine = _database()
+    try:
+        for worker_id, lease_seconds, max_concurrent_jobs in (
+            (True, 30, 1),
+            ("worker", 5.5, 1),
+            ("worker", 30, 1.5),
+            ("worker", 30, True),
+        ):
+            with Session(engine) as session:
+                with pytest.raises(ValueError):
+                    claim_next_video_job(
+                        session,
+                        worker_id,
+                        lease_seconds=lease_seconds,
+                        max_concurrent_jobs=max_concurrent_jobs,
+                    )
+    finally:
+        engine.dispose()

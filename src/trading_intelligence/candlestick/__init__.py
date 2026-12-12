@@ -13,12 +13,17 @@ from .mss_confirmation import confirm_mss_with_candlestick_displacement
 from .sweep_rejection import SweepRejectionSignal, detect_sweep_rejection
 
 __all__ = [
-    "Candle", "CandlestickConfirmationResult", "CompressionSignal",
-    "DisplacementSignal", "EngulfingSignal", "SweepRejectionSignal",
+    "Candle",
+    "CandlestickConfirmationResult",
+    "CompressionSignal",
+    "DisplacementSignal",
+    "EngulfingSignal",
+    "SweepRejectionSignal",
     "compute_atr",
     "confirm_mss_with_candlestick_displacement",
     "detect_displacement",
     "detect_engulfing",
-    "detect_inside_bar_compression", "detect_sweep_rejection",
+    "detect_inside_bar_compression",
+    "detect_sweep_rejection",
     "evaluate_candlestick_confirmations",
 ]

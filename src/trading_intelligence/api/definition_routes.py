@@ -252,6 +252,7 @@ def _candidate_dict(item: DefinitionCandidate) -> dict:
         "dimensions": item.dimensions,
         "evidence_count": item.evidence_count,
         "confidence": item.confidence,
+        "confidence_semantics": "heuristic evidence coverage; not a calibrated probability",
         "definition_hash": item.definition_hash,
         "created_at": item.created_at.isoformat() if item.created_at else None,
         "updated_at": item.updated_at.isoformat() if item.updated_at else None,

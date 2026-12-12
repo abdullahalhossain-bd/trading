@@ -193,6 +193,18 @@ def approve_definition_candidate(
                 "represented timeframe and trend-context strata."
             ),
         )
+    if candidate.concept_key == "bos":
+        required_dimensions = {
+            "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context"
+        }
+        missing_dimensions = [
+            key for key in sorted(required_dimensions) if not candidate.dimensions.get(key)
+        ]
+        if missing_dimensions:
+            raise HTTPException(
+                status_code=409,
+                detail="BOS definition is missing required dimensions: " + ", ".join(missing_dimensions),
+            )
     candidate.status = "approved"
     approval = DefinitionApproval(
         definition_id=definition_id,

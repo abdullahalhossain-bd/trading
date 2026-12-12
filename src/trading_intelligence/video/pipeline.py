@@ -193,6 +193,7 @@ STAGES = [
     "multimodal_chunks",
     "build_observation_ledger",
     "strategy_research",
+    "learning_orchestration",
 ]
 
 
@@ -1954,6 +1955,182 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             strategy_result = previous_result
         completed.append("strategy_research")
 
+        # Tenth stage: run evidence-first learning only when market time, chart
+        # identity and an independent broker candle source are all available.
+        learning_result: dict[str, Any] = {
+            "status": "blocked",
+            "reason": "verified_market_context_required",
+            "live_execution_enabled": False,
+        }
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            learning_metadata = dict(video.metadata_json or {})
+            transcription_meta = dict(learning_metadata.get("transcription") or {})
+            transcript_relative = transcription_meta.get("transcript_path")
+            transcript_path = (
+                (storage.root / transcript_relative).resolve()
+                if isinstance(transcript_relative, str)
+                else None
+            )
+            market_mapping = (
+                learning_metadata.get("market_time_mapping")
+                or ledger_data.get("market_time_mapping")
+                or {}
+            )
+            symbol, timeframe, _scale_signature = _zone_memory_context(video_id)
+
+        transcript_sha = None
+        transcript_segments: list[dict[str, Any]] = []
+        if (
+            transcript_path is not None
+            and storage.root in transcript_path.parents
+            and transcript_path.is_file()
+        ):
+            transcript_records = collect_artifact_records(storage.root, [transcript_path])
+            transcript_sha = transcript_records[0]["sha256"]
+            transcript_document = json.loads(transcript_path.read_text(encoding="utf-8"))
+            raw_segments = transcript_document.get("segments", [])
+            if isinstance(raw_segments, list):
+                transcript_segments = [
+                    {
+                        "start_sec": item.get("start_sec", item.get("start", 0.0)),
+                        "end_sec": item.get("end_sec", item.get("end", item.get("start_sec", 0.0))),
+                        "text": item.get("text", ""),
+                    }
+                    for item in raw_segments
+                    if isinstance(item, dict) and isinstance(item.get("text"), str)
+                ]
+
+        market_times = [
+            _market_timestamp_iso(record.get("market_time_utc"))
+            for record in ledger_data.get("records", [])
+            if isinstance(record, dict) and record.get("market_time_utc") is not None
+        ]
+        market_times = [value for value in market_times if value is not None]
+        mapping_verified = (
+            isinstance(market_mapping, dict)
+            and market_mapping.get("market_time_verified") is True
+            and market_mapping.get("status") in {"verified", "calibrated"}
+        )
+        learning_inputs_ready = bool(
+            mapping_verified
+            and symbol
+            and timeframe
+            and transcript_sha
+            and transcript_segments
+            and market_times
+        )
+        learning_fingerprint = fingerprint_for(
+            "learning-orchestration",
+            {
+                "pipeline_version": pipeline_version,
+                "ledger_sha256": ledger_records[0]["sha256"],
+                "transcript_sha256": transcript_sha,
+                "market_mapping": market_mapping,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "learning_version": "evidence-first-video-learning-v1",
+            },
+        )
+        learning_should_execute = True
+        learning_previous: dict[str, Any] = {}
+        if job_id is not None:
+            with factory() as stage_session:
+                learning_should_execute, learning_previous = begin_stage(
+                    stage_session,
+                    job_id,
+                    "learning_orchestration",
+                    learning_fingerprint,
+                    storage.root,
+                )
+
+        learning_path = (
+            storage.root / "processed" / f"video_{video_id}" / "learning_orchestration.json"
+        )
+        if not learning_should_execute:
+            learning_result = learning_previous
+        elif not learning_inputs_ready:
+            learning_result = {
+                "status": "blocked",
+                "reason": "requires_verified_market_clock_symbol_timeframe_transcript_and_market_timestamps",
+                "market_time_verified": bool(mapping_verified),
+                "symbol_available": bool(symbol),
+                "timeframe_available": bool(timeframe),
+                "transcript_available": bool(transcript_sha and transcript_segments),
+                "market_timestamps_available": bool(market_times),
+                "live_execution_enabled": False,
+            }
+            write_json_atomic(learning_path, learning_result)
+            finish_stage(
+                "learning_orchestration",
+                learning_fingerprint,
+                [learning_path],
+                result_json=learning_result,
+                stage_status="partial",
+            )
+        else:
+            from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
+            from trading_intelligence.learning_orchestrator import run_full_video_learning_pipeline
+
+            provider = MetaTrader5HistoricalCandleProvider()
+            try:
+                parsed_times = [
+                    datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    for value in market_times
+                ]
+                candles = provider.fetch_candles(
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    start_utc=min(parsed_times),
+                    end_utc=max(parsed_times),
+                )
+            finally:
+                provider.close()
+            normalized_candles = [
+                {
+                    **item,
+                    "timestamp": item.get("timestamp", item.get("open_time")),
+                }
+                for item in candles
+                if isinstance(item, dict)
+            ]
+            if not normalized_candles:
+                learning_result = {
+                    "status": "blocked",
+                    "reason": "broker_returned_no_historical_candles",
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    "live_execution_enabled": False,
+                }
+            else:
+                learning_output = run_full_video_learning_pipeline(
+                    video_id=video_id,
+                    speaker_id=str(learning_metadata.get("speaker_id") or f"unknown_video_{video_id}"),
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    transcript_segments=transcript_segments,
+                    market_candles=normalized_candles,
+                    frame_events=[],
+                    output_json_path=learning_path,
+                )
+                learning_result = {
+                    "status": "completed_needs_review",
+                    "summary": learning_output["summary"],
+                    "live_execution_enabled": False,
+                    "market_data_source": "configured_mt5_historical_provider",
+                }
+            write_json_atomic(learning_path, learning_result)
+            finish_stage(
+                "learning_orchestration",
+                learning_fingerprint,
+                [learning_path],
+                result_json=learning_result,
+                stage_status="completed" if learning_result["status"] == "completed_needs_review" else "partial",
+            )
+        completed.append("learning_orchestration")
+
         finished_at = datetime.now(UTC)
         with factory() as session:
             video = session.get(Video, video_id)
@@ -1981,6 +2158,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "status": "research_only",
                 **strategy_result,
             }
+            metadata["learning_orchestration"] = learning_result
             qwen_quality = dict(metadata.get("qwen_transcript_intelligence") or {})
             transcript_coverage_incomplete = qwen_quality.get("status") in {
                 "partial",
@@ -2036,6 +2214,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "finished_at": finished_at.isoformat(),
                 "next_required": [
                     "review_strategy_research_candidates",
+                    "review_learning_orchestration_candidates",
                     "establish_verified_chart_market_time_and_timezone",
                     "reconcile_chart_candles_against_MT5_history",
                     "validate_strategy_rules_before_backtesting",

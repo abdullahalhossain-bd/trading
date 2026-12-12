@@ -52,7 +52,7 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 
 - `GET /api/v1/definitions/concepts` — concept registry and required learning dimensions.
 - `GET /api/v1/definitions` — filter candidates by concept, source video, and status.
-- `GET /api/v1/definitions/{id}` — candidate, examples, and validation history.
+- `GET /api/v1/definitions/{id}` — candidate, source evidence, examples, and validation history.
 - `GET /api/v1/definitions/{id}/evidence` — verbatim source quotes, timestamps, speaker IDs, and visual event anchors.
 - `GET /api/v1/definitions/{id}/examples` — examples and labels.
 - `GET /api/v1/definitions/{id}/versions` — candidate versions from the same source video.
@@ -66,5 +66,5 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 
 - The first extractor is conservative rule-based transcript triage, not a claim of full semantic understanding. It deliberately ignores concept-only mentions and examines adjacent ASR segments to recover split explanations. The candidate confidence field is a heuristic evidence-coverage score, not a calibrated probability.
 - Nearby viewport-shift events are only temporal anchors. Chart frames are not yet automatically adjudicated as positive/negative ground truth by this layer. Human-labelled, real chart datasets are required for meaningful performance claims.
-- The approval registry is separate from the live market-structure detector. Detector consumption must remain gated until a dedicated integration has shadow-tested approved definitions against the existing detector.
+- Approved BOS definitions can be run in per-analysis shadow mode or explicitly applied to a single market-structure API request. Only approved definitions with an unambiguous wick/close rule and matching timeframe/trend context are accepted. The default detector remains candle-close based and is not globally changed by learning.
 - No accuracy percentage is claimed until representative unseen TradingView/MT5 chart data has been evaluated.

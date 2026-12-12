@@ -87,6 +87,7 @@ def test_definition_approval_requires_authenticated_human_and_passed_validation(
             session,
         )
         assert validation["status"] == "passed"
+        assert len(validation["dataset_sha256"]) == 64
         approval = approve_definition_candidate(
             definition_id,
             DefinitionApprovalInput(notes="held-out validation reviewed"),

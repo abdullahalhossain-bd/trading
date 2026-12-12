@@ -29,7 +29,7 @@ CONCEPT_ALIASES: dict[str, tuple[str, ...]] = {
 }
 CONCEPT_DIMENSIONS: dict[str, tuple[str, ...]] = {
     key: (
-        "swing_reference", "break_basis", "timeframe", "trend_context",
+        "swing_reference", "break_direction", "break_basis", "timeframe", "trend_context",
         "candle_confirmation", "exceptions", "multi_timeframe_context",
     )
     for key in CONCEPT_ALIASES
@@ -67,6 +67,10 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["break_basis"] = "candle_close"
     elif has_wick:
         dimensions["break_basis"] = "wick"
+    if re.search(r"\b(above|over|higher than|breaks above)\b", lower):
+        dimensions["break_direction"] = "upward"
+    elif re.search(r"\b(below|under|lower than|breaks below)\b", lower):
+        dimensions["break_direction"] = "downward"
     swing = re.search(r"\b(swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
     if swing:
         dimensions["swing_reference"] = swing.group(1)

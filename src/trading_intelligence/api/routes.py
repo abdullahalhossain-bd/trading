@@ -338,7 +338,7 @@ def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -
             record["review_status"] = {
                 "approved": "human_approved",
                 "rejected": "human_rejected",
-                "corrected": "correction_submitted_needs_reanalysis",
+                "corrected": "correction_reanalysis_queued",
             }.get(decision, "pending_review")
     return document
 

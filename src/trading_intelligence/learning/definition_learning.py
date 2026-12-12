@@ -143,7 +143,9 @@ def learn_definitions_from_analysis(
     session: Session, *, video_id: int, analysis_document: dict[str, Any]
 ) -> dict[str, Any]:
     """Persist one immutable candidate version per concept and source video."""
-    segments = analysis_document.get("segments")
+    segments = analysis_document.get("segments", [])
+    if segments is None:
+        segments = []
     if not isinstance(segments, list):
         raise ValueError("Transcript analysis segments must be a list.")
     observations = extract_definition_observations(segments, video_id=video_id)

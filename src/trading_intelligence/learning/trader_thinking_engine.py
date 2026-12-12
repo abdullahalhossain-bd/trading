@@ -71,6 +71,7 @@ def _validate(observations: list[DecisionObservation]) -> None:
         if item.exception_for is not None and not item.exception_for.strip():
             raise ValueError(f"observations[{index}].exception_for must be non-empty")
 
+
 _STAGE_PATTERNS = {
     "MARKET_CONTEXT": re.compile(r"\b(context|daily bias|higher timeframe|htf)\b", re.I),
     "BIAS": re.compile(r"\b(bullish bias|bearish bias|directional bias|market bias)\b", re.I),

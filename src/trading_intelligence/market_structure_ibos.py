@@ -26,16 +26,19 @@ def _find_confirmed_pivots(
                     "kind": "HIGH",
                 }
             )
-        if low == min(item["low"] for item in window) and sum(
-            item["low"] == low for item in window
-        ) == 1:
-            pivots.append({
-                "index": index,
-                "confirmed_at_index": index + right,
-                "timestamp": candles[index]["timestamp"],
-                "price": low,
-                "kind": "LOW",
-            })
+        if (
+            low == min(item["low"] for item in window)
+            and sum(item["low"] == low for item in window) == 1
+        ):
+            pivots.append(
+                {
+                    "index": index,
+                    "confirmed_at_index": index + right,
+                    "timestamp": candles[index]["timestamp"],
+                    "price": low,
+                    "kind": "LOW",
+                }
+            )
     return sorted(pivots, key=lambda pivot: (pivot["confirmed_at_index"], pivot["index"]))
 
 

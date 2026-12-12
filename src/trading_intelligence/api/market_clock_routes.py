@@ -20,7 +20,7 @@ _EVENT_TYPE = "market_clock_anchor_verified"
 class MarketClockAnchorInput(BaseModel):
     video_timestamp_ms: int = Field(ge=0)
     market_time_utc: str = Field(min_length=20, max_length=64)
-    source_id: str = Field(min_length=1, max_length=256)
+    source_id: str = Field(min_length=1, max_length=200)
 
 
 class MarketClockAnchorBatch(BaseModel):

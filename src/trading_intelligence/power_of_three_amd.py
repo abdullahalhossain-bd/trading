@@ -73,8 +73,9 @@ def detect_po3_amd(
     the semantic meaning of a session must be supplied by the caller.
     """
     for name, value in (("accum_bars", accum_bars), ("max_lookahead_bars", max_lookahead_bars)):
-        if type(value) is not int or value < 2:
-            raise ValueError(f"{name} must be an integer >= 2")
+        minimum = 1 if name == "max_lookahead_bars" else 2
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
     if isinstance(max_accum_range_pct, bool):
         raise ValueError("max_accum_range_pct must be a finite non-negative number")
     try:

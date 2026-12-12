@@ -90,9 +90,7 @@ def _validate_fvgs(fvgs: list[FVGZone], candle_count: int | None = None) -> None
             raise ValueError("FVG bounds must be finite and gap_high must exceed gap_low")
 
 
-def detect_fvgs(
-    candles: list[dict[str, Any]], *, min_gap_size: float = 0.0
-) -> list[FVGZone]:
+def detect_fvgs(candles: list[dict[str, Any]], *, min_gap_size: float = 0.0) -> list[FVGZone]:
     """Detect three-candle FVGs; the middle candle must agree with gap direction."""
     normalized = _validate_candles(candles)
     if isinstance(min_gap_size, bool):
@@ -109,20 +107,10 @@ def detect_fvgs(
         first = normalized[index - 2]
         middle = normalized[index - 1]
         current = normalized[index]
-        if (
-            current["low"] - first["high"] > threshold
-            and middle["close"] > middle["open"]
-        ):
-            fvgs.append(
-                FVGZone(index, "BULLISH_FVG", first["high"], current["low"])
-            )
-        elif (
-            first["low"] - current["high"] > threshold
-            and middle["close"] < middle["open"]
-        ):
-            fvgs.append(
-                FVGZone(index, "BEARISH_FVG", current["high"], first["low"])
-            )
+        if current["low"] - first["high"] > threshold and middle["close"] > middle["open"]:
+            fvgs.append(FVGZone(index, "BULLISH_FVG", first["high"], current["low"]))
+        elif first["low"] - current["high"] > threshold and middle["close"] < middle["open"]:
+            fvgs.append(FVGZone(index, "BEARISH_FVG", current["high"], first["low"]))
     return fvgs
 
 
@@ -200,9 +188,7 @@ def detect_balanced_price_ranges(
                     bearish_fvg_index=bearish.index,
                     overlap_low=round(overlap_low, 6),
                     overlap_high=round(overlap_high, 6),
-                    dominant_bias=(
-                        "BULLISH" if bullish.index > bearish.index else "BEARISH"
-                    ),
+                    dominant_bias=("BULLISH" if bullish.index > bearish.index else "BEARISH"),
                 )
             )
     return ranges

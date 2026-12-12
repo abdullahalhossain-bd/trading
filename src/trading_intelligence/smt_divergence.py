@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 
 Correlation = Literal["POSITIVE", "INVERSE"]
 Direction = Literal["BULLISH_SMT", "BEARISH_SMT"]
@@ -81,13 +82,9 @@ def _find_swings(
         high = candles[index][2]
         low = candles[index][3]
         # Strict extrema avoid emitting multiple equal-price pivots in one plateau.
-        if high == max(item[2] for item in window) and sum(
-            item[2] == high for item in window
-        ) == 1:
+        if high == max(item[2] for item in window) and sum(item[2] == high for item in window) == 1:
             highs.append(index)
-        if low == min(item[3] for item in window) and sum(
-            item[3] == low for item in window
-        ) == 1:
+        if low == min(item[3] for item in window) and sum(item[3] == low for item in window) == 1:
             lows.append(index)
     return highs, lows
 
@@ -164,7 +161,7 @@ def detect_smt_divergence(
         predicate: Callable[[float, float, float, float], bool],
     ) -> None:
         pairs = _pair_swings(primary_swings, reference_swings, max_index_gap)
-        for (p_prev, r_prev), (p_curr, r_curr) in zip(pairs, pairs[1:]):
+        for (p_prev, r_prev), (p_curr, r_curr) in zip(pairs, pairs[1:], strict=False):
             if p_curr <= p_prev or r_curr <= r_prev:
                 continue
             p1 = aligned_primary[p_prev][primary_values[0]]
@@ -193,20 +190,36 @@ def detect_smt_divergence(
 
     if correlation == "POSITIVE":
         emit(
-            p_highs, r_highs, "BEARISH_SMT", (2,), (2,),
+            p_highs,
+            r_highs,
+            "BEARISH_SMT",
+            (2,),
+            (2,),
             lambda p1, p2, r1, r2: (p2 > p1 and r2 < r1) or (p2 < p1 and r2 > r1),
         )
         emit(
-            p_lows, r_lows, "BULLISH_SMT", (3,), (3,),
+            p_lows,
+            r_lows,
+            "BULLISH_SMT",
+            (3,),
+            (3,),
             lambda p1, p2, r1, r2: (p2 < p1 and r2 > r1) or (p2 > p1 and r2 < r1),
         )
     else:
         emit(
-            p_highs, r_lows, "BEARISH_SMT", (2,), (3,),
+            p_highs,
+            r_lows,
+            "BEARISH_SMT",
+            (2,),
+            (3,),
             lambda p1, p2, r1, r2: p2 > p1 and r2 > r1,
         )
         emit(
-            p_lows, r_highs, "BULLISH_SMT", (3,), (2,),
+            p_lows,
+            r_highs,
+            "BULLISH_SMT",
+            (3,),
+            (2,),
             lambda p1, p2, r1, r2: p2 < p1 and r2 < r1,
         )
 

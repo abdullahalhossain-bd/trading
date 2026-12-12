@@ -38,9 +38,7 @@ def test_a_plus_poi_and_mitigated_poi() -> None:
     assert scored.missing_confluences == ["smt_confluence"]
     assert scored.breakdown["smt_confluence"] == 0
 
-    mitigated = score_poi(
-        _candidate(poi_id="fvg_old", poi_type="FVG", is_unmitigated=False)
-    )
+    mitigated = score_poi(_candidate(poi_id="fvg_old", poi_type="FVG", is_unmitigated=False))
     assert mitigated.grade == "REJECT"
     assert mitigated.tradable is False
 
@@ -99,7 +97,6 @@ def test_wrong_premium_discount_context_blocks_tradability() -> None:
                 "in_ote_zone": True,
                 "idm_swept_before_poi": True,
                 "had_displacement_and_fvg": True,
-                "in_killzone": True,
             },
             85,
             "A+",
@@ -118,7 +115,16 @@ def test_wrong_premium_discount_context_blocks_tradability() -> None:
     ],
 )
 def test_grade_thresholds(flags, expected_score, expected_grade) -> None:
-    result = score_poi(_candidate(**flags))
+    baseline = {
+        "htf_aligned": False,
+        "in_ote_zone": False,
+        "idm_swept_before_poi": False,
+        "had_displacement_and_fvg": False,
+        "in_killzone": False,
+        "has_smt_confluence": False,
+    }
+    baseline.update(flags)
+    result = score_poi(_candidate(**baseline))
     assert result.score == expected_score
     assert result.grade == expected_grade
 
@@ -130,7 +136,9 @@ def test_ranking_is_descending_and_stable_for_ties() -> None:
         _candidate(poi_id="top", has_smt_confluence=True),
     ]
     assert [item.poi_id for item in rank_pois(candidates, min_score=0)] == [
-        "top", "first", "second"
+        "top",
+        "first",
+        "second",
     ]
 
 

@@ -2071,15 +2071,14 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 stage_status="partial",
             )
         else:
-            from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
             from trading_intelligence.learning_orchestrator import run_full_video_learning_pipeline
+            from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 
             provider = None
             try:
                 provider = MetaTrader5HistoricalCandleProvider()
                 parsed_times = [
-                    datetime.fromisoformat(value.replace("Z", "+00:00"))
-                    for value in market_times
+                    datetime.fromisoformat(value.replace("Z", "+00:00")) for value in market_times
                 ]
                 candles = provider.fetch_candles(
                     symbol=symbol,

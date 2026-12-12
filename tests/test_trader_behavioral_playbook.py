@@ -15,13 +15,24 @@ from trading_intelligence.learning.trader_behavioral_playbook import (
 
 def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
     turns_v1 = [
-        TranscriptTurn(10.0, 22.0, "I scalp Gold during London Open and NY AM session using 1H bias and 1M entry."),
-        TranscriptTurn(25.0, 38.0, "Never take a blind limit—wait for confirmation with 1M MSS before buying."),
-        TranscriptTurn(40.0, 52.0, "Always avoid red folder news like CPI and NFP, and don't trade choppy sideways market."),
+        TranscriptTurn(
+            10.0,
+            22.0,
+            "I scalp Gold during London Open and NY AM session using 1H bias and 1M entry.",
+        ),
+        TranscriptTurn(
+            25.0,
+            38.0,
+            "Never take a blind limit—wait for confirmation with 1M MSS before buying.",
+        ),
+        TranscriptTurn(
+            40.0,
+            52.0,
+            "Always avoid red folder news like CPI and NFP, and don't trade "
+            "choppy sideways market.",
+        ),
     ]
-    first = extract_behavioral_playbook(
-        speaker_id="gold_mentor", video_id=1, turns=turns_v1
-    )
+    first = extract_behavioral_playbook(speaker_id="gold_mentor", video_id=1, turns=turns_v1)
     assert first.entry_style == "CONSERVATIVE_CONFIRMATION"
     assert "XAUUSD" in first.instruments
     assert {"LONDON_KZ", "NY_AM_KZ"} <= set(first.preferred_sessions)
@@ -33,9 +44,7 @@ def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
         TranscriptTurn(15.0, 28.0, "Move stop to break even at 1:1 and close 50% at TP1."),
         TranscriptTurn(30.0, 40.0, "Stop after 2 losses per day and never chase a missed entry."),
     ]
-    second = extract_behavioral_playbook(
-        speaker_id="gold_mentor", video_id=2, turns=turns_v2
-    )
+    second = extract_behavioral_playbook(speaker_id="gold_mentor", video_id=2, turns=turns_v2)
     merged = merge_playbooks(first, second)
 
     assert merged.source_video_ids == [1, 2]
@@ -72,12 +81,14 @@ def test_merge_rejects_different_speakers() -> None:
 
 def test_incoming_explicit_news_policy_wins_but_none_does_not_erase() -> None:
     avoid = extract_behavioral_playbook(
-        speaker_id="same", video_id=1,
+        speaker_id="same",
+        video_id=1,
         turns=[TranscriptTurn(0, 1, "Avoid news during CPI.")],
     )
     unspecified = extract_behavioral_playbook(speaker_id="same", video_id=2, turns=[])
     trade = extract_behavioral_playbook(
-        speaker_id="same", video_id=3,
+        speaker_id="same",
+        video_id=3,
         turns=[TranscriptTurn(0, 1, "I trade news sweep after news liquidity.")],
     )
     assert merge_playbooks(avoid, unspecified).news_policy == "AVOID_NEWS"
@@ -112,7 +123,8 @@ def test_invalid_video_id_is_rejected() -> None:
 
 def test_no_match_returns_unknown_and_empty_collections() -> None:
     result = extract_behavioral_playbook(
-        speaker_id="mentor", video_id=1,
+        speaker_id="mentor",
+        video_id=1,
         turns=[TranscriptTurn(0, 1, "Interesting market today.")],
     )
     assert result.entry_style == "UNKNOWN"

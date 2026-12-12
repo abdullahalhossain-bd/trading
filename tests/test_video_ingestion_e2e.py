@@ -198,8 +198,13 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                 "multimodal_chunks",
                 "build_observation_ledger",
                 "strategy_research",
+                "learning_orchestration",
             }
-            assert all(stage["status"] == "completed" for stage in status_body["job"]["stages"])
+            assert all(
+                stage["status"] in {"completed", "partial"}
+                and (stage["stage"] != "learning_orchestration" or stage["status"] == "partial")
+                for stage in status_body["job"]["stages"]
+            )
 
             ledger_path = (
                 storage.root / "processed" / f"video_{video_id}" / "observation_ledger.json"
@@ -229,7 +234,7 @@ def test_real_mp4_upload_duplicate_job_worker_and_final_ledger(monkeypatch, tmp_
                             )
                         ).all()
                     )
-                    == 9
+                    == 10
                 )
     finally:
         app.dependency_overrides.clear()

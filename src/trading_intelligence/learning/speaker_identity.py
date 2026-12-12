@@ -77,14 +77,17 @@ def resolve_speaker_identity(
             "identity_status": "verified", "identity_basis": "verified_creator_id",
             "cross_video_link_allowed": True,
         }
+    label = _non_empty_string(diarization_label, "diarization_label") if diarization_label else "unknown"
     if creator_uri is not None:
         normalized_uri = normalize_creator_uri(creator_uri)
         return {
-            "speaker_id": _stable_id("speaker_provisional", f"video:{video_key}:creator_uri:{normalized_uri}"),
+            "speaker_id": _stable_id(
+                "speaker_provisional",
+                f"video:{video_key}:speaker:{label}:creator_uri:{normalized_uri}",
+            ),
             "identity_status": "provisional", "identity_basis": "creator_uri_unverified",
             "creator_uri": normalized_uri, "cross_video_link_allowed": False,
         }
-    label = _non_empty_string(diarization_label, "diarization_label") if diarization_label else "unknown"
     local_key = f"video:{video_key}:speaker:{label}"
     return {
         "speaker_id": _stable_id("speaker_local", local_key),

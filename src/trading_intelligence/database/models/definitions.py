@@ -68,7 +68,7 @@ class DefinitionEvidence(Base):
     evidence_kind: Mapped[str] = mapped_column(String(32), nullable=False)
     dimensions: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     chart_event_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    created_at: Mapped = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 
 class DefinitionExample(Base):

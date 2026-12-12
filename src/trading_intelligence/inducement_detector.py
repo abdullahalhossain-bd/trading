@@ -75,9 +75,7 @@ def detect_inducement(
         left_bars=swing_left,
         right_bars=swing_right,
     )
-    internal_highs, internal_lows = _find_internal_pivots(
-        candles, internal_left, internal_right
-    )
+    internal_highs, internal_lows = _find_internal_pivots(candles, internal_left, internal_right)
     bos_by_index = {event["index"]: event for event in protected["bos_events"]}
     shifts_by_index: dict[int, list[dict[str, Any]]] = {}
     for event in protected["trend_shifts"]:
@@ -91,8 +89,9 @@ def detect_inducement(
     def finalize_unswept() -> None:
         nonlocal active_idm
         if active_idm is not None:
-            results.append({**active_idm, "swept": False, "sweep_index": None,
-                            "sweep_type": "UNSWEPT"})
+            results.append(
+                {**active_idm, "swept": False, "sweep_index": None, "sweep_type": "UNSWEPT"}
+            )
             active_idm = None
 
     for index, candle in enumerate(candles):
@@ -119,13 +118,15 @@ def detect_inducement(
             )
             if sweep is not None:
                 sweep_index, sweep_type = sweep
-                results.append({
-                    **active_idm,
-                    "swept": True,
-                    "sweep_index": sweep_index,
-                    "sweep_timestamp": candles[sweep_index]["timestamp"],
-                    "sweep_type": sweep_type,
-                })
+                results.append(
+                    {
+                        **active_idm,
+                        "swept": True,
+                        "sweep_index": sweep_index,
+                        "sweep_timestamp": candles[sweep_index]["timestamp"],
+                        "sweep_type": sweep_type,
+                    }
+                )
                 active_idm = None
 
         if active_bos is None or active_idm is not None:
@@ -168,18 +169,18 @@ def detect_inducement(
         }
         # A pivot can be swept during its right-bar confirmation window.
         # Report the earliest sweep, but only publish it at confirmation time.
-        sweep = _sweep_for_candidate(
-            candles, kind, price, pivot_index + 1, index
-        )
+        sweep = _sweep_for_candidate(candles, kind, price, pivot_index + 1, index)
         if sweep is not None:
             sweep_index, sweep_type = sweep
-            results.append({
-                **candidate,
-                "swept": True,
-                "sweep_index": sweep_index,
-                "sweep_timestamp": candles[sweep_index]["timestamp"],
-                "sweep_type": sweep_type,
-            })
+            results.append(
+                {
+                    **candidate,
+                    "swept": True,
+                    "sweep_index": sweep_index,
+                    "sweep_timestamp": candles[sweep_index]["timestamp"],
+                    "sweep_type": sweep_type,
+                }
+            )
         else:
             active_idm = candidate
 

@@ -98,41 +98,87 @@ def _validate_chunk_hypotheses(
 
 
 
-def _classify_hypothesis_quality(
-    hypothesis: dict[str, Any], source_text: str
-) -> dict[str, Any]:
+def _classify_hypothesis_quality(hypothesis: dict[str, Any], source_text: str) -> dict[str, Any]:
     """Apply conservative deterministic triage; this is not semantic verification."""
     text = source_text.casefold()
     compact = " ".join(text.split())
     uncertainty = hypothesis.get("uncertainty", "").casefold()
     words = [word for word in compact.replace(",", " ").split() if word]
     trading_terms = (
-        "gold", "xauusd", "forex", "btc", "btcusd", "ethusd", "trading",
-        "buy", "sell", "selling", "bought", "sold", "entry", "stop loss",
-        "take profit", "support", "resistance", "candle", "chart", "price",
-        "liquidity", "bos", "choch", "smc", "ict", "bullish", "bearish",
-        "breakout", "retest", "risk reward", "lot size",
+        "gold",
+        "xauusd",
+        "forex",
+        "btc",
+        "btcusd",
+        "ethusd",
+        "trading",
+        "buy",
+        "sell",
+        "selling",
+        "bought",
+        "sold",
+        "entry",
+        "stop loss",
+        "take profit",
+        "support",
+        "resistance",
+        "candle",
+        "chart",
+        "price",
+        "liquidity",
+        "bos",
+        "choch",
+        "smc",
+        "ict",
+        "bullish",
+        "bearish",
+        "breakout",
+        "retest",
+        "risk reward",
+        "lot size",
     )
     has_trading_term = any(term in text for term in trading_terms)
-    greeting_only = (
-        any(term in text for term in ("hello everyone", "welcome to the stream", "how are you"))
-        and not any(term in text for term in trading_terms[2:])
-    )
+    greeting_only = any(
+        term in text for term in ("hello everyone", "welcome to the stream", "how are you")
+    ) and not any(term in text for term in trading_terms[2:])
     ticker_only = (
         len(words) <= 6
         and any(token in {"btcusd", "xauusd", "eurusd", "gbpusd", "ethusd"} for token in words)
-        and not any(term in text for term in (
-            "buy", "sell", "selling", "entry", "stop", "target", "support",
-            "resistance", "price", "level", "analysis", "chart",
-        ))
+        and not any(
+            term in text
+            for term in (
+                "buy",
+                "sell",
+                "selling",
+                "entry",
+                "stop",
+                "target",
+                "support",
+                "resistance",
+                "price",
+                "level",
+                "analysis",
+                "chart",
+            )
+        )
     )
     numeric_only = (
         any(char.isdigit() for char in text)
         and any(char in text for char in "%")
-        and not any(term in text for term in (
-            "entry", "stop loss", "take profit", "price", "level", "risk",
-            "profit", "drawdown", "account",
-        ))
+        and not any(
+            term in text
+            for term in (
+                "entry",
+                "stop loss",
+                "take profit",
+                "price",
+                "level",
+                "risk",
+                "profit",
+                "drawdown",
+                "account",
+            )
+        )
     )
     if greeting_only:
         quality, reason = "context_only", "greeting_or_stream_introduction"
@@ -149,8 +195,14 @@ def _classify_hypothesis_quality(
 
 
 def _checkpoint_identity(
-    segments: list[dict[str, Any]], *, base_url: str, model: str,
-    max_segments: int, max_characters: int, chunk_segments: int, num_predict: int,
+    segments: list[dict[str, Any]],
+    *,
+    base_url: str,
+    model: str,
+    max_segments: int,
+    max_characters: int,
+    chunk_segments: int,
+    num_predict: int,
 ) -> str:
     payload = {
         "segments": segments,
@@ -212,8 +264,7 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
         "for greetings, stream introductions, login/account administration, repeated ticker "
         "names without analysis, or isolated numeric/percentage fragments. A ticker mention "
         "alone is only an instrument reference, not a trading setup. Prefer zero hypotheses "
-        "over speculative interpretation.\n\n"
-        + json.dumps(selected, ensure_ascii=False)
+        "over speculative interpretation.\n\n" + json.dumps(selected, ensure_ascii=False)
     )
 
 
@@ -357,8 +408,13 @@ def interpret_transcript_with_ollama(
     invalid_evidence_quote_count = 0
     checkpoint = Path(checkpoint_path) if checkpoint_path is not None else None
     identity = _checkpoint_identity(
-        segments, base_url=base_url, model=model, max_segments=max_segments,
-        max_characters=max_characters, chunk_segments=chunk_segments, num_predict=num_predict,
+        segments,
+        base_url=base_url,
+        model=model,
+        max_segments=max_segments,
+        max_characters=max_characters,
+        chunk_segments=chunk_segments,
+        num_predict=num_predict,
     )
     cached_chunks = _read_checkpoint(checkpoint, identity) if checkpoint else []
     resumed_chunk_count = 0
@@ -370,16 +426,21 @@ def interpret_transcript_with_ollama(
                 cached_hypotheses = cached.get("hypotheses", [])
                 if isinstance(cached_hypotheses, list):
                     chunk_hypotheses = cached_hypotheses
-                    chunk_results.append(cached.get("diagnostics", {
-                        "chunk_index": chunk_index,
-                        "segment_count": len(chunk),
-                        "segment_indices": [item["segment_index"] for item in chunk],
-                        "status": "completed",
-                        "attempts": 0,
-                        "hypothesis_count": len(chunk_hypotheses),
-                        "duration_seconds": 0,
-                        "error": None,
-                    }))
+                    chunk_results.append(
+                        cached.get(
+                            "diagnostics",
+                            {
+                                "chunk_index": chunk_index,
+                                "segment_count": len(chunk),
+                                "segment_indices": [item["segment_index"] for item in chunk],
+                                "status": "completed",
+                                "attempts": 0,
+                                "hypothesis_count": len(chunk_hypotheses),
+                                "duration_seconds": 0,
+                                "error": None,
+                            },
+                        )
+                    )
                     resumed_chunk_count += 1
                     for hypothesis in chunk_hypotheses:
                         key = (
@@ -475,23 +536,22 @@ def interpret_transcript_with_ollama(
                 all_hypotheses.append(hypothesis)
 
         chunk_diagnostic = {
-
-                "chunk_index": chunk_index,
-                "segment_count": len(chunk),
-                "segment_indices": [item["segment_index"] for item in chunk],
-                "status": "completed" if chunk_valid else "failed",
-                "attempts": attempts,
-                "num_predict_used": used_tokens,
-                "hypothesis_count": len(chunk_hypotheses),
-                "duration_seconds": round(time.monotonic() - chunk_started, 3),
-                "ollama_prompt_eval_count": terminal.get("prompt_eval_count"),
-                "ollama_eval_count": terminal.get("eval_count"),
-                "ollama_eval_duration_ns": terminal.get("eval_duration"),
-                "ollama_total_duration_ns": terminal.get("total_duration"),
-                "ollama_load_duration_ns": terminal.get("load_duration"),
-                "done_reason": terminal.get("done_reason"),
-                "error": chunk_error,
-            }
+            "chunk_index": chunk_index,
+            "segment_count": len(chunk),
+            "segment_indices": [item["segment_index"] for item in chunk],
+            "status": "completed" if chunk_valid else "failed",
+            "attempts": attempts,
+            "num_predict_used": used_tokens,
+            "hypothesis_count": len(chunk_hypotheses),
+            "duration_seconds": round(time.monotonic() - chunk_started, 3),
+            "ollama_prompt_eval_count": terminal.get("prompt_eval_count"),
+            "ollama_eval_count": terminal.get("eval_count"),
+            "ollama_eval_duration_ns": terminal.get("eval_duration"),
+            "ollama_total_duration_ns": terminal.get("total_duration"),
+            "ollama_load_duration_ns": terminal.get("load_duration"),
+            "done_reason": terminal.get("done_reason"),
+            "error": chunk_error,
+        }
         chunk_results.append(chunk_diagnostic)
         if checkpoint:
             while len(cached_chunks) <= chunk_index:
@@ -568,8 +628,10 @@ def interpret_transcript_with_ollama(
         "qualified_hypothesis_count": len(candidate_hypotheses),
         "hypothesis_quality_counts": quality_counts,
         "analysis_status": (
-            "complete_with_candidates" if candidate_hypotheses and coverage_complete
-            else "complete_no_candidates" if coverage_complete
+            "complete_with_candidates"
+            if candidate_hypotheses and coverage_complete
+            else "complete_no_candidates"
+            if coverage_complete
             else "partial"
         ),
         "resumed_chunk_count": resumed_chunk_count,

@@ -27,7 +27,6 @@ def test_one_hour_video_is_partitioned_into_twelve_five_minute_chunks() -> None:
     assert all(end - start + 1 == 300 for _, start, end in chunks)
 
 
-
 def test_multimodal_chunk_fingerprint_changes_when_frame_bytes_change(tmp_path) -> None:
     storage_root = tmp_path / "storage"
     frame_dir = storage_root / "frames"

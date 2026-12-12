@@ -132,3 +132,66 @@ def test_ocr_price_axis_extraction_accepts_consistent_medium_confidence_ticks() 
     assert result["status"] == "calibrated_needs_visual_review"
     assert result["quality"]["inlier_count"] == 3
     assert result["quality"]["vertical_coverage"] >= 0.20
+
+
+def test_pixel_space_consensus_resists_interleaved_price_ocr_outliers() -> None:
+    from trading_intelligence.video.price_axis_calibration import (
+        extract_price_axis_calibration,
+    )
+
+    words = [
+        _axis_word("4200.00", 100),
+        _axis_word("4500.00", 150),
+        _axis_word("4190.00", 200),
+        _axis_word("2000.00", 250),
+        _axis_word("4180.00", 300),
+        _axis_word("6000.00", 350),
+        _axis_word("4170.00", 400),
+    ]
+    result = extract_price_axis_calibration(words, image_width=1000, image_height=500)
+
+    assert result["status"] == "calibrated_needs_visual_review"
+    assert result["quality"]["inlier_count"] == 4
+    assert result["quality"]["anchor_count"] == 7
+    assert result["method"] == "pair_consensus_pixel_tolerance_v2"
+
+
+def test_conflicting_ocr_values_on_same_axis_row_are_not_averaged() -> None:
+    from trading_intelligence.video.price_axis_calibration import (
+        extract_price_axis_calibration,
+    )
+
+    words = [
+        _axis_word("2050.00", 100, confidence=0.61),
+        _axis_word("2090.00", 101, confidence=0.59),
+        _axis_word("2045.00", 300),
+        _axis_word("2040.00", 500),
+    ]
+    result = extract_price_axis_calibration(words, image_width=1000, image_height=600)
+
+    assert result["status"] == "rejected"
+    assert result["reason"] == "fewer_than_three_distinct_axis_labels"
+    assert len(result["conflicting_rows"]) == 1
+    assert result["conflicting_rows"][0]["prices"] == [2050.0, 2090.0]
+
+
+def test_normalized_chart_y_maps_to_price_only_inside_calibrated_axis_roi():
+    from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
+
+    calibration = {
+        "status": "calibrated_needs_visual_review",
+        "calibration_id": "axis-1",
+        "method": "pair_consensus_pixel_tolerance_v2",
+        "image_height": 1000,
+        "mapping": {"price_per_pixel": -1.0, "intercept": 5000.0},
+        "roi": {"y_min": 0.1, "y_max": 0.9},
+    }
+
+    mapped = map_normalized_y_to_price(calibration, 0.5)
+    outside = map_normalized_y_to_price(calibration, 0.95)
+
+    assert mapped["status"] == "candidate_requires_visual_review"
+    assert mapped["price"] == pytest.approx(4500.0)
+    assert mapped["ground_truth"] is False
+    assert outside["status"] == "unavailable"
+    assert outside["reason"] == "outside_calibrated_axis_roi"

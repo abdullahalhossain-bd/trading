@@ -19,15 +19,23 @@ from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
+from trading_intelligence.video.frame_evidence_review import review_frame_evidence
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
 )
+from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
 from trading_intelligence.video.observation_ledger import build_observation_ledger
+from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
+from trading_intelligence.video.qwen_transcript_intelligence import (
+    TranscriptInterpretationUnavailable,
+    interpret_transcript_with_ollama,
+)
 from trading_intelligence.video.sampling import (
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
 )
+from trading_intelligence.video.speech_visual_fusion import reconcile_zone_speech_evidence
 from trading_intelligence.video.stage_checkpoints import (
     begin_stage,
     collect_artifact_records,
@@ -39,9 +47,100 @@ from trading_intelligence.video.stage_checkpoints import (
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
 from trading_intelligence.video.strategy_research import build_strategy_research_report
 from trading_intelligence.video.transcription import transcribe_video
+from trading_intelligence.video.zone_evidence import (
+    archive_zone_evidence,
+    attach_human_corrections,
+    build_zone_evidence_document,
+)
 from trading_intelligence.video.zone_intelligence import analyze_frame_zones
 
 logger = logging.getLogger(__name__)
+
+
+def _market_timestamp_iso(value: Any) -> str | None:
+    """Normalize an explicit timestamp; never assign a timezone to naive values."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            return None
+        return value.isoformat()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return datetime.fromtimestamp(value, tz=UTC).isoformat()
+        except (OverflowError, OSError, ValueError):
+            return None
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.isoformat()
+    return None
+
+
+def _utc_created_at_iso(value: Any) -> str | None:
+    """Restore UTC on TimestampMixin values that SQLite returns as naive datetimes."""
+    if isinstance(value, datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=UTC).isoformat()
+    return _market_timestamp_iso(value)
+
+
+def _right_axis_ocr_candidates(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """Keep raw right-edge OCR candidates for review; do not promote them to prices."""
+    width = int(result.get("image_width") or 0)
+    height = int(result.get("image_height") or 0)
+    words = result.get("words")
+    if width <= 0 or height <= 0 or not isinstance(words, list):
+        return []
+    candidates = []
+    for word in words:
+        if not isinstance(word, dict) or not isinstance(word.get("box"), dict):
+            continue
+        box = word["box"]
+        try:
+            left = float(box["left"])
+            top = float(box["top"])
+            box_width = float(box["width"])
+            box_height = float(box["height"])
+            confidence = float(word.get("confidence", 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        center_x = left + box_width / 2
+        center_y = top + box_height / 2
+        if (
+            box_width <= 0
+            or box_height <= 0
+            or confidence < 0.35
+            or center_x < width * 0.90
+            or left + box_width < width * 0.96
+            or not height * 0.03 <= center_y <= height * 0.97
+        ):
+            continue
+        raw = str(word.get("text") or "").strip().replace(" ", "")
+        normalized = raw
+        if "," in normalized and "." in normalized:
+            normalized = normalized.replace(",", "")
+        elif "," in normalized:
+            decimal_digits = len(normalized.rsplit(",", 1)[-1])
+            normalized = (
+                normalized.replace(",", ".") if decimal_digits != 3 else normalized.replace(",", "")
+            )
+        try:
+            price = float(normalized)
+        except ValueError:
+            continue
+        if not math.isfinite(price):
+            continue
+        candidates.append(
+            {
+                "pixel_y": round(center_y, 2),
+                "price": price,
+                "confidence": confidence,
+                "raw_text": raw,
+            }
+        )
+    return sorted(candidates, key=lambda item: item["pixel_y"])
 
 
 def _upsert_video_event(session: Any, event: VideoEvent) -> VideoEvent:
@@ -289,21 +388,46 @@ def _process_multimodal_chunk(
     stage_name = f"multimodal_chunk_{chunk_index:04d}"
     stage_fingerprint = None
     if job_id is not None:
+        frame_artifact_fingerprint = _frame_range_fingerprint(
+            storage_root, frame_dir, start_frame, end_frame
+        )
         with factory() as session:
             video = session.get(Video, video_id)
             symbol, timeframe, scale_signature = _zone_memory_context(video_id)
+            settings = get_settings()
+            vision_backend = settings.video_muse_backend.strip().lower()
+            vision_model = (
+                settings.ollama_vision_model
+                if vision_backend == "ollama"
+                else settings.openrouter_zone_model
+            )
+            review_model = (
+                settings.ollama_vision_model
+                if vision_backend == "ollama"
+                else settings.openrouter_muse_model
+            )
             stage_fingerprint = fingerprint_for(
                 stage_name,
                 {
                     "video_sha256": video.sha256 if video else None,
+                    "frame_artifact_fingerprint": frame_artifact_fingerprint,
                     "start_frame": start_frame,
                     "end_frame": end_frame,
                     "fps": fps,
                     "symbol": symbol,
                     "timeframe": timeframe,
                     "price_scale_signature": scale_signature,
-                    "zone_model": get_settings().openrouter_zone_model,
-                    "chunk_seconds": get_settings().speech_chunk_seconds,
+                    "chunk_analysis_version": "multimodal-chunk-v3-frame-hash",
+                    "visual_detector_version": "opencv-events-v2",
+                    "ocr_calibration_version": "chart-ocr-price-axis-v3",
+                    "zone_ai_backend": vision_backend,
+                    "zone_model": vision_model,
+                    "vision_review_backend": vision_backend,
+                    "vision_review_model": review_model,
+                    "ollama_base_url": settings.ollama_base_url,
+                    "zone_ai_timeout_seconds": settings.video_muse_timeout_seconds,
+                    "zone_ai_budget": settings.video_muse_review_max_frames_per_chunk,
+                    "chunk_seconds": settings.speech_chunk_seconds,
                 },
             )
             should_execute, previous_result = begin_stage(
@@ -381,17 +505,148 @@ def _process_multimodal_chunk(
         max_frames=100,
     )
     selected_indices = [start_frame + index - 1 for index in selected]
+    market_metadata: dict[str, Any] = {}
+    with factory() as session:
+        market_video = session.get(Video, video_id)
+        if market_video is not None:
+            source_metadata = dict(market_video.source.metadata_json or {})
+            video_metadata = dict(market_video.metadata_json or {})
+            raw_market_context = video_metadata.get("market_context")
+            market_context = raw_market_context if isinstance(raw_market_context, dict) else {}
+            market_metadata = {
+                "recording_started_at": (
+                    _market_timestamp_iso(market_context.get("recording_started_at"))
+                    or _market_timestamp_iso(video_metadata.get("recording_started_at"))
+                    or _market_timestamp_iso(market_video.recorded_at)
+                ),
+                "upload_published_at": (
+                    _market_timestamp_iso(source_metadata.get("release_timestamp"))
+                    or _market_timestamp_iso(source_metadata.get("timestamp"))
+                    or _market_timestamp_iso(source_metadata.get("published_at"))
+                    or _utc_created_at_iso(market_video.source.created_at)
+                    or _utc_created_at_iso(market_video.created_at)
+                ),
+                "exchange_timezone": (
+                    market_context.get("exchange_timezone")
+                    or video_metadata.get("exchange_timezone")
+                    or "UTC"
+                ),
+                "dealing_range": (
+                    market_context.get("dealing_range") or video_metadata.get("dealing_range")
+                ),
+                "fibonacci_anchors": (
+                    market_context.get("fibonacci_anchors")
+                    or video_metadata.get("fibonacci_anchors")
+                ),
+            }
+    market_symbol, market_timeframe, _ = _zone_memory_context(video_id)
+    market_candle_provider = None
+    market_provider_attempted = False
+    muse_review_limit = get_settings().video_muse_review_max_frames_per_chunk
+    muse_review_indices: set[int] = set()
+    if muse_review_limit > 0 and selected_indices:
+        sample_count = min(muse_review_limit, len(selected_indices))
+        muse_review_indices = {
+            selected_indices[round(index * (len(selected_indices) - 1) / max(sample_count - 1, 1))]
+            for index in range(sample_count)
+        }
+    timeframe_seconds_map = {
+        "M1": 60,
+        "M2": 120,
+        "M3": 180,
+        "M4": 240,
+        "M5": 300,
+        "M6": 360,
+        "M10": 600,
+        "M12": 720,
+        "M15": 900,
+        "M20": 1200,
+        "M30": 1800,
+        "H1": 3600,
+        "H2": 7200,
+        "H3": 10800,
+        "H4": 14400,
+        "H6": 21600,
+        "H8": 28800,
+        "H12": 43200,
+        "D1": 86400,
+        "W1": 604800,
+    }
     completed_ocr = 0
+    frame_calibrations: dict[int, dict[str, Any]] = {}
     for frame_index in selected_indices:
         try:
             frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
             result = analyze_chart_frame(frame_path)
+            frame_calibration = result.get("price_axis_calibration")
+            if isinstance(frame_calibration, dict):
+                frame_calibrations[frame_index] = frame_calibration
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
                 "timestamp_basis": "constant_rate_playback_estimate",
                 "pts_mapping_status": "not_available",
                 "pts_mapping_delta_ms": None,
             }
+            fields = result.get("fields") or {}
+            symbols = fields.get("symbols") if isinstance(fields, dict) else []
+            timeframes = fields.get("timeframes") if isinstance(fields, dict) else []
+            detected_symbol = symbols[0] if isinstance(symbols, list) and len(symbols) == 1 else ""
+            symbol = market_symbol or detected_symbol
+            timeframe = market_timeframe or (
+                timeframes[0] if isinstance(timeframes, list) and len(timeframes) == 1 else ""
+            )
+            timeframe_seconds = timeframe_seconds_map.get(str(timeframe).upper())
+            calibration = result.get("price_axis_calibration") or {}
+            calibration_reason = calibration.get("reason")
+            if calibration.get("status") == "calibrated_needs_visual_review":
+                calibration_reason = "calibration_requires_visual_review"
+            if calibration.get("status") == "rejected" and not calibration_reason:
+                calibration_reason = "price_axis_calibration_rejected"
+            if symbol and timeframe_seconds and not market_provider_attempted:
+                market_provider_attempted = True
+                try:
+                    market_candle_provider = MetaTrader5HistoricalCandleProvider()
+                except Exception as provider_error:
+                    logger.warning("Historical candle provider unavailable: %s", provider_error)
+            if calibration_reason or (symbol and timeframe_seconds):
+                try:
+                    review = review_frame_evidence(
+                        image_path=frame_path,
+                        frame_timestamp_ms=int(timestamp["timestamp_ms"]),
+                        exchange_timezone=str(market_metadata.get("exchange_timezone") or "UTC"),
+                        symbol=symbol,
+                        timeframe=str(timeframe).upper(),
+                        timeframe_seconds=timeframe_seconds or 60,
+                        ocr_candidates=_right_axis_ocr_candidates(result),
+                        rejection_reason=str(calibration_reason) if calibration_reason else None,
+                        recording_started_at=market_metadata.get("recording_started_at"),
+                        upload_published_at=market_metadata.get("upload_published_at"),
+                        allow_upload_time_proxy=True,
+                        candle_provider=(
+                            market_candle_provider if symbol and timeframe_seconds else None
+                        ),
+                        muse_api_key=get_settings().openrouter_api_key,
+                        muse_model=(
+                            get_settings().ollama_vision_model
+                            if get_settings().video_muse_backend.lower() == "ollama"
+                            else get_settings().openrouter_muse_model
+                        ),
+                        muse_backend=get_settings().video_muse_backend,
+                        ollama_base_url=get_settings().ollama_base_url,
+                        muse_timeout_seconds=get_settings().video_muse_timeout_seconds,
+                        frame_pts_mapping_status=timestamp.get("pts_mapping_status"),
+                        allow_muse_review=frame_index in muse_review_indices,
+                        analyze_structure=frame_index in muse_review_indices,
+                        dealing_range=market_metadata.get("dealing_range"),
+                        fibonacci_anchors=market_metadata.get("fibonacci_anchors"),
+                    )
+                    result["market_evidence_review"] = review
+                except Exception as review_error:
+                    result["market_evidence_review"] = {
+                        "status": "failed",
+                        "error": str(review_error)[:400],
+                        "ground_truth_created": False,
+                    }
             with factory() as session:
                 _upsert_video_event(
                     session,
@@ -437,16 +692,30 @@ def _process_multimodal_chunk(
                     "error": str(exc)[:400],
                 }
             )
+    if market_candle_provider is not None:
+        try:
+            market_candle_provider.close()
+        except Exception as provider_error:
+            logger.warning("Could not close historical candle provider: %s", provider_error)
 
-    # Inspect every extracted frame locally; reserve a deterministic sample
-    # for the remote vision model to control latency and API usage.
+    # Inspect every frame locally; send only a deterministic bounded sample to
+    # the selected vision provider to control latency and Colab resource usage.
     settings = get_settings()
     zone_symbol, zone_timeframe, zone_price_scale_signature = _zone_memory_context(video_id)
     zone_memory_path = VideoStorage().root / "zone_memory" / "registry.json"
     chunk_frame_indices = list(range(start_frame, end_frame + 1))
-    ai_budget = 5
+    ai_budget = settings.video_muse_review_max_frames_per_chunk
+    vision_backend = settings.video_muse_backend.strip().lower()
+    vision_model = (
+        settings.ollama_vision_model
+        if vision_backend == "ollama"
+        else settings.openrouter_zone_model
+    )
+    vision_available = vision_backend == "ollama" or (
+        vision_backend == "openrouter" and bool(settings.openrouter_api_key)
+    )
     ai_frame_indices = set()
-    if chunk_frame_indices and settings.openrouter_api_key:
+    if chunk_frame_indices and ai_budget > 0 and vision_available:
         sample_count = min(ai_budget, len(chunk_frame_indices))
         ai_frame_indices = {
             chunk_frame_indices[
@@ -469,8 +738,12 @@ def _process_multimodal_chunk(
         try:
             zone_result = analyze_frame_zones(
                 frame_path,
-                model=settings.openrouter_zone_model,
-                api_key=(settings.openrouter_api_key if frame_index in ai_frame_indices else ""),
+                model=vision_model,
+                api_key=settings.openrouter_api_key,
+                backend=vision_backend,
+                ollama_base_url=settings.ollama_base_url,
+                timeout_seconds=settings.video_muse_timeout_seconds,
+                allow_ai=frame_index in ai_frame_indices,
                 symbol=zone_symbol,
                 timeframe=zone_timeframe,
                 memory_path=zone_memory_path,
@@ -478,6 +751,70 @@ def _process_multimodal_chunk(
                 video_id=video_id,
                 frame_index=frame_index,
             )
+            frame_calibration = frame_calibrations.get(frame_index)
+            if isinstance(frame_calibration, dict) and frame_calibration.get("status") in {
+                "calibrated_needs_visual_review",
+                "calibrated",
+                "verified",
+            }:
+                geometry = zone_result.get("geometry") or {}
+                mapped_lines = []
+                for segment in geometry.get("segments", []):
+                    if (
+                        isinstance(segment, dict)
+                        and segment.get("orientation") == "horizontal"
+                        and isinstance(segment.get("y1"), (int, float))
+                        and isinstance(segment.get("y2"), (int, float))
+                    ):
+                        y_mid = (segment["y1"] + segment["y2"]) / 2
+                        mapped_lines.append(
+                            {
+                                "geometry": segment,
+                                "price_axis_candidate": map_normalized_y_to_price(
+                                    frame_calibration, y_mid
+                                ),
+                            }
+                        )
+                mapped_zones = []
+                for zone in zone_result.get("zones", []):
+                    if not isinstance(zone, dict):
+                        continue
+                    coordinates = zone.get("coordinates")
+                    if not isinstance(coordinates, dict):
+                        continue
+                    y_values = [
+                        coordinates.get(key)
+                        for key in ("y1", "y2")
+                        if isinstance(coordinates.get(key), (int, float))
+                        and not isinstance(coordinates.get(key), bool)
+                    ]
+                    if not y_values:
+                        continue
+                    mapped = [
+                        map_normalized_y_to_price(frame_calibration, value) for value in y_values
+                    ]
+                    zone["price_axis_candidates"] = mapped
+                    zone["price_axis_mapping_status"] = "requires_visual_review"
+                    mapped_zones.append(
+                        {
+                            "zone_name": zone.get("name"),
+                            "zone_kind": zone.get("kind"),
+                            "price_axis_candidates": mapped,
+                            "status": "requires_visual_review",
+                        }
+                    )
+                zone_result["price_axis_mapping"] = {
+                    "status": "candidate_mapping_requires_visual_review",
+                    "calibration_id": frame_calibration.get("calibration_id"),
+                    "horizontal_geometry_candidates": mapped_lines,
+                    "zone_candidates": mapped_zones,
+                    "candle_data_used_to_calculate_price": False,
+                }
+            else:
+                zone_result["price_axis_mapping"] = {
+                    "status": "unavailable",
+                    "reason": "frame_price_axis_calibration_missing_or_rejected",
+                }
             zone_result["chunk_index"] = chunk_index
             timestamp = load_frame_timestamp(frame_dir, frame_index) or {
                 "timestamp_ms": round((frame_index - 1) * 1000 / fps),
@@ -513,11 +850,21 @@ def _process_multimodal_chunk(
                             "frame_index": frame_index,
                             "chunk_index": chunk_index,
                             "zone": zone,
-                            "ai_model": settings.openrouter_zone_model,
+                            "ai_model": zone_result.get("ai_model", vision_model),
+                            "ai_provider": zone_result.get("ai_provider"),
+                            "chart_context": zone_result.get("chart_context", ""),
+                            "uncertain_items": zone_result.get("uncertain_items", []),
+                            "geometry_detector": (zone_result.get("geometry") or {}).get(
+                                "detector"
+                            ),
+                            "geometry_candidate_count": (zone_result.get("geometry") or {}).get(
+                                "candidate_count", 0
+                            ),
+                            "price_axis_mapping": zone_result.get("price_axis_mapping", {}),
                             "source": (
                                 "zone_memory"
                                 if zone_result["ai_status"] == "reused_from_memory"
-                                else "openrouter_vision"
+                                else f"{vision_backend}_vision"
                             ),
                             "interpretation_status": (
                                 "reused_prior_ai_observation"
@@ -528,7 +875,9 @@ def _process_multimodal_chunk(
                             **timestamp,
                         },
                         confidence=zone.get("confidence"),
-                        idempotency_key=f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}",
+                        idempotency_key=(
+                            f"video:{video_id}:zone:{chunk_index}:{frame_index}:{zone_index}"
+                        ),
                     )
                 )
         except Exception as exc:
@@ -563,7 +912,9 @@ def _process_multimodal_chunk(
         "zone_memory_symbol": zone_symbol or None,
         "zone_memory_timeframe": zone_timeframe or None,
         "zone_memory_enabled": bool(zone_symbol and zone_timeframe and zone_price_scale_signature),
-        "ai_model": settings.openrouter_zone_model,
+        "ai_model": vision_model,
+        "ai_backend": vision_backend,
+        "ai_budget_per_chunk": ai_budget,
     }
     output_dir = VideoStorage().root / "processed" / f"video_{video_id}" / "zone_analysis"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -609,6 +960,23 @@ def _process_multimodal_chunk(
     return result
 
 
+def _frame_range_fingerprint(
+    storage_root: Any,
+    frame_dir: Any,
+    start_frame: int,
+    end_frame: int,
+) -> str:
+    """Fingerprint the exact frame bytes consumed by one resumable chunk."""
+    if start_frame < 1 or end_frame < start_frame:
+        raise ValueError("Invalid frame range for multimodal fingerprint.")
+    frame_paths = [
+        frame_dir / f"frame_{frame_index:06d}.jpg"
+        for frame_index in range(start_frame, end_frame + 1)
+    ]
+    records = collect_artifact_records(storage_root, frame_paths)
+    return fingerprint_for("multimodal-frame-inputs", {"artifacts": records})
+
+
 def _build_chunk_ranges(
     frame_count: int,
     fps: float,
@@ -629,6 +997,7 @@ def _run_multimodal_chunks(
     frame_count: int,
     fps: float,
     job_id: int | None = None,
+    worker_limit: int | None = None,
 ) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
@@ -689,7 +1058,12 @@ def _run_multimodal_chunks(
         session.commit()
 
     results = []
-    with ThreadPoolExecutor(max_workers=min(settings.video_parallel_workers, len(chunks))) as pool:
+    effective_workers = min(
+        worker_limit or settings.video_parallel_workers,
+        settings.video_parallel_workers,
+        len(chunks),
+    )
+    with ThreadPoolExecutor(max_workers=max(1, effective_workers)) as pool:
         futures = {
             pool.submit(
                 _process_multimodal_chunk,
@@ -735,6 +1109,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
     pipeline_started = perf_counter()
     current_stage: str | None = None
     pipeline_version = "manual-run"
+    reanalysis_source_evidence_sha256: str | None = None
+    reanalysis_source_archive_path: str | None = None
 
     if job_id is not None:
         from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
@@ -744,6 +1120,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if job is None or job.video_id != video_id:
                 raise ValueError("Video processing job does not match the requested video.")
             pipeline_version = job.pipeline_version
+            if (job.result_json or {}).get("job_kind") == "zone_correction_reanalysis":
+                reanalysis_source_evidence_sha256 = (job.result_json or {}).get(
+                    "source_evidence_sha256"
+                )
 
     def begin_stage_if_needed(
         stage_name: str, inputs: dict[str, Any]
@@ -793,13 +1173,28 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video is None or not video.storage_uri:
                 raise ValueError("Video not found or local media file is missing.")
             state = (video.metadata_json or {}).get("automatic_processing") or {}
-            if state.get("status") == "completed_needs_review":
+            if (
+                state.get("status") == "completed_needs_review"
+                and pipeline_version in {"video-pipeline-v1", "manual-run"}
+            ):
                 return
             source_path = storage.resolve_uri(video.storage_uri)
             if video.sha256 and not storage.verify_integrity(video.storage_uri, video.sha256):
                 raise VideoIntegrityError(
                     "Stored original video checksum does not match its ingestion record."
                 )
+            if reanalysis_source_evidence_sha256 is not None:
+                source_evidence_path = (
+                    storage.root / "processed" / f"video_{video_id}" / "zone_evidence.json"
+                )
+                archived_source = archive_zone_evidence(
+                    source_evidence_path,
+                    source_evidence_path.parent / "versions",
+                    expected_sha256=reanalysis_source_evidence_sha256,
+                )
+                reanalysis_source_archive_path = archived_source.relative_to(
+                    storage.root
+                ).as_posix()
             storage.ensure_available_space()
             _progress(session, video_id, "processing", "probe", completed)
 
@@ -868,12 +1263,28 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if video is None:
                 raise ValueError(f"Video {video_id} was not found.")
             transcription_language = video.language
-            _progress(session, video_id, "processing", "transcribe", completed)
+            video_sha256 = video.sha256
+            extraction = (video.metadata_json or {}).get("frame_extraction") or {}
+            frame_count = int(extraction.get("frame_count") or 0)
+            fps = float(extraction.get("fps") or 1.0)
+            frame_dir = (storage.root / str(extraction.get("output_dir") or "")).resolve()
+            if not frame_count or not frame_dir.is_dir():
+                raise ValueError("Frame extraction produced no usable frames.")
+            frame_records = collect_artifact_records(storage.root, [frame_dir])
+            frame_fingerprint = fingerprint_for(
+                "frame-artifacts",
+                {"artifacts": frame_records},
+            )
+            zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
+            _progress(session, video_id, "processing", "parallel_analysis_streams", completed)
 
-        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
+        # Start local speech recognition and frame/chart analysis together.
+        # Transcript interpretation begins as soon as ASR completes, without
+        # waiting for the multimodal frame stream to finish.
+        transcribe_should_execute, transcribe_fingerprint, _ = begin_stage_if_needed(
             "transcribe",
             {
-                "video_sha256": video.sha256,
+                "video_sha256": video_sha256,
                 "model_size": settings.speech_model_size,
                 "language": transcription_language,
                 "device": settings.speech_device,
@@ -886,127 +1297,249 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "chunk_seconds": settings.speech_chunk_seconds,
             },
         )
-        if should_execute:
+        multimodal_should_execute, multimodal_fingerprint, multimodal_previous = (
+            begin_stage_if_needed(
+                "multimodal_chunks",
+                {
+                    "video_sha256": video_sha256,
+                    "frame_artifact_fingerprint": frame_fingerprint,
+                    "frame_count": frame_count,
+                    "fps": fps,
+                    "chunk_seconds": settings.speech_chunk_seconds,
+                    "visual_detector": "opencv-events-v2-price-axis-mapping",
+                    "ocr_detector": "tesseract-chart-ocr-v2-smc-price-context",
+                    "zone_model": (
+                        settings.ollama_vision_model
+                        if settings.video_muse_backend.lower() == "ollama"
+                        else settings.openrouter_zone_model
+                    ),
+                    "zone_ai_backend": settings.video_muse_backend,
+                    "zone_ai_enabled": (
+                        settings.video_muse_backend.lower() == "ollama"
+                        or bool(settings.openrouter_api_key)
+                    ),
+                    "vision_review_backend": settings.video_muse_backend,
+                    "vision_review_model": settings.ollama_vision_model
+                    if settings.video_muse_backend.lower() == "ollama"
+                    else settings.openrouter_muse_model,
+                    "vision_review_budget": settings.video_muse_review_max_frames_per_chunk,
+                    "ollama_base_url": settings.ollama_base_url,
+                    "vision_timeout_seconds": settings.video_muse_timeout_seconds,
+                    "market_structure_version": "smc-internal-external-v1",
+                    "market_structure_lookback_bars": 200,
+                    "symbol": zone_symbol,
+                    "timeframe": zone_timeframe,
+                    "price_scale_signature": zone_scale_signature,
+                },
+            )
+        )
+
+        def run_transcription() -> Any:
             storage.ensure_available_space()
-            with factory() as session:
-                transcribe_video(
+            with factory() as transcription_session:
+                return transcribe_video(
                     video_id,
-                    session,
+                    transcription_session,
                     model_size=settings.speech_model_size,
                     language=transcription_language,
                 )
-            audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
-            finish_stage(
-                "transcribe",
-                stage_fingerprint,
-                [audio_dir],
-                result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
-            )
-        completed.append("transcribe")
 
-        with factory() as session:
-            video = session.get(Video, video_id)
-            if video is None:
-                raise ValueError(f"Video {video_id} was not found.")
-            transcription = (video.metadata_json or {}).get("transcription") or {}
-            transcript_relative = transcription.get("transcript_path")
-            if not transcript_relative:
-                raise ValueError("Transcription did not produce a transcript path.")
-            transcript_path = (storage.root / transcript_relative).resolve()
-            transcript_records = collect_artifact_records(storage.root, [transcript_path])
-            _progress(session, video_id, "processing", "analyze_transcript", completed)
-
-        should_execute, stage_fingerprint, _previous_result = begin_stage_if_needed(
-            "analyze_transcript",
-            {
-                "transcript_sha256": transcript_records[0]["sha256"],
-                "analyzer_version": "transcript-analysis-v1",
-            },
-        )
-        if should_execute:
-            with factory() as session:
-                analysis_result = analyze_stored_transcript(video_id, session)
-            with factory() as session:
-                video = session.get(Video, video_id)
-                analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
-                analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
-            finish_stage(
-                "analyze_transcript",
-                stage_fingerprint,
-                [analysis_path],
-                result_json={
-                    "analysis_path": analysis_meta["analysis_path"],
-                    "segment_count": analysis_result.get("segment_count", 0),
-                },
-            )
-        completed.append("analyze_transcript")
-
-        with factory() as session:
-            video = session.get(Video, video_id)
-            extraction = (video.metadata_json or {}).get("frame_extraction") if video else {}
-            frame_count = int((extraction or {}).get("frame_count") or 0)
-            fps = float((extraction or {}).get("fps") or 1.0)
-            frame_dir = (storage.root / str((extraction or {}).get("output_dir") or "")).resolve()
-            if not frame_count or not frame_dir.is_dir():
-                raise ValueError("Frame extraction produced no usable frames.")
-            frame_records = collect_artifact_records(storage.root, [frame_dir])
-            frame_fingerprint = fingerprint_for(
-                "frame-artifacts",
-                {"artifacts": frame_records},
-            )
-            zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
-            _progress(session, video_id, "processing", "multimodal_chunks", completed)
-
-        should_execute, stage_fingerprint, previous_result = begin_stage_if_needed(
-            "multimodal_chunks",
-            {
-                "video_sha256": video.sha256 if video else None,
-                "frame_artifact_fingerprint": frame_fingerprint,
-                "frame_count": frame_count,
-                "fps": fps,
-                "chunk_seconds": settings.speech_chunk_seconds,
-                "visual_detector": "opencv-events-v1",
-                "ocr_detector": "tesseract-chart-ocr-v1",
-                "zone_model": settings.openrouter_zone_model,
-                "zone_ai_enabled": bool(settings.openrouter_api_key),
-                "symbol": zone_symbol,
-                "timeframe": zone_timeframe,
-                "price_scale_signature": zone_scale_signature,
-            },
-        )
-        if should_execute:
+        def run_multimodal_analysis() -> list[dict[str, Any]]:
             storage.ensure_available_space()
-            chunk_results = _run_multimodal_chunks(
+            return _run_multimodal_chunks(
                 video_id,
                 frame_dir,
                 frame_count,
                 fps,
                 job_id=job_id,
+                worker_limit=1,
             )
-            chunk_artifacts = [
-                (storage.root / item["zone_analysis_path"]).resolve()
-                for item in chunk_results
-                if item.get("zone_analysis_path")
-            ]
-            if not chunk_artifacts:
-                chunk_artifacts = [frame_dir]
-            chunk_status = (
-                "partial"
-                if any(item.get("status") != "completed" for item in chunk_results)
-                else "completed"
+
+        with ThreadPoolExecutor(max_workers=2) as stream_pool:
+            transcription_future = (
+                stream_pool.submit(run_transcription) if transcribe_should_execute else None
             )
-            finish_stage(
-                "multimodal_chunks",
-                stage_fingerprint,
-                chunk_artifacts,
-                result_json={"chunk_results": chunk_results},
-                stage_status=chunk_status,
+            multimodal_future = (
+                stream_pool.submit(run_multimodal_analysis) if multimodal_should_execute else None
             )
-        else:
-            chunk_results = previous_result.get("chunk_results", [])
+            stream_error: Exception | None = None
+            failed_stream_stage: str | None = None
+
+            try:
+                current_stage = "transcribe"
+                if transcription_future is not None:
+                    transcription_future.result()
+                    audio_dir = storage.root / "processed" / f"video_{video_id}" / "audio"
+                    finish_stage(
+                        "transcribe",
+                        transcribe_fingerprint,
+                        [audio_dir],
+                        result_json={"audio_dir": audio_dir.relative_to(storage.root).as_posix()},
+                    )
+                completed.append("transcribe")
+
+                # Analyze transcript while the frame stream is still running.
+                current_stage = "analyze_transcript"
+                with factory() as session:
+                    video = session.get(Video, video_id)
+                    if video is None:
+                        raise ValueError(f"Video {video_id} was not found.")
+                    transcription = (video.metadata_json or {}).get("transcription") or {}
+                    transcript_relative = transcription.get("transcript_path")
+                    if not transcript_relative:
+                        raise ValueError("Transcription did not produce a transcript path.")
+                    transcript_path = (storage.root / transcript_relative).resolve()
+                    transcript_records = collect_artifact_records(storage.root, [transcript_path])
+                    _progress(session, video_id, "processing", "analyze_transcript", completed)
+
+                analyze_should_execute, analyze_fingerprint, _ = begin_stage_if_needed(
+                    "analyze_transcript",
+                    {
+                        "transcript_sha256": transcript_records[0]["sha256"],
+                        "analyzer_version": "transcript-analysis-v4-full-coverage",
+                        "qwen_text_enabled": settings.ollama_text_analysis_enabled,
+                        "qwen_text_model": settings.ollama_text_model,
+                        "qwen_text_base_url": settings.ollama_base_url,
+                        "qwen_text_timeout_seconds": settings.ollama_text_timeout_seconds,
+                        "qwen_text_max_segments": settings.ollama_text_max_segments,
+                        "qwen_text_max_characters": settings.ollama_text_max_characters,
+                        "qwen_text_chunk_segments": settings.ollama_text_chunk_segments,
+                        "qwen_text_num_predict": settings.ollama_text_num_predict,
+                        "qwen_text_max_retries": settings.ollama_text_max_retries,
+                    },
+                )
+                if analyze_should_execute:
+                    with factory() as session:
+                        analysis_result = analyze_stored_transcript(video_id, session)
+                    with factory() as session:
+                        video = session.get(Video, video_id)
+                        analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+                        analysis_path = (storage.root / analysis_meta["analysis_path"]).resolve()
+                    analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                    qwen_result = {
+                        "status": "disabled",
+                        "coverage_status": "not_run",
+                        "interpretation_status": "research_only_unverified",
+                        "hypotheses": [],
+                        "source_transcript_modified": False,
+                    }
+                    if settings.ollama_text_analysis_enabled:
+                        try:
+                            qwen_result = interpret_transcript_with_ollama(
+                                analysis_document.get("segments", []),
+                                base_url=settings.ollama_base_url,
+                                model=settings.ollama_text_model,
+                                timeout_seconds=settings.ollama_text_timeout_seconds,
+                                max_segments=settings.ollama_text_max_segments,
+                                max_characters=settings.ollama_text_max_characters,
+                                chunk_segments=settings.ollama_text_chunk_segments,
+                                num_predict=settings.ollama_text_num_predict,
+                                max_retries=settings.ollama_text_max_retries,
+                            )
+                        except (
+                            TranscriptInterpretationUnavailable,
+                            OSError,
+                            ValueError,
+                            TypeError,
+                        ) as exc:
+                            logger.warning(
+                                "Optional Qwen transcript interpretation unavailable: %s", exc
+                            )
+                            qwen_result = {
+                                "status": "unavailable",
+                                "coverage_status": "unavailable",
+                                "provider": "ollama",
+                                "model": settings.ollama_text_model,
+                                "error": str(exc)[:300],
+                                "interpretation_status": "research_only_unverified",
+                                "hypotheses": [],
+                                "source_transcript_modified": False,
+                            }
+                    analysis_document["qwen_text_intelligence"] = qwen_result
+                    write_json_atomic(analysis_path, analysis_document)
+                    with factory() as session:
+                        video = session.get(Video, video_id)
+                        if video is None:
+                            raise ValueError(f"Video {video_id} was not found.")
+                        metadata = dict(video.metadata_json or {})
+                        metadata["qwen_transcript_intelligence"] = {
+                            key: qwen_result.get(key)
+                            for key in (
+                                "status",
+                                "coverage_status",
+                                "input_segment_count",
+                                "valid_segment_count",
+                                "covered_segment_count",
+                                "failed_segment_indices",
+                                "excluded_input_positions",
+                                "chunk_count",
+                                "completed_chunk_count",
+                                "failed_chunk_count",
+                            )
+                        }
+                        video.metadata_json = metadata
+                        session.commit()
+                    finish_stage(
+                        "analyze_transcript",
+                        analyze_fingerprint,
+                        [analysis_path],
+                        result_json={
+                            "analysis_path": analysis_meta["analysis_path"],
+                            "segment_count": analysis_result.get("segment_count", 0),
+                        },
+                    )
+                completed.append("analyze_transcript")
+            except Exception as exc:
+                stream_error = exc
+                failed_stream_stage = current_stage
+
+            # Always checkpoint the frame stream before propagating a transcript
+            # failure; otherwise a completed chunk would be repeated on recovery.
+            if multimodal_future is not None:
+                try:
+                    current_stage = "multimodal_chunks"
+                    chunk_results = multimodal_future.result()
+                    chunk_artifacts = [
+                        (storage.root / item["zone_analysis_path"]).resolve()
+                        for item in chunk_results
+                        if item.get("zone_analysis_path")
+                    ]
+                    if not chunk_artifacts:
+                        chunk_artifacts = [frame_dir]
+                    chunk_status = (
+                        "partial"
+                        if any(item.get("status") != "completed" for item in chunk_results)
+                        else "completed"
+                    )
+                    finish_stage(
+                        "multimodal_chunks",
+                        multimodal_fingerprint,
+                        chunk_artifacts,
+                        result_json={"chunk_results": chunk_results},
+                        stage_status=chunk_status,
+                    )
+                except Exception as exc:
+                    if job_id is not None:
+                        with factory() as stage_session:
+                            fail_stage(
+                                stage_session,
+                                job_id,
+                                "multimodal_chunks",
+                                str(exc),
+                            )
+                    if stream_error is None:
+                        stream_error = exc
+                        failed_stream_stage = "multimodal_chunks"
+            else:
+                chunk_results = multimodal_previous.get("chunk_results", [])
+            completed.append("multimodal_chunks")
+
+            if stream_error is not None:
+                current_stage = failed_stream_stage or "parallel_analysis_streams"
+                raise stream_error
+
         ocr_errors = [error for chunk in chunk_results for error in chunk.get("errors", [])]
         failed_chunks = [chunk for chunk in chunk_results if chunk.get("status") != "completed"]
-        completed.append("multimodal_chunks")
 
         with factory() as session:
             _progress(session, video_id, "processing", "build_observation_ledger", completed)
@@ -1028,6 +1561,18 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if transcript_path is not None and storage.root in transcript_path.parents:
                 transcript_records = collect_artifact_records(storage.root, [transcript_path])
                 transcript_sha = transcript_records[0]["sha256"]
+            analysis_meta = (video.metadata_json or {}).get("transcript_analysis") or {}
+            analysis_relative = analysis_meta.get("analysis_path")
+            analysis_path = (
+                (storage.root / analysis_relative).resolve()
+                if isinstance(analysis_relative, str)
+                else None
+            )
+            analysis_sha = None
+            if analysis_path is not None and storage.root in analysis_path.parents:
+                if analysis_path.is_file():
+                    analysis_records = collect_artifact_records(storage.root, [analysis_path])
+                    analysis_sha = analysis_records[0]["sha256"]
             event_fingerprint = fingerprint_for(
                 "observation-events",
                 {
@@ -1041,6 +1586,9 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         for event in events
                     ],
                     "transcript_sha256": transcript_sha,
+                    "transcript_analysis_sha256": analysis_sha,
+                    "zone_evidence_schema": "video_zone_evidence_v1",
+                    "speech_visual_fusion_version": "zone-speech-fusion-v1",
                 },
             )
 
@@ -1053,6 +1601,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             visual = []
             ocr = []
             for event in events:
+                if event.event_type == "zone_human_review":
+                    continue
                 item = {
                     "timestamp_ms": event.timestamp_ms,
                     "end_ms": event.end_timestamp_ms,
@@ -1069,10 +1619,25 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 target.append(item)
 
             speech = []
-            if transcript_path is not None and transcript_path.is_file():
+            if (
+                transcript_path is not None
+                and storage.root in transcript_path.parents
+                and transcript_path.is_file()
+            ):
                 data = json.loads(transcript_path.read_text(encoding="utf-8"))
                 speech = [
                     segment for segment in data.get("segments", []) if isinstance(segment, dict)
+                ]
+            speech_hypotheses = []
+            if (
+                analysis_path is not None
+                and storage.root in analysis_path.parents
+                and analysis_path.is_file()
+            ):
+                analysis_document = json.loads(analysis_path.read_text(encoding="utf-8"))
+                qwen_document = analysis_document.get("qwen_text_intelligence") or {}
+                speech_hypotheses = [
+                    item for item in qwen_document.get("hypotheses", []) if isinstance(item, dict)
                 ]
 
             ledger = build_observation_ledger(
@@ -1083,16 +1648,70 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             output_dir = storage.root / "processed" / f"video_{video_id}"
             path = output_dir / "observation_ledger.json"
             write_json_atomic(path, ledger)
+
+            zone_event_records = [
+                {
+                    "event_id": event.id,
+                    "timestamp_ms": event.timestamp_ms,
+                    "payload": event.payload or {},
+                }
+                for event in events
+                if event.event_type == "chart_zone_observation"
+            ]
+            zone_evidence = build_zone_evidence_document(
+                video_id=video_id,
+                video_sha256=video_sha256,
+                zone_events=zone_event_records,
+                frame_dir=frame_dir,
+                storage_root=storage.root,
+                transcript_segments=speech,
+                transcript_hypotheses=speech_hypotheses,
+            )
+            zone_evidence = attach_human_corrections(
+                zone_evidence,
+                [
+                    {"event_id": item.id, "payload": item.payload or {}}
+                    for item in events
+                    if item.event_type == "zone_human_review"
+                ],
+                pipeline_version=pipeline_version,
+                source_archive_path=reanalysis_source_archive_path,
+            )
+            fusion_settings = get_settings()
+            if fusion_settings.ollama_text_analysis_enabled and speech_hypotheses:
+                zone_evidence = reconcile_zone_speech_evidence(
+                    zone_evidence,
+                    base_url=fusion_settings.ollama_base_url,
+                    model=fusion_settings.ollama_text_model,
+                    timeout_seconds=min(fusion_settings.ollama_text_timeout_seconds, 90),
+                )
+            else:
+                zone_evidence["speech_visual_fusion"] = {
+                    "status": "not_required",
+                    "model": fusion_settings.ollama_text_model,
+                    "assessed_zone_count": 0,
+                    "unassessed_zone_ids": [],
+                    "chunk_count": 0,
+                }
+            zone_evidence_path = output_dir / "zone_evidence.json"
+            write_json_atomic(zone_evidence_path, zone_evidence)
             ledger_result = {
                 "path": path.relative_to(storage.root).as_posix(),
                 "observation_count": ledger["observation_count"],
                 "counts_by_modality": ledger["counts_by_modality"],
                 "market_time_mapping": "not_established",
+                "zone_evidence_path": zone_evidence_path.relative_to(storage.root).as_posix(),
+                "zone_evidence_count": zone_evidence["evidence_count"],
+                "zone_evidence_schema": zone_evidence["schema_version"],
+                "speech_visual_fusion_status": zone_evidence["speech_visual_fusion"]["status"],
+                "speech_visual_fusion_assessed_count": zone_evidence["speech_visual_fusion"][
+                    "assessed_zone_count"
+                ],
             }
             finish_stage(
                 "build_observation_ledger",
                 stage_fingerprint,
-                [path],
+                [path, zone_evidence_path],
                 result_json=ledger_result,
             )
         else:
@@ -1112,7 +1731,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             "strategy_research",
             {
                 "ledger_sha256": ledger_records[0]["sha256"],
-                "research_version": "video-strategy-research-v1",
+                "research_version": "video-strategy-research-v2-knowledge",
             },
         )
         if should_execute:
@@ -1152,10 +1771,30 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "status": "completed",
                 **ledger_result,
             }
+            metadata["zone_evidence"] = {
+                "status": "pending_human_review",
+                "path": ledger_result.get("zone_evidence_path"),
+                "evidence_count": ledger_result.get("zone_evidence_count", 0),
+                "schema_version": ledger_result.get("zone_evidence_schema"),
+                "speech_visual_fusion_status": ledger_result.get(
+                    "speech_visual_fusion_status", "not_required"
+                ),
+                "speech_visual_fusion_assessed_count": ledger_result.get(
+                    "speech_visual_fusion_assessed_count", 0
+                ),
+                "ground_truth": False,
+            }
             metadata["strategy_research"] = {
                 "status": "research_only",
                 **strategy_result,
             }
+            qwen_quality = dict(metadata.get("qwen_transcript_intelligence") or {})
+            transcript_coverage_incomplete = qwen_quality.get("status") in {
+                "partial",
+                "unavailable",
+            } or qwen_quality.get("coverage_status") in {"partial", "unavailable"}
+            fusion_status = ledger_result.get("speech_visual_fusion_status", "not_required")
+            speech_visual_fusion_incomplete = fusion_status in {"partial", "unavailable"}
             processing_state = dict(metadata.get("automatic_processing") or {})
             stage_metrics = dict(processing_state.get("stage_metrics") or {})
             active_started = processing_state.get("stage_started_at")
@@ -1189,7 +1828,17 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "ocr_errors": ocr_errors,
                 "multimodal_chunks": chunk_results,
                 "chunk_quality_status": "partial" if failed_chunks else "completed",
-                "quality_status": "partial" if ocr_errors else "completed",
+                "quality_status": (
+                    "partial"
+                    if (
+                        ocr_errors
+                        or transcript_coverage_incomplete
+                        or speech_visual_fusion_incomplete
+                    )
+                    else "completed"
+                ),
+                "transcript_coverage_status": qwen_quality.get("coverage_status", "not_run"),
+                "speech_visual_fusion_status": fusion_status,
                 "updated_at": finished_at.isoformat(),
                 "finished_at": finished_at.isoformat(),
                 "next_required": [

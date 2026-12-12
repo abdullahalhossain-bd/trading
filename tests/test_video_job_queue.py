@@ -80,6 +80,40 @@ def test_enqueue_is_idempotent_for_video_and_pipeline_version():
         engine.dispose()
 
 
+def test_versioned_reanalysis_jobs_are_idempotent_and_distinct():
+    engine = _database()
+    try:
+        with Session(engine, expire_on_commit=False) as session:
+            video = _create_video(session)
+            first, created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v1-abc123",
+            )
+            duplicate, duplicate_created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v1-abc123",
+            )
+            second, second_created = enqueue_video_processing(
+                session,
+                video.id,
+                pipeline_version="zone-review-v2-def456",
+            )
+            session.commit()
+
+            assert created is True
+            assert duplicate_created is False
+            assert second_created is True
+            assert first.id == duplicate.id
+            assert first.id != second.id
+            assert first.pipeline_version == "zone-review-v1-abc123"
+            assert second.pipeline_version == "zone-review-v2-def456"
+            assert len(session.scalars(select(VideoProcessingJob)).all()) == 2
+    finally:
+        engine.dispose()
+
+
 def test_claim_lease_heartbeat_and_expired_lease_recovery():
     engine = _database()
     now = datetime(2026, 12, 10, 6, 0, tzinfo=UTC)
@@ -323,5 +357,45 @@ def test_configured_two_worker_slots_allow_two_distinct_jobs(tmp_path):
 
         assert first is not None and second is not None
         assert {first.id, second.id} == expected_ids
+    finally:
+        engine.dispose()
+
+
+def test_retry_delay_rejects_non_integer_and_non_positive_limits():
+    import pytest
+
+    from trading_intelligence.video.job_queue import retry_delay_seconds
+
+    for kwargs in (
+        {"attempts": True},
+        {"attempts": 1.5},
+        {"attempts": 1, "base_seconds": 0},
+        {"attempts": 1, "base_seconds": 1.5},
+        {"attempts": 1, "max_seconds": -1},
+        {"attempts": 1, "max_seconds": True},
+    ):
+        with pytest.raises(ValueError):
+            retry_delay_seconds(**kwargs)
+
+
+def test_claim_rejects_invalid_worker_and_lease_limits():
+    import pytest
+
+    engine = _database()
+    try:
+        for worker_id, lease_seconds, max_concurrent_jobs in (
+            (True, 30, 1),
+            ("worker", 5.5, 1),
+            ("worker", 30, 1.5),
+            ("worker", 30, True),
+        ):
+            with Session(engine) as session:
+                with pytest.raises(ValueError):
+                    claim_next_video_job(
+                        session,
+                        worker_id,
+                        lease_seconds=lease_seconds,
+                        max_concurrent_jobs=max_concurrent_jobs,
+                    )
     finally:
         engine.dispose()

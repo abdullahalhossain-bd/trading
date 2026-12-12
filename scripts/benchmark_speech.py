@@ -121,6 +121,12 @@ def main() -> int:
     parser.add_argument("--start-seconds", type=float, default=0)
     parser.add_argument("--duration-seconds", type=float, default=120)
     parser.add_argument("--model", choices=MODEL_CHOICES, default="tiny")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument(
+        "--compute-type",
+        choices=("int8", "int8_float16", "float16", "float32"),
+        default="int8",
+    )
     parser.add_argument(
         "--min-available-ram-mb",
         type=int,
@@ -147,6 +153,12 @@ def main() -> int:
         "--transcript-output",
         type=Path,
         help="Optional path to save the full timestamped transcript",
+    )
+    parser.add_argument(
+        "--word-timestamps",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable or disable word-level alignment (default: enabled).",
     )
     parser.add_argument(
         "--reference-transcript",
@@ -201,8 +213,8 @@ def main() -> int:
         model_started = time.perf_counter()
         model = WhisperModel(
             args.model,
-            device="cpu",
-            compute_type="int8",
+            device=args.device,
+            compute_type=args.compute_type,
             cpu_threads=args.cpu_threads,
             num_workers=args.parallel_workers,
         )
@@ -225,7 +237,7 @@ def main() -> int:
             vad_filter=args.vad_mode == "on",
             condition_on_previous_text=False,
             initial_prompt=initial_prompt,
-            word_timestamps=False,
+            word_timestamps=args.word_timestamps,
         )
         segments = list(segments_iter)
         inference_seconds = time.perf_counter() - inference_started
@@ -251,13 +263,17 @@ def main() -> int:
     result = {
         "backend": "faster-whisper",
         "model": args.model,
-        "device": "cpu",
-        "compute_type": "int8",
+        "device": args.device,
+        "compute_type": args.compute_type,
         "language_requested": args.language,
         "language_detected": info.language,
         "language_probability": round(info.language_probability, 4),
         "prompt_mode": args.prompt_mode,
         "vad_mode": args.vad_mode,
+        "word_timestamps": args.word_timestamps,
+        "word_timestamp_count": sum(
+            len(getattr(segment, "words", None) or []) for segment in segments
+        ),
         "beam_size": args.beam_size,
         "cpu_threads": args.cpu_threads,
         "parallel_workers": args.parallel_workers,

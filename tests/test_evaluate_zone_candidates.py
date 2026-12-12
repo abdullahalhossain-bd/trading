@@ -22,9 +22,7 @@ def test_discover_frames_can_scan_recursively(tmp_path):
 
     frames = evaluator.discover_frames(tmp_path, recursive=True)
 
-    assert [path.relative_to(tmp_path).as_posix() for path in frames] == [
-        "nested/frame_1.png"
-    ]
+    assert [path.relative_to(tmp_path).as_posix() for path in frames] == ["nested/frame_1.png"]
 
 
 def test_evaluate_frames_aggregates_detector_output_and_keeps_errors(tmp_path, monkeypatch):

@@ -9,9 +9,10 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from trading_intelligence.video.knowledge_context import build_knowledge_context
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
-SCHEMA_VERSION = "video_strategy_research_v1"
+SCHEMA_VERSION = "video_strategy_research_v2"
 
 
 def build_strategy_research_report(
@@ -28,6 +29,7 @@ def build_strategy_research_report(
 
     records = ledger["records"]
     speech_segments: list[dict[str, Any]] = []
+    visual_records: list[dict[str, Any]] = []
     modality_counts: Counter[str] = Counter()
     zone_observations = 0
     calibrated_frames = 0
@@ -40,6 +42,16 @@ def build_strategy_research_report(
         evidence = record.get("evidence")
         if not isinstance(evidence, dict):
             continue
+        if modality in {"visual", "ocr"}:
+            visual_records.append(
+                {
+                    "modality": modality,
+                    "source_id": record.get("source_id"),
+                    "timestamp_ms": record.get("timestamp_ms"),
+                    "evidence_status": record.get("evidence_status"),
+                    "evidence": evidence,
+                }
+            )
         if modality == "speech":
             speech_segments.append(
                 {
@@ -65,6 +77,14 @@ def build_strategy_research_report(
 
     transcript_analysis = analyze_transcript(speech_segments)
     metadata = dict(video_metadata or {})
+    alignment_window = metadata.get("knowledge_alignment_window_ms", 5000)
+    if type(alignment_window) is not int:
+        alignment_window = 5000
+    trading_knowledge = build_knowledge_context(
+        speech_segments,
+        visual_records,
+        alignment_window_ms=alignment_window,
+    )
     market_time = metadata.get("market_time_mapping") or {}
     market_time_verified = (
         isinstance(market_time, dict)
@@ -122,6 +142,7 @@ def build_strategy_research_report(
         "source_ledger_schema": ledger.get("schema_version"),
         "source_observation_count": len(records),
         "evidence_counts": dict(sorted(modality_counts.items())),
+        "trading_knowledge": trading_knowledge,
         "transcript_analysis": {
             "segment_count": transcript_analysis["segment_count"],
             "review_required_segment_count": transcript_analysis["review_required_segment_count"],

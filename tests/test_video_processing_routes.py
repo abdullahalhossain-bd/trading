@@ -2,6 +2,13 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from trading_intelligence.api.routes import (
+    get_video_zone_evidence,
+    get_video_zone_evidence_frame,
+    get_video_zone_evidence_version,
+    review_video_zone_evidence,
+)
+from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
 from trading_intelligence.api.video_processing_routes import (
     get_video_job_status,
     get_video_processing_status,
@@ -39,7 +46,13 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
                 title="Sample",
                 status="stored",
                 storage_uri="local-video://sample.mp4",
-                metadata_json={},
+                metadata_json={
+                    "qwen_transcript_intelligence": {
+                        "status": "partial",
+                        "coverage_status": "partial",
+                        "covered_segment_count": 18,
+                    }
+                },
             )
             session.add(video)
             session.commit()
@@ -61,6 +74,8 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
             assert status["processing"]["progress_percent"] == 0
             assert status["job"]["job_id"] == first["job_id"]
             assert status["job"]["status"] == "queued"
+            assert status["qwen_transcript_intelligence"]["coverage_status"] == "partial"
+            assert status["qwen_transcript_intelligence"]["covered_segment_count"] == 18
 
             job_status = get_video_job_status(first["job_id"], session)
             assert job_status["video_id"] == video.id
@@ -156,3 +171,252 @@ def test_progress_retry_resets_stale_timestamps_and_error():
             assert state["error"] is None
     finally:
         engine.dispose()
+
+
+def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import trading_intelligence.api.routes as api_routes
+
+    engine = _database()
+    try:
+        evidence_dir = tmp_path / "processed" / "video_1"
+        evidence_dir.mkdir(parents=True)
+        frame_dir = evidence_dir / "frames"
+        frame_dir.mkdir()
+        frame_path = frame_dir / "frame_000001.jpg"
+        frame_path.write_bytes(b"frame")
+        document = {
+            "schema_version": "video_zone_evidence_v1",
+            "video_id": 1,
+            "evidence_count": 0,
+            "records": [],
+        }
+        (evidence_dir / "zone_evidence.json").write_text(json.dumps(document), encoding="utf-8")
+        monkeypatch.setattr(api_routes, "VideoStorage", lambda: SimpleNamespace(root=tmp_path))
+
+        with Session(engine, expire_on_commit=False) as session:
+            source = VideoSource(
+                source_type="upload",
+                source_uri="upload-sha256://evidence",
+                title="Evidence",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                title="Evidence",
+                status="needs_review",
+                storage_uri="local-video://evidence.mp4",
+                metadata_json={
+                    "zone_evidence": {"path": "processed/video_1/zone_evidence.json"},
+                    "frame_extraction": {"output_dir": "processed/video_1/frames"},
+                },
+            )
+            session.add(video)
+            session.commit()
+
+            result = get_video_zone_evidence(video.id, session)
+            assert result["schema_version"] == "video_zone_evidence_v1"
+            assert result["video_id"] == video.id
+
+            served_frame = get_video_zone_evidence_frame(video.id, "frame_000001.jpg", session)
+            assert str(served_frame.path) == str(frame_path)
+    finally:
+        engine.dispose()
+
+
+def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    from types import SimpleNamespace
+
+    import trading_intelligence.api.routes as api_routes
+
+    engine = _database()
+    try:
+        evidence_dir = tmp_path / "processed" / "video_1"
+        frame_dir = evidence_dir / "frames"
+        frame_dir.mkdir(parents=True)
+        frame_path = frame_dir / "frame_000001.jpg"
+        frame_path.write_bytes(b"review-frame")
+        zone_id = "video-1-event-9"
+        original_record = {
+            "zone_id": zone_id,
+            "video_id": 1,
+            "video_sha256": "source-video-sha",
+            "source_event_id": 9,
+            "timestamp_ms": 5000,
+            "reasoning_summary": "Original AI explanation.",
+            "frame_reference": {
+                "status": "available",
+                "path": "processed/video_1/frames/frame_000001.jpg",
+                "sha256": hashlib.sha256(b"review-frame").hexdigest(),
+            },
+            "review_status": "pending_review",
+        }
+        evidence_path = evidence_dir / "zone_evidence.json"
+        evidence_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "video_zone_evidence_v1",
+                    "video_id": 1,
+                    "records": [original_record],
+                }
+            ),
+            encoding="utf-8",
+        )
+        archived_bytes = evidence_path.read_bytes()
+        archived_sha256 = hashlib.sha256(archived_bytes).hexdigest()
+        archive_dir = evidence_dir / "versions"
+        archive_dir.mkdir()
+        (archive_dir / f"zone_evidence_{archived_sha256}.json").write_bytes(archived_bytes)
+        monkeypatch.setattr(
+            api_routes,
+            "VideoStorage",
+            lambda: SimpleNamespace(
+                root=tmp_path,
+                sha256_file=lambda path: hashlib.sha256(path.read_bytes()).hexdigest(),
+            ),
+        )
+
+        with Session(engine, expire_on_commit=False) as session:
+            source = VideoSource(
+                source_type="upload",
+                source_uri="upload-sha256://review",
+                title="Review",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                title="Review",
+                status="needs_review",
+                storage_uri="local-video://review.mp4",
+                metadata_json={"zone_evidence": {"path": "processed/video_1/zone_evidence.json"}},
+            )
+            session.add(video)
+            session.commit()
+
+            archived_document = get_video_zone_evidence_version(
+                video.id,
+                archived_sha256,
+                session,
+            )
+            assert archived_document["records"][0]["reasoning_summary"] == "Original AI explanation."
+
+            result = review_video_zone_evidence(
+                video.id,
+                zone_id,
+                ZoneEvidenceReviewRequest(
+                    decision="corrected",
+                    rationale="The marked zone starts before the actual swing.",
+                    correction={"corrected_kind": "demand", "note": "Use the later base."},
+                ),
+                reviewer_identity="human-reviewer",
+                session=session,
+            )
+            assert result["original_evidence_preserved"] is True
+            assert result["review_version"] == 1
+            assert result["reanalysis_status"] == "queued"
+            assert isinstance(result["reanalysis_job_id"], int)
+            reanalysis_job = session.get(VideoProcessingJob, result["reanalysis_job_id"])
+            assert reanalysis_job is not None
+            assert reanalysis_job.status == "queued"
+            assert reanalysis_job.result_json["job_kind"] == "zone_correction_reanalysis"
+
+            returned = get_video_zone_evidence(video.id, session)
+            record = returned["records"][0]
+            assert record["reasoning_summary"] == "Original AI explanation."
+            assert record["review_status"] == "correction_reanalysis_queued"
+            assert record["latest_review"]["reanalysis_status"] == "queued"
+            assert record["latest_review"]["decision"] == "corrected"
+            assert record["latest_review"]["review_version"] == 1
+            assert record["latest_review"]["source_evidence_sha256"]
+            assert record["latest_review"]["correction"]["corrected_kind"] == "demand"
+
+            reanalysis_job.status = "completed"
+            session.flush()
+            completed_reanalysis = get_video_zone_evidence(video.id, session)
+            assert (
+                completed_reanalysis["records"][0]["review_status"]
+                == "correction_reprocessed_needs_approval"
+            )
+            assert (
+                completed_reanalysis["records"][0]["latest_review"]["reanalysis_status"]
+                == "completed"
+            )
+
+            approved = review_video_zone_evidence(
+                video.id,
+                zone_id,
+                ZoneEvidenceReviewRequest(
+                    decision="approved",
+                    rationale="The original frame and final zone boundaries were checked.",
+                ),
+                reviewer_identity="human-reviewer",
+                session=session,
+            )
+            assert approved["review_status"] == "human_approved"
+            assert approved["review_version"] == 2
+
+            frame_path.write_bytes(b"tampered-frame")
+            try:
+                review_video_zone_evidence(
+                    video.id,
+                    zone_id,
+                    ZoneEvidenceReviewRequest(
+                        decision="approved",
+                        rationale="Attempting to approve after a frame integrity change.",
+                    ),
+                    reviewer_identity="human-reviewer",
+                    session=session,
+                )
+            except Exception as exc:
+                assert getattr(exc, "status_code", None) == 409
+            else:
+                raise AssertionError("Approval must fail when the source frame hash changes.")
+    finally:
+        engine.dispose()
+
+
+def test_zone_reviewer_authentication_resolves_only_configured_identity(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from fastapi import HTTPException
+
+    import trading_intelligence.api.routes as api_routes
+
+    monkeypatch.setattr(
+        api_routes,
+        "get_settings",
+        lambda: SimpleNamespace(zone_review_api_keys={"secret-token": "reviewer-7"}),
+    )
+    assert api_routes.require_zone_reviewer("secret-token") == "reviewer-7"
+
+    for token in (None, "", "wrong-token", "tøken"):
+        with pytest.raises(HTTPException) as error:
+            api_routes.require_zone_reviewer(token)
+        assert error.value.status_code == 401
+
+
+def test_zone_reviewer_authentication_fails_closed_without_credentials(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+    from fastapi import HTTPException
+
+    import trading_intelligence.api.routes as api_routes
+
+    monkeypatch.setattr(
+        api_routes,
+        "get_settings",
+        lambda: SimpleNamespace(zone_review_api_keys={}),
+    )
+    with pytest.raises(HTTPException) as error:
+        api_routes.require_zone_reviewer("any-token")
+    assert error.value.status_code == 503

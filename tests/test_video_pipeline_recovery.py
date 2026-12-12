@@ -140,6 +140,7 @@ def test_pipeline_restart_resumes_after_failed_stage_without_repeating_completed
         _frame_count: int,
         _fps: float,
         job_id: int | None = None,
+        worker_limit: int | None = None,
     ):
         calls["chunks"] += 1
         output = storage.root / "processed" / f"video_{video_id}" / "zone_analysis"

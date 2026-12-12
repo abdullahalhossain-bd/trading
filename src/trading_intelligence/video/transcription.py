@@ -37,6 +37,11 @@ from trading_intelligence.video.transcript_validation import diagnose_segments
 
 def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> None:
     """Persist chunk-level progress so API clients can poll it while ASR runs."""
+    # Another video-analysis stream may update automatic_processing while ASR runs.
+    # Refresh the JSON column before merging so chunk progress is not overwritten.
+    refresh = getattr(session, "refresh", None)
+    if callable(refresh):
+        refresh(video, attribute_names=["metadata_json"])
     metadata = dict(video.metadata_json or {})
     transcription = dict(metadata.get("transcription") or {})
     transcription["status"] = "processing"
@@ -52,6 +57,20 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
         result.get("segments") or [], trading_terms=result.get("language") == "hi"
     )
     result["segments"] = segments
+    aligned_segments = sum(bool(segment.get("words")) for segment in segments)
+    word_count = sum(
+        len(segment.get("words") or [])
+        for segment in segments
+        if isinstance(segment.get("words"), list)
+    )
+    word_alignment_coverage = aligned_segments / len(segments) if segments else 0.0
+    result["word_alignment"] = {
+        "enabled": bool(result.get("word_timestamps")),
+        "segment_count": len(segments),
+        "aligned_segment_count": aligned_segments,
+        "word_count": word_count,
+        "segment_coverage": round(word_alignment_coverage, 4),
+    }
     warnings: list[str] = list(result.get("asr_warnings") or [])
     script_quality = analyze_script_quality(segments, result.get("language"))
     segment_diagnostics = diagnose_segments(segments)
@@ -93,6 +112,8 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
             previous_text = text
     if not segments:
         warnings.append("empty_transcript")
+    elif result.get("word_timestamps") and aligned_segments < len(segments):
+        warnings.append("incomplete_word_alignment")
     if invalid_timestamps:
         warnings.append("invalid_timestamps")
     if overlaps:
@@ -127,6 +148,9 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
     quality = {
         "audio_duration_seconds": round(audio_duration, 3),
         "segment_count": len(segments),
+        "word_count": word_count,
+        "word_aligned_segment_count": aligned_segments,
+        "word_alignment_coverage": round(word_alignment_coverage, 4),
         "invalid_timestamp_count": invalid_timestamps,
         "overlap_count": overlaps,
         "consecutive_duplicate_count": duplicates,
@@ -210,6 +234,7 @@ def transcribe_video(
             cpu_threads=settings.speech_cpu_threads,
             parallel_workers=effective_workers,
             vad_filter=settings.speech_vad_filter,
+            word_timestamps=getattr(settings, "speech_word_timestamps", True),
             min_available_ram_mb=effective_ram_floor,
             language_hints=language_hints,
             detection_sample_chunks=(1 if memory_profile["low_memory_mode"] else 6),
@@ -261,6 +286,10 @@ def transcribe_video(
     transcript_path = output_dir / "transcript.json"
     write_json_atomic(transcript_path, result)
 
+    # Preserve frame-analysis progress written concurrently during transcription.
+    refresh = getattr(session, "refresh", None)
+    if callable(refresh):
+        refresh(video, attribute_names=["metadata_json"])
     updated_metadata = dict(video.metadata_json or {})
     updated_metadata["audio_extraction"] = {
         "status": "completed",
@@ -280,6 +309,7 @@ def transcribe_video(
         "cpu_threads": settings.speech_cpu_threads,
         "parallel_workers": effective_workers,
         "vad_filter": settings.speech_vad_filter,
+        "word_timestamps": getattr(settings, "speech_word_timestamps", True),
         "min_available_ram_mb": effective_ram_floor,
         "chunk_seconds": effective_chunk_seconds,
         "language": result["language"],

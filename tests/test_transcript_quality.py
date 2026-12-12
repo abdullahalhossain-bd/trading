@@ -35,6 +35,20 @@ def test_valid_segments_can_complete_without_review():
     assert validated["quality"]["invalid_timestamp_count"] == 0
 
 
+def test_enabled_word_alignment_with_missing_words_requires_review():
+    validated = _validate_transcript(
+        {
+            "word_timestamps": True,
+            "segments": [{"start_ms": 0, "end_ms": 900, "text": "gold", "words": []}],
+        },
+        audio_duration=1,
+    )
+
+    assert validated["status"] == "completed_needs_review"
+    assert "incomplete_word_alignment" in validated["quality"]["warnings"]
+    assert validated["quality"]["word_alignment_coverage"] == 0.0
+
+
 def test_wer_and_cer_are_reported_with_unicode_normalization():
     wer = error_rate("Gold rises today", "gold rises today")
     cer = error_rate("হ্যালো", "হ্যালো", characters=True)

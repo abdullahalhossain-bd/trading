@@ -1,3 +1,5 @@
+import sys
+import types
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -252,3 +254,55 @@ def test_concurrent_identical_uploads_create_only_one_video_and_job(monkeypatch,
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+def test_video_url_ingestion_rejects_non_youtube_hosts(upload_api):
+    client, engine, storage_root = upload_api
+    response = client.post(
+        "/api/v1/videos/from-url",
+        json={"url": "https://example.com/video.mp4"},
+    )
+
+    assert response.status_code == 422
+    assert list(storage_root.iterdir()) == []
+    with Session(engine) as session:
+        assert session.scalars(select(Video)).all() == []
+        assert session.scalars(select(VideoProcessingJob)).all() == []
+
+
+def test_video_url_ingestion_downloads_then_queues_full_pipeline(upload_api, monkeypatch):
+    client, engine, _storage_root = upload_api
+
+    class FakeYoutubeDL:
+        def __init__(self, options):
+            self.options = options
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def extract_info(self, _url, download):
+            assert download is True
+            Path(self.options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"downloaded-video")
+            return {"title": "Trading lesson"}
+
+    fake_module = types.ModuleType("yt_dlp")
+    fake_module.YoutubeDL = FakeYoutubeDL
+    monkeypatch.setitem(sys.modules, "yt_dlp", fake_module)
+
+    response = client.post(
+        "/api/v1/videos/from-url",
+        json={"url": "https://www.youtube.com/watch?v=abcdefghijk"},
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["title"].startswith("Trading lesson")
+    assert body["status"] == "stored"
+    with Session(engine) as session:
+        assert len(session.scalars(select(Video)).all()) == 1
+        jobs = list(session.scalars(select(VideoProcessingJob)).all())
+        assert len(jobs) == 1
+        assert jobs[0].status == "queued"

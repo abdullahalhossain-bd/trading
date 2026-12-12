@@ -29,10 +29,12 @@ class Settings(BaseSettings):
     speech_parallel_workers: int = Field(default=1, ge=1, le=12)
     speech_min_available_ram_mb: int = Field(default=1536, ge=512, le=32768)
     speech_vad_filter: bool = True
+    speech_word_timestamps: bool = True
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
     speech_indic_enabled: bool = True
     speech_indic_window_seconds: int = Field(default=30, ge=5, le=60)
     video_parallel_workers: int = Field(default=2, ge=1, le=12)
+    video_muse_review_max_frames_per_chunk: int = Field(default=5, ge=0, le=50)
     video_job_lease_seconds: int = Field(default=300, ge=5, le=3600)
     video_job_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
     video_job_max_attempts: int = Field(default=3, ge=1, le=10)
@@ -42,8 +44,22 @@ class Settings(BaseSettings):
     video_min_free_disk_mb: int = Field(default=1024, ge=64, le=65536)
     video_ffmpeg_threads: int = Field(default=2, ge=1, le=16)
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
+    video_muse_backend: str = "ollama"
+    video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_vision_model: str = "qwen3-vl:8b"
+    ollama_text_model: str = "qwen3:14b"
+    ollama_text_analysis_enabled: bool = True
+    ollama_text_timeout_seconds: int = Field(default=180, ge=5, le=600)
+    ollama_text_max_segments: int = Field(default=80, ge=1, le=200)
+    ollama_text_max_characters: int = Field(default=12000, ge=100, le=50000)
+    ollama_text_chunk_segments: int = Field(default=40, ge=1, le=80)
+    ollama_text_num_predict: int = Field(default=4096, ge=256, le=8192)
+    ollama_text_max_retries: int = Field(default=1, ge=0, le=2)
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
+    openrouter_muse_model: str = "meta/muse-ember-1.1:free"
+    zone_review_api_keys: dict[str, str] = Field(default_factory=dict)
 
     @property
     def is_development(self) -> bool:

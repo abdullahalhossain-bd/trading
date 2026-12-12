@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from trading_intelligence.video.zone_candidates import detect_horizontal_zone_candidates
 
@@ -27,11 +28,7 @@ def discover_frames(frames_dir: Path, *, recursive: bool = False) -> list[Path]:
         raise NotADirectoryError(f"Frames directory does not exist: {frames_dir}")
     iterator = frames_dir.rglob("*") if recursive else frames_dir.iterdir()
     return sorted(
-        (
-            path
-            for path in iterator
-            if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
-        ),
+        (path for path in iterator if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES),
         key=lambda path: path.as_posix().casefold(),
     )
 
@@ -89,13 +86,7 @@ def evaluate_frames(
             totals["error_count"] += 1
         results.append(frame_result)
 
-    detector_names = sorted(
-        {
-            str(item.get("detector"))
-            for item in results
-            if item.get("detector")
-        }
-    )
+    detector_names = sorted({str(item.get("detector")) for item in results if item.get("detector")})
     return {
         "report_schema_version": REPORT_SCHEMA_VERSION,
         "evaluation_mode": "detector_only_existing_frames",

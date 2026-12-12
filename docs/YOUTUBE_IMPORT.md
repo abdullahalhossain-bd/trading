@@ -23,10 +23,17 @@ Start the API on localhost:
 
 Send a single video URL:
 
-    POST http://127.0.0.1:8000/api/v1/videos/import-youtube
+    POST http://127.0.0.1:8000/api/v1/videos/import
     Content-Type: application/json
 
     {"url":"https://www.youtube.com/watch?v=VIDEO_ID"}
+
+The shorter `/import` route is the unified URL-ingestion entry point. The legacy
+`/import-youtube` route remains available and follows the exact same pipeline.
+At this stage, URL ingestion intentionally supports validated YouTube video URLs
+(watch, shorts, live replay, embed and youtu.be); arbitrary hosts and direct media URLs
+are rejected rather than fetched, to prevent unsafe server-side URL access. Additional
+providers must be added through explicit host validation and provider-specific adapters.
 
 The endpoint:
 - accepts HTTPS URLs from supported YouTube hostnames only;
@@ -73,3 +80,44 @@ The existing OCR and OpenCV outputs are heuristic, unverified observations. Tran
 are speech evidence, not proof of a trade. Do not use them as trade instructions. The next
 milestone must build a timestamped observation ledger, market-time mapping, MT5 history
 retrieval and explicit video-versus-market validation before strategy learning.
+
+
+## Evidence and human review
+
+After automatic processing reaches `completed_needs_review`, inspect the evidence bundle:
+
+```http
+GET /api/v1/videos/{video_id}/zone-evidence
+```
+
+Each zone record includes a relative original-frame reference, SHA-256, nearby trader
+speech, visual reasoning, uncertainty notes, geometry/calibration context, and an
+explicit review state. Open the original frame through the frame URL included in the
+record, or request it directly:
+
+```http
+GET /api/v1/videos/{video_id}/zone-evidence/frames/{frame_name}
+```
+
+Append a human decision or correction without overwriting the original AI observation:
+
+```http
+POST /api/v1/videos/{video_id}/zone-evidence/{zone_id}/review
+Content-Type: application/json
+
+{
+  "decision": "corrected",
+  "reviewer": "local-reviewer",
+  "rationale": "The marked rectangle begins before the actual base.",
+  "correction": {
+    "corrected_kind": "demand",
+    "note": "Use the later base visible in the source frame."
+  }
+}
+```
+
+Allowed decisions are `approved`, `rejected`, and `corrected`. Approval requires the
+original frame to exist and its SHA-256 to match the recorded evidence. Review events
+are append-only database JSON records and are merged into the evidence API response.
+Correction-driven model reanalysis is still pending implementation; a correction is
+not silently treated as a new ground-truth label.

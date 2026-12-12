@@ -1,15 +1,23 @@
+import hashlib
+import hmac
+import json
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+
 from fastapi import (
     APIRouter,
     Body,
     Depends,
     File,
+    Header,
     HTTPException,
     Query,
     Response,
     UploadFile,
     status,
 )
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +40,8 @@ from trading_intelligence.api.schemas import (
     VideoRead,
     VideoSourceCreate,
     VideoSourceRead,
+    VideoURLIngestRequest,
+    ZoneEvidenceReviewRequest,
 )
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models import (
@@ -42,6 +52,7 @@ from trading_intelligence.database.models import (
     Trader,
     Video,
     VideoEvent,
+    VideoProcessingJob,
     VideoSource,
 )
 from trading_intelligence.database.session import get_db
@@ -81,6 +92,7 @@ from trading_intelligence.video.opencv import (
 )
 from trading_intelligence.video.stage_checkpoints import write_json_atomic
 from trading_intelligence.video.storage import (
+    ALLOWED_VIDEO_SUFFIXES,
     InsufficientStorageError,
     UnsupportedVideoTypeError,
     VideoStorage,
@@ -90,6 +102,42 @@ from trading_intelligence.video.storage import (
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
+
+
+def require_zone_reviewer(
+    reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
+) -> str:
+    """Resolve a reviewer identity from a configured secret token; never trust request text."""
+    credentials = get_settings().zone_review_api_keys
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Zone review authentication is not configured.",
+        )
+    if not isinstance(reviewer_token, str) or not reviewer_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A valid reviewer token is required.",
+        )
+    matched_identity = None
+    for configured_token, identity in credentials.items():
+        if (
+            isinstance(configured_token, str)
+            and configured_token
+            and isinstance(identity, str)
+            and identity.strip()
+            and reviewer_token.isascii()
+            and configured_token.isascii()
+            and hmac.compare_digest(reviewer_token, configured_token)
+        ):
+            matched_identity = identity.strip()
+    if matched_identity is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid reviewer credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return matched_identity
 
 
 def _flush(session: Session) -> None:
@@ -201,6 +249,356 @@ def create_video_source(
 @router.get("/videos", response_model=list[VideoRead])
 def list_videos(session: Session = Depends(get_db)) -> list[Video]:
     return list(session.scalars(select(Video).order_by(Video.id.desc())).all())
+
+
+@router.get("/videos/{video_id}/zone-evidence")
+def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -> dict:
+    """Return the auditable JSON evidence bundle created by automatic video processing."""
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+
+    evidence_meta = (video.metadata_json or {}).get("zone_evidence") or {}
+    relative_path = evidence_meta.get("path")
+    if not isinstance(relative_path, str) or not relative_path:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Zone evidence is not available; automatic video processing may still be running."
+            ),
+        )
+
+    storage = VideoStorage()
+    evidence_path = (storage.root / relative_path).resolve()
+    if evidence_path == storage.root or storage.root not in evidence_path.parents:
+        raise HTTPException(status_code=422, detail="Invalid zone evidence path metadata.")
+    if not evidence_path.is_file():
+        raise HTTPException(status_code=404, detail="Zone evidence file was not found.")
+
+    try:
+        document = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Zone evidence file is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+        or not isinstance(document.get("records"), list)
+    ):
+        raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
+
+    review_events = list(
+        session.scalars(
+            select(VideoEvent)
+            .where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type == "zone_human_review",
+            )
+            .order_by(VideoEvent.timestamp_ms, VideoEvent.id)
+        ).all()
+    )
+    reviews_by_zone: dict[str, list[dict]] = {}
+    for event in review_events:
+        payload = event.payload or {}
+        zone_id = payload.get("zone_id")
+        if isinstance(zone_id, str):
+            reanalysis_status = payload.get("reanalysis_status")
+            reanalysis_job_id = payload.get("reanalysis_job_id")
+            if type(reanalysis_job_id) is int:
+                reanalysis_job = session.get(VideoProcessingJob, reanalysis_job_id)
+                if reanalysis_job is not None and reanalysis_job.video_id == video_id:
+                    reanalysis_status = {
+                        "queued": "queued",
+                        "retrying": "queued",
+                        "running": "running",
+                        "completed": "completed",
+                        "failed": "failed",
+                    }.get(reanalysis_job.status, reanalysis_job.status)
+            reviews_by_zone.setdefault(zone_id, []).append(
+                {
+                    "review_event_id": event.id,
+                    "review_version": payload.get("review_version"),
+                    "source_evidence_sha256": payload.get("source_evidence_sha256"),
+                    "decision": payload.get("decision"),
+                    "reviewer": payload.get("reviewer"),
+                    "rationale": payload.get("rationale"),
+                    "correction": payload.get("correction") or {},
+                    "reanalysis_status": reanalysis_status,
+                    "reanalysis_job_id": reanalysis_job_id,
+                    "created_at": event.created_at.isoformat(),
+                }
+            )
+    for record in document["records"]:
+        history = reviews_by_zone.get(record.get("zone_id"), [])
+        record["review_history"] = history
+        record["latest_review"] = history[-1] if history else None
+        if history:
+            latest_review = history[-1]
+            decision = latest_review["decision"]
+            if decision == "corrected":
+                record["review_status"] = {
+                    "queued": "correction_reanalysis_queued",
+                    "running": "correction_reanalysis_running",
+                    "completed": "correction_reprocessed_needs_approval",
+                    "failed": "correction_reanalysis_failed",
+                }.get(latest_review.get("reanalysis_status"), "correction_reanalysis_queued")
+            else:
+                record["review_status"] = {
+                    "approved": "human_approved",
+                    "rejected": "human_rejected",
+                }.get(decision, "pending_review")
+    return document
+
+
+@router.get("/videos/{video_id}/zone-evidence/versions/{evidence_sha256}")
+def get_video_zone_evidence_version(
+    video_id: int,
+    evidence_sha256: str,
+    session: Session = Depends(get_db),
+) -> dict:
+    """Return an immutable archived zone-evidence snapshot by its SHA-256 identity."""
+    if (
+        len(evidence_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in evidence_sha256)
+    ):
+        raise HTTPException(status_code=404, detail="Evidence version not found.")
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    storage = VideoStorage()
+    archive_path = (
+        storage.root
+        / "processed"
+        / f"video_{video_id}"
+        / "versions"
+        / f"zone_evidence_{evidence_sha256}.json"
+    )
+    resolved_path = archive_path.resolve()
+    if storage.root not in resolved_path.parents or not resolved_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence version not found.")
+    if storage.sha256_file(resolved_path) != evidence_sha256:
+        raise HTTPException(status_code=409, detail="Archived evidence integrity check failed.")
+    try:
+        document = json.loads(resolved_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Archived evidence is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+    ):
+        raise HTTPException(status_code=422, detail="Archived evidence has an invalid schema.")
+    return document
+
+
+@router.post(
+    "/videos/{video_id}/zone-evidence/{zone_id}/review",
+    status_code=status.HTTP_201_CREATED,
+)
+def review_video_zone_evidence(
+    video_id: int,
+    zone_id: str,
+    payload: ZoneEvidenceReviewRequest,
+    reviewer_identity: str = Depends(require_zone_reviewer),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Append a human decision/correction without modifying original AI evidence."""
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    evidence_meta = (video.metadata_json or {}).get("zone_evidence") or {}
+    relative_path = evidence_meta.get("path")
+    if not isinstance(relative_path, str) or not relative_path:
+        raise HTTPException(status_code=409, detail="Zone evidence is not available.")
+
+    storage = VideoStorage()
+    evidence_path = (storage.root / relative_path).resolve()
+    if evidence_path == storage.root or storage.root not in evidence_path.parents:
+        raise HTTPException(status_code=422, detail="Invalid zone evidence path metadata.")
+    if not evidence_path.is_file():
+        raise HTTPException(status_code=404, detail="Zone evidence file was not found.")
+    try:
+        document = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=422, detail="Zone evidence file is unreadable.") from exc
+    if (
+        not isinstance(document, dict)
+        or document.get("schema_version") != "video_zone_evidence_v1"
+        or document.get("video_id") != video_id
+        or not isinstance(document.get("records"), list)
+    ):
+        raise HTTPException(status_code=422, detail="Zone evidence document has an invalid schema.")
+
+    record = next(
+        (item for item in document["records"] if item.get("zone_id") == zone_id),
+        None,
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="Zone evidence record not found.")
+    frame_reference = record.get("frame_reference") or {}
+    if payload.decision == "approved":
+        relative_frame_path = frame_reference.get("path")
+        if (
+            frame_reference.get("status") != "available"
+            or not isinstance(relative_frame_path, str)
+            or not isinstance(frame_reference.get("sha256"), str)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Zone evidence cannot be approved without its original frame.",
+            )
+        frame_path = (storage.root / relative_frame_path).resolve()
+        if (
+            storage.root not in frame_path.parents
+            or not frame_path.is_file()
+            or storage.sha256_file(frame_path) != frame_reference["sha256"]
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Original frame is missing or its SHA-256 integrity check failed.",
+            )
+    if payload.decision == "corrected" and not payload.correction:
+        raise HTTPException(
+            status_code=422,
+            detail="A non-empty correction object is required for corrected decisions.",
+        )
+
+    previous_reviews = list(
+        session.scalars(
+            select(VideoEvent).where(
+                VideoEvent.video_id == video_id,
+                VideoEvent.event_type == "zone_human_review",
+            )
+        ).all()
+    )
+    review_version = 1 + sum(
+        1 for item in previous_reviews if (item.payload or {}).get("zone_id") == zone_id
+    )
+    evidence_sha256 = storage.sha256_file(evidence_path)
+    event_payload = {
+        "schema_version": "zone_review_event_v1",
+        "review_version": review_version,
+        "source_evidence_sha256": evidence_sha256,
+        "zone_id": zone_id,
+        "decision": payload.decision,
+        "reviewer": reviewer_identity,
+        "rationale": payload.rationale,
+        "correction": payload.correction,
+        "source_event_id": record.get("source_event_id"),
+        "source_frame_sha256": (record.get("frame_reference") or {}).get("sha256"),
+        "source_video_sha256": record.get("video_sha256"),
+        "reanalysis_status": ("pending" if payload.decision == "corrected" else "not_required"),
+    }
+    event = VideoEvent(
+        video_id=video_id,
+        event_type="zone_human_review",
+        timestamp_ms=record.get("timestamp_ms") or 0,
+        description=f"Zone {zone_id} {payload.decision} by {reviewer_identity}"[:1000],
+        payload=event_payload,
+        idempotency_key=f"zone-review:{video_id}:{zone_id}:v{review_version}",
+    )
+    session.add(event)
+    _flush(session)
+    reanalysis_job = None
+    if payload.decision == "corrected":
+        correction_fingerprint = hashlib.sha256(
+            json.dumps(
+                {
+                    "video_id": video_id,
+                    "zone_id": zone_id,
+                    "review_version": review_version,
+                    "source_evidence_sha256": evidence_sha256,
+                    "correction": payload.correction,
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        reanalysis_version = f"zone-review-v{review_version}-{correction_fingerprint[:16]}"
+        reanalysis_job, _created = enqueue_video_processing(
+            session,
+            video_id,
+            pipeline_version=reanalysis_version,
+        )
+        reanalysis_job.result_json = {
+            "job_kind": "zone_correction_reanalysis",
+            "source_evidence_sha256": evidence_sha256,
+            "correction_fingerprint": correction_fingerprint,
+            "zone_id": zone_id,
+            "review_version": review_version,
+        }
+        event_payload["reanalysis_status"] = "queued"
+        event_payload["reanalysis_job_id"] = reanalysis_job.id
+        event_payload["reanalysis_fingerprint"] = correction_fingerprint
+        event.payload = dict(event_payload)
+    append_audit(
+        session,
+        actor=reviewer_identity,
+        action=f"zone_evidence.{payload.decision}",
+        entity_type="video_event",
+        entity_id=event.id,
+        details={
+            "video_id": video_id,
+            "zone_id": zone_id,
+            "review_version": review_version,
+            "source_evidence_sha256": evidence_sha256,
+            "source_event_id": record.get("source_event_id"),
+            "rationale": payload.rationale,
+        },
+    )
+    _commit(session)
+    session.refresh(event)
+    return {
+        "video_id": video_id,
+        "zone_id": zone_id,
+        "review_event_id": event.id,
+        "review_version": review_version,
+        "decision": payload.decision,
+        "review_status": {
+            "approved": "human_approved",
+            "rejected": "human_rejected",
+            "corrected": "correction_reanalysis_queued",
+        }[payload.decision],
+        "reanalysis_status": event_payload["reanalysis_status"],
+        "reanalysis_job_id": reanalysis_job.id if reanalysis_job is not None else None,
+        "reanalysis_fingerprint": event_payload.get("reanalysis_fingerprint"),
+        "original_evidence_preserved": True,
+    }
+
+
+@router.get("/videos/{video_id}/zone-evidence/frames/{frame_name}")
+def get_video_zone_evidence_frame(
+    video_id: int,
+    frame_name: str,
+    session: Session = Depends(get_db),
+) -> FileResponse:
+    """Serve only an extracted JPEG frame inside the configured video storage root."""
+    if (
+        not frame_name.startswith("frame_")
+        or not frame_name.endswith(".jpg")
+        or len(frame_name) != 16
+        or not frame_name[6:12].isdigit()
+    ):
+        raise HTTPException(status_code=404, detail="Evidence frame not found.")
+
+    video = session.get(Video, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail="Video not found.")
+    extraction = (video.metadata_json or {}).get("frame_extraction") or {}
+    relative_dir = extraction.get("output_dir")
+    if not isinstance(relative_dir, str) or not relative_dir:
+        raise HTTPException(status_code=404, detail="Extracted video frames were not found.")
+
+    storage = VideoStorage()
+    frame_dir = (storage.root / relative_dir).resolve()
+    if frame_dir == storage.root or storage.root not in frame_dir.parents:
+        raise HTTPException(status_code=422, detail="Invalid frame directory metadata.")
+    frame_path = (frame_dir / frame_name).resolve()
+    if frame_path.parent != frame_dir or not frame_path.is_file():
+        raise HTTPException(status_code=404, detail="Evidence frame not found.")
+    return FileResponse(frame_path, media_type="image/jpeg", content_disposition_type="inline")
 
 
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
@@ -661,6 +1059,79 @@ def upload_video(
         raise
     finally:
         file.file.close()
+
+
+@router.post("/videos/from-url", response_model=VideoRead, status_code=status.HTTP_201_CREATED)
+def ingest_video_from_url(
+    payload: VideoURLIngestRequest,
+    response: Response,
+    session: Session = Depends(get_db),
+) -> Video:
+    """Download a supported public video URL, then enqueue the normal full pipeline."""
+    parsed = urlsplit(payload.url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    allowed_hosts = ("youtube.com", "youtu.be")
+    if (
+        parsed.scheme != "https"
+        or not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or not any(host == domain or host.endswith(f".{domain}") for domain in allowed_hosts)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Only public HTTPS YouTube and youtu.be video URLs are supported.",
+        )
+
+    try:
+        import yt_dlp
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "URL ingestion requires the optional youtube dependencies. "
+                "Install with: pip install -e '.[youtube]'"
+            ),
+        ) from exc
+
+    max_bytes = get_settings().max_video_upload_mb * 1024 * 1024
+    try:
+        with tempfile.TemporaryDirectory(prefix="trading-video-url-") as temp_dir:
+            output_template = str(Path(temp_dir) / "source.%(ext)s")
+            options = {
+                "format": "bv*+ba/b",
+                "outtmpl": output_template,
+                "merge_output_format": "mp4",
+                "noplaylist": True,
+                "quiet": True,
+                "no_warnings": True,
+                "max_filesize": max_bytes,
+                "overwrites": True,
+            }
+            with yt_dlp.YoutubeDL(options) as downloader:
+                info = downloader.extract_info(payload.url, download=True)
+                title = str(info.get("title") or "video")[:180]
+            candidates = [
+                path
+                for path in Path(temp_dir).iterdir()
+                if path.is_file() and path.suffix.lower() in ALLOWED_VIDEO_SUFFIXES
+            ]
+            if not candidates:
+                raise HTTPException(
+                    status_code=422,
+                    detail="The video URL did not produce a supported media file.",
+                )
+            downloaded = max(candidates, key=lambda path: path.stat().st_size)
+            with downloaded.open("rb") as stream:
+                upload = UploadFile(filename=f"{title}{downloaded.suffix}", file=stream)
+                return upload_video(response, upload, session)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Could not download the supplied video URL: {type(exc).__name__}.",
+        ) from exc
 
 
 @router.post("/videos/{video_id}/probe")

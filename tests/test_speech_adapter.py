@@ -37,12 +37,19 @@ def reset_whisper_model_cache(monkeypatch):
 
 
 def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Path) -> None:
+    class FakeWord:
+        start = 1.4
+        end = 1.8
+        word = " Buy"
+        probability = 0.98
+
     class FakeSegment:
         start = 1.25
         end = 2.75
         text = " Buy gold "
         avg_logprob = -0.2
         no_speech_prob = 0.01
+        words = [FakeWord()]
 
     class FakeModel:
         def __init__(self, model_size, device, compute_type, **kwargs):
@@ -54,6 +61,7 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
             assert kwargs["beam_size"] == 1
             assert "XAUUSD" in kwargs["initial_prompt"]
             assert kwargs["condition_on_previous_text"] is False
+            assert kwargs["word_timestamps"] is True
             return iter([FakeSegment()]), SimpleNamespace(language="hi", language_probability=0.96)
 
     chunks = [tmp_path / "chunk_00000.wav", tmp_path / "chunk_00001.wav"]
@@ -80,6 +88,18 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
     assert result["segments"][0]["start_ms"] == 1250
     assert result["segments"][0]["end_ms"] == 2750
     assert result["segments"][0]["text"] == "Buy gold"
+    assert result["segments"][0]["words"] == [
+        {
+            "start_ms": 1400,
+            "end_ms": 1800,
+            "text": "Buy",
+            "probability": 0.98,
+            "language": "hi",
+            "chunk_index": 0,
+            "timestamp_basis": "video_playback_time",
+        }
+    ]
+    assert result["word_timestamps"] is True
     assert result["segments"][1]["start_ms"] == 301250
     assert result["segments"][1]["end_ms"] == 302750
     assert result["segments"][1]["language"] == "hi"
@@ -93,6 +113,56 @@ def test_transcribe_audio_returns_timestamped_segments(monkeypatch, tmp_path: Pa
         "total_seconds",
     }
     assert result["performance"]["total_seconds"] >= result["performance"]["inference_seconds"]
+
+
+def test_adaptive_chunk_preserves_word_timestamp_source_offset(monkeypatch, tmp_path: Path) -> None:
+    import numpy as np
+
+    monkeypatch.setattr(speech, "_decode_audio", lambda _path: np.ones(25 * 16000))
+    monkeypatch.setattr(speech, "_window_ranges", lambda _audio, _seconds: [(0, 25 * 16000)])
+    monkeypatch.setattr(speech, "_loudest_windows", lambda audio, _count: [audio])
+    monkeypatch.setattr(speech, "_window_probabilities", lambda *_args: {"bn": 1.0})
+
+    class FakeWord:
+        start = 0.75
+        end = 1.0
+        word = " gold "
+        probability = 0.97
+
+    class FakeSegment:
+        start = 0.5
+        end = 1.5
+        text = " gold "
+        avg_logprob = -0.1
+        no_speech_prob = 0.0
+        words = [FakeWord()]
+
+    class FakeModel:
+        def transcribe(self, audio, **kwargs):
+            assert kwargs["word_timestamps"] is True
+            return iter([FakeSegment()]), SimpleNamespace(language="bn", language_probability=0.99)
+
+    result = speech._transcribe_chunk_adaptive(
+        FakeModel(),
+        tmp_path / "chunk.wav",
+        0,
+        300,
+        beam_size=1,
+        vad_filter=True,
+        prompt_mode="trading",
+        min_available_ram_mb=512,
+        chunk_start_seconds=12.5,
+        file_language="bn",
+        file_language_probability=0.99,
+        hints=("bn", "hi"),
+        window_seconds=20,
+        switch_threshold=0.7,
+        word_timestamps=True,
+    )
+
+    assert result["segments"][0]["words"][0]["start_ms"] == 13250
+    assert result["segments"][0]["words"][0]["end_ms"] == 13500
+    assert result["segments"][0]["words"][0]["text"] == "gold"
 
 
 def test_transcribe_audio_resumes_completed_chunks(monkeypatch, tmp_path: Path) -> None:

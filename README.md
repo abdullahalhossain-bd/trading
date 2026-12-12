@@ -50,16 +50,39 @@ deployment approvals are implemented and tested.
     Copy-Item .env.example .env
     alembic upgrade head
 
-## Run the API
+## Run the API and automatic video worker
+
+The durable video queue requires both the API and the separate worker process. Keep
+both running in two PowerShell terminals.
+
+Terminal 1 — API:
 
     uvicorn trading_intelligence.api.main:app --reload
+
+Terminal 2 — durable video worker:
+
+    python -m trading_intelligence.video.worker
+
+The API validates a YouTube URL and enqueues the video job. The worker claims that job,
+runs the complete configured pipeline, persists checkpoints and updates processing status.
+If the worker is stopped, new jobs remain safely queued until it starts again.
+
+For a one-command Windows startup that opens both processes in separate console windows:
+
+    powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
+
+To benchmark the production full-transcript Qwen path (coverage, chunk latency, token
+throughput and local process RSS), run:
+
+    python scripts/benchmark_qwen_transcript.py .\data\videos\processed\video_3\transcript_analysis.json --output .\reports\video_3-qwen-full-coverage.json
 
 Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 
 ## Video and speech intelligence
 
 A local video can be uploaded using POST /api/v1/videos/upload. A user-provided YouTube
-video URL can be imported using POST /api/v1/videos/import-youtube with JSON
+video URL can be imported using POST /api/v1/videos/import (or the backward-compatible
+/api/v1/videos/import-youtube alias) with JSON
 {"url":"https://www.youtube.com/watch?v=VIDEO_ID"}. The YouTube importer uses optional
 yt-dlp locally, rejects non-YouTube hosts and playlists, stores a generated local filename,
 records a SHA-256 checksum, and is idempotent by YouTube video ID.
@@ -71,7 +94,7 @@ After import, use the returned video_id with:
 - POST /api/v1/videos/{id}/analyze-transcript to extract timestamped trading terminology.
 - GET /api/v1/videos/{id}/timeline to combine transcript and persisted visual events.
 
-The YouTube importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
+The unified URL importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
 
 The YouTube importer does not bypass DRM, sign-in restrictions or private-video access controls.
 Only import videos you have permission to download and store. YouTube availability and download

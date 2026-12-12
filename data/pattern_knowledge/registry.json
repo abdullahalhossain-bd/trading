@@ -1,0 +1,38 @@
+{
+  "schema_version": "pattern_registry_v1",
+  "patterns": {
+    "I-BOS": {
+      "pattern_id": "I-BOS",
+      "display_name": "I-BOS",
+      "status": "draft",
+      "definition_status": "needs_human_definition",
+      "current_version": 0,
+      "definition": null,
+      "required_features": [],
+      "rules": [],
+      "positive_examples": [],
+      "negative_examples": [],
+      "exceptions": [],
+      "versions": [],
+      "detector": {
+        "status": "not_generated",
+        "module_path": null,
+        "last_evaluation": null
+      },
+      "approval": {
+        "status": "not_approved",
+        "approved_by": null,
+        "rationale": null
+      },
+      "created_by": "project_bootstrap",
+      "created_at": null,
+      "updated_at": null,
+      "notes": "Draft placeholder only. Do not assume standard BOS semantics; obtain the user's exact I-BOS definition and examples before detector generation."
+    }
+  },
+  "safety": {
+    "ai_output_is_not_ground_truth": true,
+    "detector_generation_requires_approved_definition": true,
+    "detectors_cannot_execute_broker_orders": true
+  }
+}

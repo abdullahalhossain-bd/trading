@@ -27,14 +27,21 @@ def enqueue_video_processing(
     *,
     retry_failed: bool = False,
     max_attempts: int | None = None,
+    pipeline_version: str = PIPELINE_VERSION,
 ) -> tuple[VideoProcessingJob, bool]:
     """Insert one job in the caller's transaction; return (job, created)."""
     configured_attempts = (
         get_settings().video_job_max_attempts if max_attempts is None else max_attempts
     )
-    if configured_attempts < 1:
-        raise ValueError("max_attempts must be at least 1.")
-    key = video_job_idempotency_key(video_id)
+    if (
+        isinstance(configured_attempts, bool)
+        or not isinstance(configured_attempts, int)
+        or configured_attempts < 1
+    ):
+        raise ValueError("max_attempts must be a positive integer.")
+    if not isinstance(pipeline_version, str) or not pipeline_version.strip() or len(pipeline_version) > 64:
+        raise ValueError("pipeline_version must contain 1 to 64 characters.")
+    key = video_job_idempotency_key(video_id, pipeline_version)
     existing = session.scalar(
         select(VideoProcessingJob).where(VideoProcessingJob.idempotency_key == key)
     )
@@ -56,7 +63,7 @@ def enqueue_video_processing(
 
     job = VideoProcessingJob(
         video_id=video_id,
-        pipeline_version=PIPELINE_VERSION,
+        pipeline_version=pipeline_version,
         idempotency_key=key,
         status="queued",
         attempts=0,
@@ -116,18 +123,18 @@ def claim_next_video_job(
     now: datetime | None = None,
 ) -> VideoProcessingJob | None:
     """Atomically claim one queued or expired-lease job across worker processes."""
-    if not worker_id or len(worker_id) > 128:
+    if not isinstance(worker_id, str) or not worker_id or len(worker_id) > 128:
         raise ValueError("worker_id must contain 1 to 128 characters.")
-    if lease_seconds < 5:
-        raise ValueError("lease_seconds must be at least 5.")
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or lease_seconds < 5:
+        raise ValueError("lease_seconds must be an integer of at least 5.")
     current = now or datetime.now(UTC)
     max_slots = (
         get_settings().video_job_max_concurrent
         if max_concurrent_jobs is None
         else max_concurrent_jobs
     )
-    if not 1 <= max_slots <= 4:
-        raise ValueError("max_concurrent_jobs must be between 1 and 4.")
+    if isinstance(max_slots, bool) or not isinstance(max_slots, int) or not 1 <= max_slots <= 4:
+        raise ValueError("max_concurrent_jobs must be an integer between 1 and 4.")
 
     try:
         with session.begin_nested():
@@ -254,8 +261,12 @@ def retry_delay_seconds(
     random_value: float | None = None,
 ) -> float:
     """Exponential retry delay with bounded jitter."""
-    if attempts < 1:
-        raise ValueError("attempts must be at least 1.")
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
+        raise ValueError("attempts must be a positive integer.")
+    if isinstance(base_seconds, bool) or not isinstance(base_seconds, int) or base_seconds < 1:
+        raise ValueError("base_seconds must be a positive integer.")
+    if isinstance(max_seconds, bool) or not isinstance(max_seconds, int) or max_seconds < 1:
+        raise ValueError("max_seconds must be a positive integer.")
     delay = min(max_seconds, base_seconds * (2 ** (attempts - 1)))
     jitter = random.random() if random_value is None else random_value
     return delay + max(0.0, min(1.0, jitter)) * min(30, base_seconds)

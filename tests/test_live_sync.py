@@ -73,7 +73,7 @@ def test_live_sync_rejects_future_timestamps() -> None:
 
 @pytest.mark.parametrize(
     ("max_staleness_ms", "max_clock_skew_ms"),
-    [(0, 10), (10, -1)],
+    [(0, 10), (10, -1), (True, 10), (10, True), (1.5, 10), (10, 1.5)],
 )
 def test_live_sync_policy_rejects_invalid_limits(
     max_staleness_ms: int, max_clock_skew_ms: int
@@ -82,4 +82,18 @@ def test_live_sync_policy_rejects_invalid_limits(
         LiveSyncPolicy(
             max_staleness_ms=max_staleness_ms,
             max_clock_skew_ms=max_clock_skew_ms,
+        )
+
+
+@pytest.mark.parametrize(
+    ("audio_timestamp_ms", "observed_at_ms"),
+    [(True, 100), (1.5, 100), (1, False), (1, 100.5)],
+)
+def test_live_sync_rejects_non_integer_timestamps(audio_timestamp_ms, observed_at_ms) -> None:
+    with pytest.raises(ValueError, match="integer"):
+        assess_live_synchronization(
+            audio_timestamp_ms=audio_timestamp_ms,
+            video_timestamp_ms=2,
+            market_timestamp_ms=3,
+            observed_at_ms=observed_at_ms,
         )

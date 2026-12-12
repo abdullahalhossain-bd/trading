@@ -51,6 +51,10 @@ class VideoSourceRead(ORMModel):
     updated_at: datetime
 
 
+class VideoURLIngestRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=2048)
+
+
 class VideoCreate(BaseModel):
     source_id: int
     trader_id: int | None = None
@@ -156,6 +160,12 @@ class StrategyVersionReview(BaseModel):
     decision: Literal["approved", "rejected", "revoked"]
     reviewer: str = Field(min_length=1, max_length=160)
     rationale: str = Field(min_length=8, max_length=4000)
+
+
+class ZoneEvidenceReviewRequest(BaseModel):
+    decision: Literal["approved", "rejected", "corrected"]
+    rationale: str = Field(min_length=8, max_length=4000)
+    correction: dict = Field(default_factory=dict)
 
 
 class VideoEventCreate(BaseModel):

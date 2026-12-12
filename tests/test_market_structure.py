@@ -2,6 +2,7 @@ import pytest
 
 from trading_intelligence.market_structure import (
     _detect_inducement_sequences,
+    _detect_structure_breaks,
     analyze_market_structure,
 )
 
@@ -132,6 +133,51 @@ def test_wick_sweep_without_close_break_does_not_emit_bos_or_choch():
     assert len(wick_result["structure_breaks"]) == 1
     assert wick_result["structure_breaks"][0]["break_basis"] == "wick"
     assert wick_result["structure_breaks"][0]["status"] == "wick_basis_triggered"
+
+
+def test_learned_bos_basis_does_not_change_choch_confirmation_basis():
+    candles = [
+        {"timestamp": "2026-01-01T00:00:00Z", "open": 8, "high": 9, "low": 6, "close": 8},
+        {"timestamp": "2026-01-01T00:01:00Z", "open": 8, "high": 11, "low": 6, "close": 9},
+        {"timestamp": "2026-01-01T00:02:00Z", "open": 8, "high": 10, "low": 4, "close": 6},
+    ]
+    pivots = [
+        {
+            "pivot_type": "high",
+            "pivot_index": 0,
+            "confirmed_at_index": 0,
+            "price": 10,
+            "pivot_timestamp": candles[0]["timestamp"],
+            "confirmation_timestamp": candles[0]["timestamp"],
+        },
+        {
+            "pivot_type": "low",
+            "pivot_index": 0,
+            "confirmed_at_index": 0,
+            "price": 5,
+            "pivot_timestamp": candles[0]["timestamp"],
+            "confirmation_timestamp": candles[0]["timestamp"],
+        },
+    ]
+
+    learned_bos_only = _detect_structure_breaks(
+        candles,
+        pivots,
+        break_basis="candle_close",
+        bos_break_basis="wick",
+        choch_break_basis="candle_close",
+    )
+    assert [item["event_type"] for item in learned_bos_only] == ["BOS"]
+    assert learned_bos_only[0]["break_basis"] == "wick"
+
+    wick_for_both = _detect_structure_breaks(
+        candles,
+        pivots,
+        break_basis="candle_close",
+        bos_break_basis="wick",
+        choch_break_basis="wick",
+    )
+    assert [item["event_type"] for item in wick_for_both] == ["BOS", "CHoCH"]
 
 
 def test_fair_value_gap_detection_and_mitigation_status():

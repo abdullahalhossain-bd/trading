@@ -8,6 +8,7 @@ from trading_intelligence.market_structure_mapping import build_market_structure
 from trading_intelligence.market_structure_mss import detect_major_minor_mss
 from trading_intelligence.market_structure_ibos import detect_internal_bos
 from trading_intelligence.protected_levels import analyze_protected_levels
+from trading_intelligence.inducement_detector import detect_inducement
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 
@@ -51,6 +52,10 @@ class MarketStructureRequest(BaseModel):
     ibos_require_body_close: bool = True
     protected_left_bars: int = Field(default=3, ge=1, le=100)
     protected_right_bars: int = Field(default=3, ge=1, le=100)
+    idm_swing_left: int = Field(default=3, ge=1, le=100)
+    idm_swing_right: int = Field(default=3, ge=1, le=100)
+    idm_internal_left: int = Field(default=1, ge=1, le=100)
+    idm_internal_right: int = Field(default=1, ge=1, le=100)
 
 
 @router.post("/market-structure/analyze")
@@ -98,6 +103,13 @@ def analyze_market_structure_endpoint(request: MarketStructureRequest) -> dict[s
         [item.model_dump() for item in request.candles],
         left_bars=request.protected_left_bars,
         right_bars=request.protected_right_bars,
+    )
+    result["inducement"] = detect_inducement(
+        [item.model_dump() for item in request.candles],
+        swing_left=request.idm_swing_left,
+        swing_right=request.idm_swing_right,
+        internal_left=request.idm_internal_left,
+        internal_right=request.idm_internal_right,
     )
     result["symbol"] = request.symbol
     result["timeframe"] = request.timeframe

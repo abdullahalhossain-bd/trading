@@ -171,9 +171,7 @@ def test_configured_exness_demo_symbols_report_exact_suffix_names() -> None:
 
     adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
     adapter._mt5 = FakeMT5()
-    adapter._mt5.symbol_info = lambda symbol: (
-        SymbolInfo() if symbol == "XAUUSDm" else None
-    )
+    adapter._mt5.symbol_info = lambda symbol: SymbolInfo() if symbol == "XAUUSDm" else None
 
     symbols = adapter.configured_symbols()
 

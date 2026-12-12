@@ -12,7 +12,16 @@ from sqlalchemy.orm import Session
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.session import get_db
 from trading_intelligence.governance.audit import append_audit
-from trading_intelligence.video.storage import VideoStorage, VideoStorageError
+from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
+from trading_intelligence.video.job_queue import enqueue_video_processing
+from trading_intelligence.video.media_validation import validate_video_file
+from trading_intelligence.video.storage import (
+    InsufficientStorageError,
+    UnsupportedVideoTypeError,
+    VideoStorage,
+    VideoStorageError,
+    VideoTooLargeError,
+)
 from trading_intelligence.video.youtube import (
     YouTubeDownloadError,
     YouTubeUnavailableError,
@@ -26,6 +35,7 @@ class YouTubeImportRequest(BaseModel):
     url: str = Field(min_length=12, max_length=2048)
 
 
+@router.post("/import", status_code=status.HTTP_201_CREATED)
 @router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
 def import_youtube_video(
     payload: YouTubeImportRequest,
@@ -34,15 +44,17 @@ def import_youtube_video(
 ) -> dict[str, object]:
     """Import one user-provided YouTube video into the same local pipeline as uploads."""
     storage = VideoStorage()
-    storage.root.mkdir(parents=True, exist_ok=True)
     stored = None
     try:
+        storage.root.mkdir(parents=True, exist_ok=True)
+        storage.ensure_available_space()
         with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:
             metadata, downloaded_path = download_youtube_video(
                 payload.url,
                 Path(temporary),
                 max_size_bytes=storage.max_size_bytes,
             )
+            media_probe = validate_video_file(downloaded_path)
             external_id = str(metadata["youtube_id"])
             canonical_url = f"https://www.youtube.com/watch?v={external_id}"
 
@@ -55,9 +67,20 @@ def import_youtube_video(
                 )
                 if existing_video is not None:
                     response.status_code = status.HTTP_200_OK
+                    job, created = enqueue_video_processing(
+                        session, existing_video.id, retry_failed=True
+                    )
+                    existing_metadata = dict(existing_video.metadata_json or {})
+                    existing_metadata["processing_job_id"] = job.id
+                    existing_video.metadata_json = existing_metadata
+                    session.commit()
                     return {
                         "video_id": existing_video.id,
+                        "job_id": job.id,
+                        "job_status": job.status,
+                        "job_created": created,
                         "status": "already_imported",
+                        "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
                         "video": {
                             "id": existing_video.id,
                             "title": existing_video.title,
@@ -74,7 +97,7 @@ def import_youtube_video(
                 source_type="youtube",
                 source_uri=canonical_url,
                 title=str(metadata["title"])[:512],
-                metadata_json=metadata,
+                metadata_json={**metadata, "media_probe": media_probe},
             )
             session.add(source)
             session.flush()
@@ -83,7 +106,7 @@ def import_youtube_video(
                 source_id=source.id,
                 external_id=external_id,
                 title=str(metadata["title"])[:512],
-                duration_ms=metadata.get("duration_ms"),
+                duration_ms=media_probe["duration_ms"],
                 status="stored",
                 storage_uri=stored.uri,
                 sha256=stored.sha256,
@@ -94,11 +117,17 @@ def import_youtube_video(
                         "size_bytes": stored.size_bytes,
                         "sha256": stored.sha256,
                         "youtube": metadata,
-                    }
+                        "media_validation": "passed",
+                    },
+                    "media_probe": media_probe,
                 },
             )
             session.add(video)
             session.flush()
+            job, _ = enqueue_video_processing(session, video.id)
+            video_metadata = dict(video.metadata_json or {})
+            video_metadata["processing_job_id"] = job.id
+            video.metadata_json = video_metadata
             append_audit(
                 session,
                 actor="local-user",
@@ -109,13 +138,16 @@ def import_youtube_video(
                     "youtube_id": external_id,
                     "size_bytes": stored.size_bytes,
                     "sha256": stored.sha256,
+                    "processing_job_id": job.id,
                 },
             )
             session.commit()
             session.refresh(video)
             return {
                 "video_id": video.id,
-                "status": "stored",
+                "job_id": job.id,
+                "job_status": job.status,
+                "status": "stored_processing_queued",
                 "video": {
                     "id": video.id,
                     "title": video.title,
@@ -125,15 +157,26 @@ def import_youtube_video(
                     "sha256": video.sha256,
                     "status": video.status,
                 },
-                "next_steps": [
-                    f"/api/v1/videos/{video.id}/probe",
-                    f"/api/v1/videos/{video.id}/extract-frames",
-                    f"/api/v1/videos/{video.id}/transcribe",
-                ],
+                "processing_status_url": f"/api/v1/videos/{video.id}/processing",
             }
-    except VideoStorageError as exc:
+    except UnsupportedVideoTypeError as exc:
+        session.rollback()
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except VideoTooLargeError as exc:
         session.rollback()
         raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except InsufficientStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=507, detail=str(exc)) from exc
+    except VideoStorageError as exc:
+        session.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FFmpegUnavailableError as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except MediaProcessingError as exc:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
         session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc

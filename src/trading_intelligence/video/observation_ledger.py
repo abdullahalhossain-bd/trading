@@ -1,6 +1,5 @@
-from typing import Any
 from collections.abc import Iterable
-
+from typing import Any
 
 MAX_OBSERVATIONS = 100_000
 _MODALITY_ORDER = {
@@ -35,6 +34,10 @@ def _record(
     return {
         "timestamp_ms": start,
         "end_ms": end,
+        "timestamp_basis": evidence.get(
+            "timestamp_basis",
+            "transcript_media_time" if modality == "speech" else "video_playback_time",
+        ),
         "modality": modality,
         "source_id": source_id,
         "quality": quality,

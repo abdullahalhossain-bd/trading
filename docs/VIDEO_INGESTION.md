@@ -42,10 +42,27 @@ GPU use is not enabled by default.
 
 ## Video workflow
 
-Start the local API:
+Start the local API in PowerShell terminal 1:
 
 ```powershell
 uvicorn trading_intelligence.api.main:app --reload
+```
+
+Start the durable queue worker in PowerShell terminal 2:
+
+```powershell
+python -m trading_intelligence.video.worker
+```
+
+Both processes are required for automatic URL/upload processing. The API stores the
+video and enqueues a durable job; the worker claims queued jobs, executes the staged
+pipeline and records progress. If the worker is offline, jobs remain queued and resume
+when a worker starts. Do not rely on API process startup to run the worker implicitly.
+
+For Windows, the same two processes can be launched in separate console windows with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
 ```
 
 Open `http://127.0.0.1:8000/docs` and use:

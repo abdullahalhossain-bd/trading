@@ -15,9 +15,21 @@ from trading_intelligence.learning.trader_behavioral_playbook import (
 
 def test_extract_and_merge_gold_scalper_playbook(tmp_path) -> None:
     turns_v1 = [
-        TranscriptTurn(10.0, 22.0, "I scalp Gold during London Open and NY AM session using 1H bias and 1M entry."),
-        TranscriptTurn(25.0, 38.0, "Never take a blind limit—wait for confirmation with 1M MSS before buying."),
-        TranscriptTurn(40.0, 52.0, "Always avoid red folder news like CPI and NFP, and don't trade choppy sideways market."),
+        TranscriptTurn(
+            10.0,
+            22.0,
+            "I scalp Gold during London Open and NY AM session using 1H bias and 1M entry.",
+        ),
+        TranscriptTurn(
+            25.0,
+            38.0,
+            "Never take a blind limit—wait for confirmation with 1M MSS before buying.",
+        ),
+        TranscriptTurn(
+            40.0,
+            52.0,
+            "Always avoid red folder news like CPI and NFP, and don't trade choppy sideways market.",
+        ),
     ]
     first = extract_behavioral_playbook(
         speaker_id="gold_mentor", video_id=1, turns=turns_v1

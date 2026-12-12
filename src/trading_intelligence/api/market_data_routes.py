@@ -36,6 +36,22 @@ def mt5_status() -> dict[str, object]:
         adapter.close()
 
 
+@router.get("/symbols")
+def get_configured_symbols() -> dict[str, object]:
+    adapter = _adapter()
+    try:
+        return {
+            "broker_profile": "Exness demo (expected suffix m)",
+            "symbols": adapter.configured_symbols(),
+            "note": (
+                "Availability is read from the connected terminal; "
+                "missing symbols are not inferred."
+            ),
+        }
+    finally:
+        adapter.close()
+
+
 @router.get("/runs")
 def get_collector_runs(
     limit: int = Query(default=20, ge=1, le=100),

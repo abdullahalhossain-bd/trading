@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_zone_model: str = "meta/muse-ember-1.1:free"
     openrouter_muse_model: str = "meta/muse-ember-1.1:free"
+    zone_review_api_keys: dict[str, str] = Field(default_factory=dict)
 
     @property
     def is_development(self) -> bool:

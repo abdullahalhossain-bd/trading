@@ -33,7 +33,8 @@ def main() -> None:
         connection = adapter.connect()
         if connection["broker"] != args.broker:
             raise SystemExit(
-                f"Connected server {connection['broker']!r} does not match --broker {args.broker!r}."
+                f"Connected server {connection['broker']!r} does not match "
+                f"--broker {args.broker!r}."
             )
         for symbol in symbols:
             for timeframe in timeframes:

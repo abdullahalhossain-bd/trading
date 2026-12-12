@@ -44,13 +44,72 @@ A profile merge with a different speaker ID is rejected. Provisional identities 
 be used for automatic cross-video linking. Conflicts or uncertain attribution should
 create separate profiles and await review rather than silently merging.
 
-## Current implementation boundary
+## Pipeline, database, and API integration
 
-This increment provides deterministic identity resolution, turn validation,
-identity-evidence validation, teaching-style aggregation, and profile versioning.
-It is not yet wired into the video pipeline, database persistence, or a speaker
-diarization model. Those integrations require a migration/API decision and annotated
-multi-speaker video fixtures. No end-to-end identity accuracy claim is made.
+The automatic video pipeline now runs a `speaker_attribution` stage immediately
+after transcription. It creates a recording-local unknown profile when no diarization
+artifact exists. If an upstream diarization provider writes
+`processed/video_{id}/audio/speaker_diarization.json`, the stage validates and persists
+its `turns`, optional `creator_uri`, `identity_evidence`, `languages`,
+`display_name`, and `teaching_observations`. The artifact is treated as untrusted
+input and all turn/evidence fields are validated. A malformed artifact fails this
+stage rather than silently inventing speakers.
+
+SQLAlchemy tables and Alembic revision `0006_speaker_identity` persist profiles,
+timestamped turns, and identity evidence. Apply migrations with
+`alembic upgrade head`.
+
+API endpoints:
+
+- `GET /api/v1/speakers` — list persisted profiles.
+- `GET /api/v1/speakers/{speaker_id}` — retrieve a profile and its version.
+- `GET /api/v1/videos/{video_id}/speakers` — retrieve video profiles and turns.
+- `POST /api/v1/videos/{video_id}/speakers` — persist externally generated
+  diarization turns, timestamped identity evidence, languages, and teaching
+  observations. This endpoint does not run a diarization model.
+
+Example request:
+
+```json
+{
+  "turns": [
+    {
+      "speaker_label": "SPEAKER_00",
+      "start_ms": 1200,
+      "end_ms": 4300,
+      "text": "First identify the external swing.",
+      "language": "en",
+      "confidence": 0.91
+    }
+  ],
+  "creator_uri": "https://www.youtube.com/@example",
+  "languages": ["en"],
+  "identity_evidence": [
+    {
+      "evidence_type": "self_identification",
+      "value": "Example Trader",
+      "start_ms": 1200,
+      "end_ms": 2100,
+      "quote": "I am Example Trader."
+    }
+  ],
+  "teaching_observations": [
+    {
+      "trait": "step_by_step",
+      "status": "candidate",
+      "source_video_id": "1",
+      "start_ms": 1200,
+      "end_ms": 4300
+    }
+  ]
+}
+```
+
+A creator URL remains provisional and video-scoped. Cross-video linking through
+the API requires an explicit `human_confirmed_speaker_id`; voice similarity is never
+used. The public API does not accept a caller-supplied verified creator ID. Actual
+speaker diarization inference remains an external integration; the ASR engine does
+not currently assign speaker labels. No end-to-end identity accuracy claim is made.
 
 ## Acceptance tests
 

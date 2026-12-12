@@ -306,7 +306,9 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
                 archived_sha256,
                 session,
             )
-            assert archived_document["records"][0]["reasoning_summary"] == "Original AI explanation."
+            assert (
+                archived_document["records"][0]["reasoning_summary"] == "Original AI explanation."
+            )
 
             result = review_video_zone_evidence(
                 video.id,

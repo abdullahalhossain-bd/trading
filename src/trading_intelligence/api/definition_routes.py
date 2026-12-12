@@ -172,10 +172,7 @@ def approve_definition_candidate(
     reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> dict:
     candidate = _require_candidate(session, definition_id)
-    try:
-        require_zone_reviewer(reviewer_token)
-    except HTTPException:
-        raise
+    reviewer_identity = require_zone_reviewer(reviewer_token)
     latest = session.scalar(
         select(DefinitionValidationRun)
         .where(DefinitionValidationRun.definition_id == definition_id)
@@ -200,7 +197,7 @@ def approve_definition_candidate(
     candidate.status = "approved"
     approval = DefinitionApproval(
         definition_id=definition_id,
-        reviewer=payload.reviewer,
+        reviewer=reviewer_identity,
         decision="approved",
         notes=payload.notes,
     )
@@ -223,11 +220,11 @@ def deprecate_definition_candidate(
     reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
 ) -> dict:
     candidate = _require_candidate(session, definition_id)
-    require_zone_reviewer(reviewer_token)
+    reviewer_identity = require_zone_reviewer(reviewer_token)
     candidate.status = "deprecated"
     session.add(DefinitionApproval(
         definition_id=definition_id,
-        reviewer=payload.reviewer,
+        reviewer=reviewer_identity,
         decision="deprecated",
         notes=payload.notes,
     ))

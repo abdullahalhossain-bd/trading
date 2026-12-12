@@ -473,6 +473,13 @@ def review_video_zone_evidence(
             video_id,
             pipeline_version=reanalysis_version,
         )
+        reanalysis_job.result_json = {
+            "job_kind": "zone_correction_reanalysis",
+            "source_evidence_sha256": evidence_sha256,
+            "correction_fingerprint": correction_fingerprint,
+            "zone_id": zone_id,
+            "review_version": review_version,
+        }
         event_payload["reanalysis_status"] = "queued"
         event_payload["reanalysis_job_id"] = reanalysis_job.id
         event_payload["reanalysis_fingerprint"] = correction_fingerprint

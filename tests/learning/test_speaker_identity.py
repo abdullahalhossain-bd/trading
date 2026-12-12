@@ -127,3 +127,27 @@ def test_unverified_identity_cannot_claim_cross_video_link_permission():
     }
     with pytest.raises(SpeakerIdentityError):
         build_speaker_profile(identity=identity, video_id="video-a")
+
+
+def test_unverified_creator_uri_is_scoped_to_one_video():
+    first = resolve_speaker_identity(
+        video_id="video-a", creator_uri="https://youtube.com/@trader"
+    )
+    second = resolve_speaker_identity(
+        video_id="video-b", creator_uri="https://youtube.com/@trader"
+    )
+    assert first["speaker_id"] != second["speaker_id"]
+
+
+def test_provisional_profile_cannot_be_updated_from_another_video():
+    first_identity = resolve_speaker_identity(
+        video_id="video-a", creator_uri="https://youtube.com/@trader"
+    )
+    second_identity = resolve_speaker_identity(
+        video_id="video-b", creator_uri="https://youtube.com/@trader"
+    )
+    first = build_speaker_profile(identity=first_identity, video_id="video-a")
+    with pytest.raises(SpeakerIdentityError):
+        build_speaker_profile(
+            identity=second_identity, video_id="video-b", previous_profile=first
+        )

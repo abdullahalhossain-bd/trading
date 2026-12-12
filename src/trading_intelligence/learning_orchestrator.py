@@ -98,9 +98,7 @@ def run_full_video_learning_pipeline(
         turns=turns,
     )
     decision_profile = (
-        reconstruct_decision_profile(decision_observations)
-        if decision_observations
-        else None
+        reconstruct_decision_profile(decision_observations) if decision_observations else None
     )
 
     protected = analyze_protected_levels(market_candles)

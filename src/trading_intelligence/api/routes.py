@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from trading_intelligence.api.schemas import (
     AuditLogRead,
@@ -533,6 +534,8 @@ def review_video_zone_evidence(
         event_payload["reanalysis_job_id"] = reanalysis_job.id
         event_payload["reanalysis_fingerprint"] = correction_fingerprint
         event.payload = dict(event_payload)
+        flag_modified(event, "payload")
+        session.flush()
     append_audit(
         session,
         actor=reviewer_identity,

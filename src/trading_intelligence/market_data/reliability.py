@@ -166,6 +166,7 @@ def recoverable_ranges(
     if key not in TIMEFRAME_SECONDS:
         raise ValueError(f"Unsupported timeframe: {timeframe}")
     from datetime import timedelta
+
     interval = timedelta(seconds=TIMEFRAME_SECONDS[key])
     missing = sorted(
         {

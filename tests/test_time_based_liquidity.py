@@ -1,8 +1,5 @@
 """Unit tests for New York time-based liquidity levels."""
 
-from datetime import datetime
-from zoneinfo import ZoneInfo
-
 import pytest
 
 from trading_intelligence.time_based_liquidity import (
@@ -48,7 +45,7 @@ def test_asian_pdh_and_pwh_sweeps():
 def test_body_break_and_unswept_levels():
     candles = [
         _candle("2026-12-01T15:00:00Z", 110, 90, 100),
-        _candle("2026-12-02T15:00:00Z", 111, 91, 110),
+        _candle("2026-12-02T15:00:00Z", 111, 91, 110.5),
         _candle("2026-12-03T15:00:00Z", 112, 92, 111),
     ]
     result = detect_time_based_liquidity(candles)

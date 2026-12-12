@@ -1110,6 +1110,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
     current_stage: str | None = None
     pipeline_version = "manual-run"
     reanalysis_source_evidence_sha256: str | None = None
+    reanalysis_source_archive_path: str | None = None
 
     if job_id is not None:
         from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
@@ -1186,11 +1187,14 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 source_evidence_path = (
                     storage.root / "processed" / f"video_{video_id}" / "zone_evidence.json"
                 )
-                archive_zone_evidence(
+                archived_source = archive_zone_evidence(
                     source_evidence_path,
                     source_evidence_path.parent / "versions",
                     expected_sha256=reanalysis_source_evidence_sha256,
                 )
+                reanalysis_source_archive_path = archived_source.relative_to(
+                    storage.root
+                ).as_posix()
             storage.ensure_available_space()
             _progress(session, video_id, "processing", "probe", completed)
 
@@ -1671,6 +1675,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     if item.event_type == "zone_human_review"
                 ],
                 pipeline_version=pipeline_version,
+                source_archive_path=reanalysis_source_archive_path,
             )
             fusion_settings = get_settings()
             if fusion_settings.ollama_text_analysis_enabled and speech_hypotheses:

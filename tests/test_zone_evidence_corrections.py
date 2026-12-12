@@ -108,7 +108,7 @@ def test_archive_zone_evidence_preserves_exact_source_bytes(tmp_path):
     assert archived.read_bytes() == source_bytes
 
     duplicate = archive_zone_evidence(
-        source if hashlib.sha256(source.read_bytes()).hexdigest() == digest else archived,
+        source,
         tmp_path / "versions",
         expected_sha256=digest,
     )

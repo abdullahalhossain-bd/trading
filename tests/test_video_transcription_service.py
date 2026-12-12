@@ -56,7 +56,22 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
             "language": "en",
             "language_probability": 0.99,
             "chunk_languages": [{"chunk_index": 0, "language": "en"}],
-            "segments": [{"start_ms": 0, "end_ms": 1000, "text": "gold"}],
+            "word_timestamps": True,
+            "segments": [
+                {
+                    "start_ms": 0,
+                    "end_ms": 1000,
+                    "text": "gold",
+                    "words": [
+                        {
+                            "start_ms": 100,
+                            "end_ms": 700,
+                            "text": "gold",
+                            "probability": 0.99,
+                        }
+                    ],
+                }
+            ],
         }
 
     monkeypatch.setattr(transcription, "VideoStorage", _Storage)
@@ -112,6 +127,8 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
     }
     assert result["model"] == "base"
     assert result["segment_count"] == 1
+    assert result["quality"]["word_count"] == 1
+    assert result["quality"]["word_alignment_coverage"] == 1.0
     assert result["status"] == "completed"
     assert session.committed is True
     assert video.metadata_json["transcription"]["model"] == "base"

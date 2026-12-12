@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import math
 import re
 import shutil
 import subprocess
@@ -463,17 +464,21 @@ def _serialize_word_timestamps(
             end = float(word.end)
         except (AttributeError, TypeError, ValueError, OverflowError):
             continue
-        if not (0 <= start < end) or not (start < float("inf") and end < float("inf")):
+        if not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end):
             continue
         probability = getattr(word, "probability", None)
+        try:
+            probability = float(probability) if probability is not None else None
+        except (TypeError, ValueError, OverflowError):
+            probability = None
+        if probability is not None and not math.isfinite(probability):
+            probability = None
         result.append(
             {
                 "start_ms": max(0, offset_ms + round(start * 1000)),
                 "end_ms": max(0, offset_ms + round(end * 1000)),
                 "text": str(getattr(word, "word", "")).strip(),
-                "probability": round(float(probability), 4)
-                if isinstance(probability, (int, float))
-                else None,
+                "probability": round(probability, 4) if probability is not None else None,
                 "language": language,
                 "chunk_index": chunk_index,
                 "timestamp_basis": "video_playback_time",

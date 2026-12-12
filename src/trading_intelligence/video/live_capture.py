@@ -18,6 +18,7 @@ from typing import Any, Protocol
 logger = logging.getLogger(__name__)
 
 
+
 class CaptureAdapter(Protocol):
     def isOpened(self) -> bool: ...
 
@@ -46,9 +47,7 @@ class LiveCaptureConfig:
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be a finite positive number.")
         if self.reconnect_max_seconds < self.reconnect_initial_seconds:
-            raise ValueError(
-                "reconnect_max_seconds must be >= reconnect_initial_seconds."
-            )
+            raise ValueError("reconnect_max_seconds must be >= reconnect_initial_seconds.")
 
 
 @dataclass(frozen=True)
@@ -57,6 +56,7 @@ class CapturedFrame:
     frame: Any
     captured_at_utc: datetime
     captured_at_monotonic: float
+
 
 
 class LiveVideoCapture:

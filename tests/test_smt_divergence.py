@@ -41,7 +41,7 @@ def test_inverse_correlation_bullish_smt():
         reference_symbol="DXY",
         correlation="INVERSE",
         left_bars=1,
-        right_bars=1
+        right_bars=1,
     )
     assert any(event.direction == "BULLISH_SMT" for event in events)
 

@@ -5,6 +5,7 @@ from typing import Any
 from trading_intelligence.candlestick_patterns import detect_candlestick_patterns
 from trading_intelligence.market_structure import analyze_market_structure
 from trading_intelligence.market_structure_mapping import build_market_structure_map
+from trading_intelligence.market_structure_mss import detect_major_minor_mss
 
 
 DETECTOR_VERSION = "unified_ohlc_evidence_v1"
@@ -25,6 +26,12 @@ def analyze_unified_market(
     displacement_min_body_ratio: float = 0.65,
     displacement_close_location_threshold: float = 0.75,
     inducement_max_bars: int = 20,
+    major_mss_left: int = 6,
+    major_mss_right: int = 6,
+    minor_mss_left: int = 2,
+    minor_mss_right: int = 2,
+    mss_min_displacement: float = 1.0,
+    mss_average_body_period: int = 14,
 ) -> dict[str, Any]:
     """Combine independent OHLC detectors into one timestamped evidence response."""
     structure = analyze_market_structure(
@@ -42,6 +49,15 @@ def analyze_unified_market(
     )
     structure_map = build_market_structure_map(
         candles, structure["pivots"], structure["structure_breaks"]
+    )
+    mss = detect_major_minor_mss(
+        candles,
+        major_left=major_mss_left,
+        major_right=major_mss_right,
+        minor_left=minor_mss_left,
+        minor_right=minor_mss_right,
+        min_displacement=mss_min_displacement,
+        average_body_period=mss_average_body_period,
     )
     patterns = detect_candlestick_patterns(candles)
     timeline: list[dict[str, Any]] = []
@@ -85,6 +101,8 @@ def analyze_unified_market(
             event["break_timestamp"],
             event,
         )
+    for event in mss["events"]:
+        add(event["tier"], event["index"], event["timestamp"], event)
     for event in structure["fair_value_gaps"]:
         add(
             "fair_value_gap_formed",
@@ -132,6 +150,8 @@ def analyze_unified_market(
         "structure_bias": structure["summary"]["structure_bias"],
         "pivot_count": len(structure["pivots"]),
         "structure_break_count": len(structure["structure_breaks"]),
+        "major_mss_count": mss["summary"]["major_mss_count"],
+        "minor_mss_count": mss["summary"]["minor_mss_count"],
         "fair_value_gap_count": len(structure["fair_value_gaps"]),
         "order_block_count": len(structure["order_blocks"]),
         "liquidity_pool_count": len(structure["liquidity_pools"]),
@@ -153,6 +173,7 @@ def analyze_unified_market(
         "evidence_timeline": timeline,
         "market_structure": structure,
         "market_structure_map": structure_map,
+        "market_structure_mss": mss,
         "candlestick_patterns": patterns,
         "status": "analysis_only_no_trade_signal",
         "interpretation_status": "ohlc_derived_unverified",

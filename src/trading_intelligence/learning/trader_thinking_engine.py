@@ -208,15 +208,21 @@ def reconstruct_decision_profile(
     paths = []
     for setup_id, items in sorted(setups.items()):
         ordered = sorted(items, key=lambda item: (item.start_sec, item.end_sec, item.video_id))
+        decisions = {item.decision for item in ordered}
+        outcome = (
+            "CONFLICTING_DECISIONS"
+            if {"TAKE", "REJECT"} <= decisions
+            else "TRADE_TAKEN"
+            if "TAKE" in decisions
+            else "TRADE_REJECTED"
+            if "REJECT" in decisions
+            else "UNRESOLVED"
+        )
         paths.append({
             "setup_id": setup_id,
             "market": ordered[0].market,
             "timeframe": ordered[0].timeframe,
-            "outcome": (
-                "TRADE_TAKEN" if any(item.decision == "TAKE" for item in ordered)
-                else "TRADE_REJECTED" if any(item.decision == "REJECT" for item in ordered)
-                else "UNRESOLVED"
-            ),
+            "outcome": outcome,
             "sequence": [asdict(item) for item in ordered],
         })
 

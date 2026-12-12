@@ -133,7 +133,10 @@ def analyze_market_structure_endpoint(
                     detail="This detector cannot safely enforce the definition's learned exceptions yet.",
                 )
             candidate_result = analyze_market_structure(
-                candles, break_basis=break_basis, **parameters
+                candles,
+                bos_break_basis=break_basis,
+                choch_break_basis="candle_close",
+                **parameters,
             )
             expected_direction = dimensions.get("break_direction")
             expected_swing = str(dimensions.get("swing_reference", "")).casefold()

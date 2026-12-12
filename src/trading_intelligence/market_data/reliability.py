@@ -8,7 +8,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from statistics import median
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 
 TIMEFRAME_SECONDS: dict[str, int] = {
     "M1": 60, "M2": 120, "M3": 180, "M4": 240, "M5": 300,
@@ -119,7 +124,9 @@ def validate_candles(
         "missing_candle_count": sum(int(gap["missing_count"]) for gap in gaps),
         "status": (
             "valid" if received and not invalid_ohlc and not invalid_timestamps
-            and not duplicates and not gaps and (requested_count is None or received >= requested_count)
+            and not duplicates
+            and not gaps
+            and (requested_count is None or received >= requested_count)
             else "needs_attention"
         ),
     }

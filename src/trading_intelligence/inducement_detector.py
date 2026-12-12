@@ -101,7 +101,10 @@ def detect_inducement(
         if index in shifts_by_index:
             finalize_unswept()
             active_bos = None
-            trend = "BEARISH" if shifts_by_index[index][-1]["direction"] == "BEARISH_SHIFT" else "BULLISH"
+            if shifts_by_index[index][-1]["direction"] == "BEARISH_SHIFT":
+                trend = "BEARISH"
+            else:
+                trend = "BULLISH"
 
         # New BOS starts a new IDM search and retires any prior candidate.
         if index in bos_by_index:

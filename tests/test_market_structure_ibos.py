@@ -33,7 +33,7 @@ def test_detects_bullish_internal_bos_inside_external_range():
     result = detect_internal_bos(
         _candles(),
         external_left=2,
-        external_right=3,
+        external_right=4,
         internal_left=1,
         internal_right=1,
     )

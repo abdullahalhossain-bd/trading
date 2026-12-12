@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trading_intelligence.api.routes import require_zone_reviewer
-from trading_intelligence.database.models.definitions import (
+from trading_intelligence.database.models import (
     DefinitionApproval,
     DefinitionCandidate,
     DefinitionExample,

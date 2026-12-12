@@ -118,9 +118,18 @@ def build_market_structure_map(
             ),
         },
         "limitations": [
-            "Pivot nodes are drawn at their extreme candle but become knowable only at their confirmation timestamp.",
-            "Break links reuse the supplied detector events and do not independently classify BOS or CHoCH.",
-            "Swing legs connect consecutive detected pivots; they are structural map edges, not validated impulse/correction waves.",
+            (
+                "Pivot nodes are drawn at their extreme candle but become knowable only "
+                "at their confirmation timestamp."
+            ),
+            (
+                "Break links reuse the supplied detector events and do not independently "
+                "classify BOS or CHoCH."
+            ),
+            (
+                "Swing legs connect consecutive detected pivots; they are structural map "
+                "edges, not validated impulse/correction waves."
+            ),
             "OHLC-derived mappings are unverified observations, not trade signals.",
         ],
     }

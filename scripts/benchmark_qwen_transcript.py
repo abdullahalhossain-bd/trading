@@ -101,6 +101,7 @@ def main() -> int:
     parser.add_argument("--max-characters", type=int, default=12_000, help="Characters per chunk.")
     parser.add_argument("--num-predict", type=int, default=4096)
     parser.add_argument("--max-retries", type=int, default=1)
+    parser.add_argument("--checkpoint", type=Path, help="Atomic chunk checkpoint for crash recovery/resume.")
     parser.add_argument("--output", type=Path, help="Optional path to save the full JSON report.")
     args = parser.parse_args()
 
@@ -131,6 +132,7 @@ def main() -> int:
             chunk_segments=args.chunk_segments,
             num_predict=args.num_predict,
             max_retries=args.max_retries,
+            checkpoint_path=args.checkpoint,
         )
     except (
         TranscriptInterpretationUnavailable,
@@ -187,6 +189,11 @@ def main() -> int:
         "failed_chunk_count": interpretation.get("failed_chunk_count", 0),
         "chunk_results": chunks,
         "hypothesis_count": interpretation.get("hypothesis_count", 0),
+        "qualified_hypothesis_count": interpretation.get("qualified_hypothesis_count", 0),
+        "hypothesis_quality_counts": interpretation.get("hypothesis_quality_counts", {}),
+        "analysis_status": interpretation.get("analysis_status"),
+        "resumed_chunk_count": interpretation.get("resumed_chunk_count", 0),
+        "checkpoint_path": interpretation.get("checkpoint_path"),
         "invalid_evidence_quote_count": interpretation.get("invalid_evidence_quote_count", 0),
         "total_seconds": round(total_seconds, 3),
         "mean_chunk_seconds": (

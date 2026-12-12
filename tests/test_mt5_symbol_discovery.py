@@ -83,9 +83,11 @@ def test_symbol_discovery_fails_closed_when_mt5_returns_none():
 def test_exness_symbol_search_route_returns_exact_names_and_closes_adapter(monkeypatch):
     from trading_intelligence.api import exness_market_data_routes as routes
 
-    fake = FakeMT5([
-        SimpleNamespace(name="XAUUSDm", description="Gold", digits=2, point=0.01),
-    ])
+    fake = FakeMT5(
+        [
+            SimpleNamespace(name="XAUUSDm", description="Gold", digits=2, point=0.01),
+        ]
+    )
 
     class FakeAdapter:
         closed = False

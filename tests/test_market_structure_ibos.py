@@ -59,9 +59,7 @@ def test_ibos_reports_confirmation_and_does_not_mutate_candles():
 
     assert result["lookahead_used"] is False
     assert candles == before
-    assert all(
-        event["pivot_confirmation_index"] <= event["index"] for event in result["events"]
-    )
+    assert all(event["pivot_confirmation_index"] <= event["index"] for event in result["events"])
 
 
 def test_ibos_rejects_invalid_parameters_and_ohlc():

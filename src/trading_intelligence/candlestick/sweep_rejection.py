@@ -44,15 +44,23 @@ def detect_sweep_rejection(
         if not reclaimed:
             return None
         return SweepRejectionSignal(
-            bar_index, "BULLISH", round(lower_ratio, 3), round(body_ratio, 3),
-            liquidity_level, True,
+            bar_index,
+            "BULLISH",
+            round(lower_ratio, 3),
+            round(body_ratio, 3),
+            liquidity_level,
+            True,
         )
     if upper_ratio >= min_wick_ratio and upper_ratio > lower_ratio:
         reclaimed = liquidity_level is None or (candle.close < liquidity_level < candle.high)
         if not reclaimed:
             return None
         return SweepRejectionSignal(
-            bar_index, "BEARISH", round(upper_ratio, 3), round(body_ratio, 3),
-            liquidity_level, True,
+            bar_index,
+            "BEARISH",
+            round(upper_ratio, 3),
+            round(body_ratio, 3),
+            liquidity_level,
+            True,
         )
     return None

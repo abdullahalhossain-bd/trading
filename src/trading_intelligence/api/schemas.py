@@ -51,6 +51,10 @@ class VideoSourceRead(ORMModel):
     updated_at: datetime
 
 
+class VideoURLIngestRequest(BaseModel):
+    url: str = Field(min_length=12, max_length=2048)
+
+
 class VideoCreate(BaseModel):
     source_id: int
     trader_id: int | None = None

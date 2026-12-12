@@ -91,39 +91,36 @@ def test_wrong_premium_discount_context_blocks_tradability() -> None:
 
 
 @pytest.mark.parametrize(
-    ("score", "grade"),
-    [(84, "A"), (70, "A"), (69, "B"), (55, "B"), (54, "C")],
+    ("flags", "expected_score", "expected_grade"),
+    [
+        (
+            {
+                "htf_aligned": True,
+                "in_ote_zone": True,
+                "idm_swept_before_poi": True,
+                "had_displacement_and_fvg": True,
+                "in_killzone": True,
+            },
+            85,
+            "A+",
+        ),
+        (
+            {
+                "htf_aligned": True,
+                "in_ote_zone": True,
+                "had_displacement_and_fvg": True,
+            },
+            70,
+            "A",
+        ),
+        ({"htf_aligned": True, "has_smt_confluence": True}, 55, "B"),
+        ({}, 35, "C"),
+    ],
 )
-def test_grade_thresholds(score, grade) -> None:
-    # Build a score using the available weights while keeping mandatory gates true.
-    flags = {
-        "is_unmitigated": True,
-        "in_correct_premium_discount": True,
-        "htf_aligned": False,
-        "in_ote_zone": False,
-        "idm_swept_before_poi": False,
-        "had_displacement_and_fvg": False,
-        "in_killzone": False,
-        "has_smt_confluence": False,
-    }
-    if score == 84:
-        flags.update(htf_aligned=True, in_ote_zone=True, idm_swept_before_poi=True, had_displacement_and_fvg=True, in_killzone=True, has_smt_confluence=True)
-        expected = 100
-    elif score == 70:
-        flags.update(htf_aligned=True, in_ote_zone=True, idm_swept_before_poi=True, had_displacement_and_fvg=True)
-        expected = 75
-    elif score == 69:
-        flags.update(htf_aligned=True, in_ote_zone=True, idm_swept_before_poi=True)
-        expected = 65
-    elif score == 55:
-        flags.update(htf_aligned=True, in_ote_zone=True, idm_swept_before_poi=True)
-        expected = 65
-    else:
-        flags.update(htf_aligned=True, in_ote_zone=True)
-        expected = 60
+def test_grade_thresholds(flags, expected_score, expected_grade) -> None:
     result = score_poi(_candidate(**flags))
-    assert result.score == expected
-    assert result.grade == grade
+    assert result.score == expected_score
+    assert result.grade == expected_grade
 
 
 def test_ranking_is_descending_and_stable_for_ties() -> None:

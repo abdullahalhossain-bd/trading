@@ -121,11 +121,15 @@ def match_historical_candle(
     if containing:
         latest_open = max(item[0] for item in containing)
         latest_containing = [item for item in containing if item[0] == latest_open]
-        if len(latest_containing) != 1:
+        if len(containing) != 1:
             return {
                 "status": "ambiguous",
-                "reason": "duplicate_or_overlapping_containing_candles",
-                "candidate_open_times_utc": [item[0].isoformat() for item in latest_containing],
+                "reason": (
+                    "duplicate_containing_candles"
+                    if len(latest_containing) > 1
+                    else "overlapping_containing_candles"
+                ),
+                "candidate_open_times_utc": [item[0].isoformat() for item in containing],
                 "frame_time_utc": target.isoformat(),
                 "timeframe_seconds": timeframe_seconds,
                 "market_time_verified": False,

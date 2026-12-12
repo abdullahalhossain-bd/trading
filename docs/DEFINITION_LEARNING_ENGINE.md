@@ -26,7 +26,7 @@ The `definition_learning` stage runs after transcript analysis. It reads the ana
 
 `processed/video_{id}/definition_learning.json`
 
-It persists immutable candidate versions and evidence/example rows. Reprocessing the same source is idempotent. A change in evidence creates a new candidate version. Bare mentions are counted as ignored mentions and do not create candidates.
+It persists immutable candidate versions and evidence/example rows. When a nearby persisted `chart_viewport_shift_candidate` exists, its event ID is attached as a temporal visual anchor only; this is not treated as chart confirmation or ground truth. Reprocessing the same source is idempotent. A change in evidence creates a new candidate version. Bare mentions are counted as ignored mentions and do not create candidates.
 
 Speaker attribution is attached only when a persisted diarization turn overlaps the transcript segment. Speaker labels remain recording-local. Candidates are source-video scoped; the engine does not automatically merge definitions across videos. Cross-video consolidation requires a separately verified methodology/speaker identity and explicit conflict review.
 
@@ -62,6 +62,6 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 ## Known limitations and next verification gates
 
 - The first extractor is conservative rule-based transcript triage, not a claim of full semantic understanding. It deliberately ignores concept-only mentions and examines adjacent ASR segments to recover split explanations. The candidate confidence field is a heuristic evidence-coverage score, not a calibrated probability.
-- Chart frames are not yet automatically adjudicated as positive/negative ground truth by this layer. Human-labelled, real chart datasets are required for meaningful performance claims.
+- Nearby viewport-shift events are only temporal anchors. Chart frames are not yet automatically adjudicated as positive/negative ground truth by this layer. Human-labelled, real chart datasets are required for meaningful performance claims.
 - The approval registry is separate from the live market-structure detector. Detector consumption must remain gated until a dedicated integration has shadow-tested approved definitions against the existing detector.
 - No accuracy percentage is claimed until representative unseen TradingView/MT5 chart data has been evaluated.

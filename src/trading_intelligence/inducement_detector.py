@@ -2,7 +2,6 @@ from typing import Any, Literal
 
 from trading_intelligence.protected_levels import analyze_protected_levels
 
-
 IDMKind = Literal["BULLISH_IDM", "BEARISH_IDM"]
 SweepType = Literal["WICK_SWEEP", "BODY_BREAK", "UNSWEPT"]
 

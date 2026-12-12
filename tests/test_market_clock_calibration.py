@@ -116,3 +116,11 @@ def test_mapping_rejects_invalid_video_timestamp(timestamp):
 def test_market_clock_calibration_rejects_invalid_minimum_anchor_count():
     with pytest.raises(MarketClockCalibrationError, match="at least 3"):
         calibrate_video_market_clock(_anchors(), min_anchors=2)
+
+
+def test_calibration_rejects_duplicate_evidence_source_ids():
+    anchors = _anchors()
+    anchors[1]["source_id"] = anchors[0]["source_id"]
+
+    with pytest.raises(MarketClockCalibrationError, match="duplicate source IDs"):
+        calibrate_video_market_clock(anchors)

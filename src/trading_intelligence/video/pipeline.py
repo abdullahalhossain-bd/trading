@@ -2188,7 +2188,10 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "live_execution_enabled": False,
                 "reason": "Requires verified chart reconciliation and verified shadow-backtest evidence.",
             }
-            if isinstance(learning_input, dict) and learning_input.get("evidence_status") == "verified":
+            if (
+                isinstance(learning_input, dict)
+                and learning_input.get("evidence_status") == "verified"
+            ):
                 backtest_data = learning_input.get("backtest")
                 reconciliation = learning_input.get("reconciliation")
                 candidates = learning_input.get("candidate_rules")

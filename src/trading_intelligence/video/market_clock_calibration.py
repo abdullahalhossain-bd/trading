@@ -216,3 +216,34 @@ def map_video_timestamp_to_market_utc(
         "drift_ppm": calibration["drift_ppm"],
         "market_time_verified": True,
     }
+
+
+def enrich_observation_ledger_with_market_clock(
+    ledger: dict[str, Any],
+    anchors: list[dict[str, Any]],
+    *,
+    max_drift_ppm: float = 2_000,
+    max_residual_ms: float = 1_500,
+) -> dict[str, Any]:
+    """Attach verified UTC mappings to ledger records without changing playback time."""
+    if not isinstance(ledger, dict) or not isinstance(ledger.get("records"), list):
+        raise MarketClockCalibrationError("ledger must contain a records list.")
+    calibration = calibrate_video_market_clock(
+        anchors,
+        max_drift_ppm=max_drift_ppm,
+        max_residual_ms=max_residual_ms,
+    )
+    for record in ledger["records"]:
+        if not isinstance(record, dict):
+            continue
+        mapping = map_video_timestamp_to_market_utc(record.get("timestamp_ms"), calibration)
+        record["market_time_status"] = mapping["status"]
+        if mapping["status"] == "mapped":
+            record["market_time_utc"] = mapping["market_time_utc"]
+            record["market_time_uncertainty_ms"] = mapping["uncertainty_ms"]
+        else:
+            record.pop("market_time_utc", None)
+            record.pop("market_time_uncertainty_ms", None)
+    ledger["market_time_mapping"] = calibration["status"]
+    ledger["market_clock_calibration"] = calibration
+    return ledger

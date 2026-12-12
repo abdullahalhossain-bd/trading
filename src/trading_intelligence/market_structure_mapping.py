@@ -57,7 +57,7 @@ def build_market_structure_map(
         pivot_index = event.get("pivot_index")
         source_pivot = pivot_by_index.get(pivot_index) if pivot_index is not None else None
         break_index = event["break_index"]
-        break_id = f'break:{event["event_type"]}:{break_index}:{ordinal}'
+        break_id = f"break:{event['event_type']}:{break_index}:{ordinal}"
         link = {
             "id": break_id,
             "event_type": event["event_type"],
@@ -68,15 +68,13 @@ def build_market_structure_map(
             "break_basis": event.get("break_basis"),
             "status": event["status"],
             "source_pivot_id": (
-                f'pivot:{source_pivot["pivot_type"]}:{source_pivot["pivot_index"]}'
+                f"pivot:{source_pivot['pivot_type']}:{source_pivot['pivot_index']}"
                 if source_pivot is not None
                 else None
             ),
             "source_pivot_index": pivot_index,
             "source_pivot_timestamp": event.get("pivot_timestamp"),
-            "source_pivot_confirmation_timestamp": event.get(
-                "pivot_confirmation_timestamp"
-            ),
+            "source_pivot_confirmation_timestamp": event.get("pivot_confirmation_timestamp"),
             "bars_after_pivot_confirmation": event.get("bars_after_pivot_confirmation"),
             "interpretation_status": event["interpretation_status"],
         }
@@ -109,9 +107,7 @@ def build_market_structure_map(
             "swing_leg_count": len(legs),
             "BOS_count": sum(item["event_type"] == "BOS" for item in structure_breaks),
             "CHoCH_count": sum(item["event_type"] == "CHoCH" for item in structure_breaks),
-            "unlinked_break_count": sum(
-                item["source_pivot_id"] is None for item in break_links
-            ),
+            "unlinked_break_count": sum(item["source_pivot_id"] is None for item in break_links),
         },
         "limitations": [
             (

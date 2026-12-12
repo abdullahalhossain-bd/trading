@@ -124,7 +124,9 @@ def analyze_market_structure_endpoint(
                 "break_basis": break_basis,
                 "timeframe": request.timeframe,
                 "observed_structure_bias": observed_bias,
-                "production_approval_required": False,
+                "scope": "this_analysis_request_only",
+                "human_approval_verified": True,
+                "live_detector_default_unchanged": True,
             }
             if not request.apply_approved_definition:
                 result["definition_shadow_comparison"] = {

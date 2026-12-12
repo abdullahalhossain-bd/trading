@@ -1,4 +1,5 @@
 import json
+import math
 import logging
 import shutil
 import subprocess
@@ -66,8 +67,13 @@ def probe_video(video_path: Path, timeout_seconds: int = 30) -> dict[str, Any]:
 
     format_data = metadata.get("format", {})
     try:
-        duration_ms = round(float(format_data["duration"]) * 1000)
-    except (KeyError, TypeError, ValueError):
+        duration_seconds = float(format_data["duration"])
+        duration_ms = (
+            round(duration_seconds * 1000)
+            if math.isfinite(duration_seconds) and duration_seconds > 0
+            else None
+        )
+    except (KeyError, TypeError, ValueError, OverflowError):
         duration_ms = None
 
     raw_size = str(format_data.get("size", ""))

@@ -5,6 +5,7 @@ from sqlalchemy.pool import StaticPool
 from trading_intelligence.api.routes import (
     get_video_zone_evidence,
     get_video_zone_evidence_frame,
+    get_video_zone_evidence_version,
     review_video_zone_evidence,
 )
 from trading_intelligence.api.schemas import ZoneEvidenceReviewRequest
@@ -267,6 +268,11 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             ),
             encoding="utf-8",
         )
+        archived_bytes = evidence_path.read_bytes()
+        archived_sha256 = hashlib.sha256(archived_bytes).hexdigest()
+        archive_dir = evidence_dir / "versions"
+        archive_dir.mkdir()
+        (archive_dir / f"zone_evidence_{archived_sha256}.json").write_bytes(archived_bytes)
         monkeypatch.setattr(
             api_routes,
             "VideoStorage",
@@ -294,6 +300,13 @@ def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeyp
             )
             session.add(video)
             session.commit()
+
+            archived_document = get_video_zone_evidence_version(
+                video.id,
+                archived_sha256,
+                session,
+            )
+            assert archived_document["records"][0]["reasoning_summary"] == "Original AI explanation."
 
             result = review_video_zone_evidence(
                 video.id,

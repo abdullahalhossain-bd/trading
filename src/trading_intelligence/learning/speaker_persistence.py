@@ -36,6 +36,10 @@ def persist_video_speakers(
     labels = sorted({turn["speaker_label"] for turn in validated_turns})
     if not labels:
         labels = ["unknown"]
+    if human_confirmed_speaker_id is not None and not validated_turns:
+        raise SpeakerIdentityError(
+            "A speaker can only be human-confirmed when timestamped diarization turns are supplied."
+        )
     if human_confirmed_speaker_id is not None and len(labels) > 1:
         raise SpeakerIdentityError(
             "Confirm one diarization speaker per request; separate labels must not be merged."

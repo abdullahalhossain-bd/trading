@@ -1,3 +1,6 @@
+import hmac
+import json
+
 from fastapi import (
     APIRouter,
     Body,
@@ -246,8 +249,6 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
 @router.get("/videos/{video_id}/zone-evidence")
 def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -> dict:
     """Return the auditable JSON evidence bundle created by automatic video processing."""
-    import hmac
-import json
 
     video = session.get(Video, video_id)
     if video is None:
@@ -336,7 +337,6 @@ def review_video_zone_evidence(
     session: Session = Depends(get_db),
 ) -> dict:
     """Append a human decision/correction without modifying original AI evidence."""
-    import json
 
     video = session.get(Video, video_id)
     if video is None:

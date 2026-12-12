@@ -18,6 +18,7 @@ class DefinitionCandidate(TimestampMixin, Base):
         ),
         Index("ix_definition_candidates_concept_status", "concept_key", "status"),
         Index("ix_definition_candidates_video", "source_video_id"),
+        {"extend_existing": True},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -49,6 +50,7 @@ class DefinitionEvidence(Base):
             name="uq_definition_evidence_segment_kind",
         ),
         Index("ix_definition_evidence_video_time", "source_video_id", "start_ms"),
+        {"extend_existing": True},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -76,6 +78,7 @@ class DefinitionExample(Base):
     __table_args__ = (
         Index("ix_definition_examples_definition_label", "definition_id", "label"),
         Index("ix_definition_examples_video_time", "source_video_id", "start_ms"),
+        {"extend_existing": True},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -100,6 +103,7 @@ class DefinitionValidationRun(Base):
     __tablename__ = "definition_validation_runs"
     __table_args__ = (
         Index("ix_definition_validation_definition_created", "definition_id", "created_at"),
+        {"extend_existing": True},
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -120,6 +124,7 @@ class DefinitionApproval(Base):
     """Human review decision; approval is separate from model confidence."""
 
     __tablename__ = "definition_approvals"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     definition_id: Mapped[int] = mapped_column(

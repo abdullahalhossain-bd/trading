@@ -125,6 +125,15 @@ def analyze_unified_market(
         add(event["tier"], event["index"], event["timestamp"], event)
     for event in ibos["events"]:
         add(event["event_type"], event["index"], event["timestamp"], event)
+    for event in protected["bos_events"]:
+        add("protected_level_bos", event["index"], event["timestamp"], event)
+    for event in protected["trend_shifts"]:
+        add(
+            event["direction"],
+            event["index"],
+            candles[event["index"]]["timestamp"],
+            event,
+        )
     for event in structure["fair_value_gaps"]:
         add(
             "fair_value_gap_formed",

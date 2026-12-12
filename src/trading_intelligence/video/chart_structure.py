@@ -65,8 +65,6 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                 )
     lines.sort(key=lambda item: item["length_px"], reverse=True)
 
-    # Several long horizontal structures with a shared span are required.
-    # One isolated support/resistance line is not enough to define a plot area.
     horizontal = [
         line
         for line in lines
@@ -105,16 +103,8 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         "bearish_color_candidate": cv2.bitwise_or(red_a, red_b),
     }
 
-    roi = (
-        chart_region["bbox"]
-        if chart_region
-        else {
-            "x": 0,
-            "y": 0,
-            "width": width,
-            "height": height,
-        }
-    )
+    default_roi = {"x": 0, "y": 0, "width": width, "height": height}
+    roi = chart_region["bbox"] if chart_region else default_roi
     roi_mask = np.zeros((height, width), dtype=np.uint8)
     roi_mask[roi["y"] : roi["y"] + roi["height"], roi["x"] : roi["x"] + roi["width"]] = 255
 
@@ -142,11 +132,10 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
             )
     components.sort(key=lambda item: (item["center"]["x"], item["center"]["y"]))
 
-    # Separate dense candle bodies from thin upper/lower wick pixels within each
-    # connected color component. This is a geometry heuristic, not OHLC recovery.
+    # Use a lower row-density threshold so the two vertical borders of a hollow
+    # candle body remain part of the body band instead of being mistaken for wicks.
+    # Only a contiguous multi-row band can become a body candidate.
     candle_geometry = []
-    candle_geometry_rejected = []
-    max_body_width = max(18, int(round(width * 0.04)))
     for component in components:
         box = component["bbox"]
         x0, y0 = box["x"], box["y"]
@@ -154,11 +143,38 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         local = masks[component["color_class"]][y0:y1, x0:x1]
         row_counts = np.count_nonzero(local, axis=1)
         max_row = int(row_counts.max()) if row_counts.size else 0
-        body_threshold = max(2, int(np.ceil(max_row * 0.55)))
-        body_rows = np.flatnonzero(row_counts >= body_threshold)
-        if body_rows.size < 1:
+        body_threshold = max(2, int(np.ceil(max_row * 0.15)))
+        row_spans = np.zeros(row_counts.shape, dtype=np.int32)
+        for row_index, row in enumerate(local):
+            active_columns = np.flatnonzero(row)
+            if active_columns.size:
+                row_spans[row_index] = int(active_columns[-1] - active_columns[0] + 1)
+        minimum_body_span = max(2, int(np.ceil(local.shape[1] * 0.60)))
+        body_row_mask = (row_counts >= body_threshold) & (row_spans >= minimum_body_span)
+
+        # Find contiguous body bands. This prevents isolated horizontal marks
+        # elsewhere in a connected component from stretching the body bbox.
+        bands = []
+        band_start = None
+        for row_index, is_body_row in enumerate(body_row_mask):
+            if is_body_row and band_start is None:
+                band_start = row_index
+            elif not is_body_row and band_start is not None:
+                if row_index - band_start >= 2:
+                    bands.append((band_start, row_index - 1))
+                band_start = None
+        if band_start is not None and len(body_row_mask) - band_start >= 2:
+            bands.append((band_start, len(body_row_mask) - 1))
+        if not bands:
             continue
-        body_top_local, body_bottom_local = int(body_rows[0]), int(body_rows[-1])
+
+        body_top_local, body_bottom_local = max(
+            bands,
+            key=lambda band: (
+                band[1] - band[0] + 1,
+                int(row_counts[band[0] : band[1] + 1].sum()),
+            ),
+        )
         body_pixels = np.argwhere(local[body_top_local : body_bottom_local + 1] > 0)
         if body_pixels.size == 0:
             continue
@@ -169,9 +185,6 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         if body_x1 - body_x0 < 2:
             continue
 
-        # A wick is counted only when pixels connect continuously to the body
-        # along a column inside the detected body width. This rejects many
-        # disconnected chart overlays that merely extend the component bbox.
         body_left_local = max(0, body_x0 - x0)
         body_right_local = min(local.shape[1], body_x1 - x0)
         upper_length = 0
@@ -198,59 +211,23 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         body_fill_ratio = float(np.count_nonzero(body_region) / body_area)
         body_width = body_x1 - body_x0
         body_height = body_y1 - body_y0
-        border_pixels = (
-            int(np.count_nonzero(body_region[0, :]))
-            + int(np.count_nonzero(body_region[-1, :]))
-            + int(np.count_nonzero(body_region[1:-1, 0]))
-            + int(np.count_nonzero(body_region[1:-1, -1]))
+        body_row_coverage = float(
+            np.count_nonzero(row_counts[body_top_local : body_bottom_local + 1] >= 2) / body_height
         )
-        border_slots = max(1, 2 * body_width + 2 * body_height - 4)
-        border_occupancy = min(1.0, border_pixels / border_slots)
-        component_fill_ratio = component["pixel_area"] / max(1, box["width"] * box["height"])
-        hollow_body_candidate = (
-            body_height >= 2
-            and body_width >= 3
-            and body_fill_ratio < 0.75
-            and border_occupancy >= 0.65
-            and component_fill_ratio < 0.45
-        )
-        small_body_candidate = body_height < 3 and body_width <= max_body_width
-        full_range_height = max(1, y1 - y0)
-        upper_wick_ratio = upper_length / full_range_height
-        lower_wick_ratio = lower_length / full_range_height
-        body_to_range_ratio = body_height / full_range_height
-        total_wick_ratio = (upper_length + lower_length) / full_range_height
-        validation_reasons = []
-        if body_width > max_body_width:
-            validation_reasons.append("body_width_exceeds_candle_limit")
-        if body_fill_ratio < 0.55 and not hollow_body_candidate:
-            validation_reasons.append("body_fill_below_minimum")
-        if (
-            body_height / max(body_width, 1) < 0.25
-            and not small_body_candidate
-            and not hollow_body_candidate
-        ):
-            validation_reasons.append("body_shape_too_flat_for_candle")
-
-        if validation_reasons:
-            candle_geometry_rejected.append(
-                {
-                    "color_class": component["color_class"],
-                    "bbox": box,
-                    "body_bbox": {
-                        "x": body_x0,
-                        "y": body_y0,
-                        "width": body_width,
-                        "height": body_height,
-                    },
-                    "rejection_reasons": validation_reasons,
-                    "interpretation_status": "rejected_heuristic_candidate",
-                }
-            )
-            continue
+        if body_fill_ratio >= 0.65:
+            body_style = "solid_body_candidate"
+        elif body_fill_ratio >= 0.15 and body_row_coverage >= 0.75:
+            body_style = "hollow_or_outline_body_candidate"
+        else:
+            body_style = "sparse_body_candidate"
 
         geometry_quality = (
-            "low_heuristic" if small_body_candidate or hollow_body_candidate else "medium_heuristic"
+            "medium_heuristic"
+            if body_width <= 18
+            and body_height >= 3
+            and body_fill_ratio >= 0.15
+            and body_row_coverage >= 0.75
+            else "low_heuristic"
         )
         candle_geometry.append(
             {
@@ -261,19 +238,12 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "width": body_width,
                     "height": body_height,
                     "fill_ratio": round(body_fill_ratio, 3),
-                    "style_candidate": (
-                        "hollow_outline_candidate"
-                        if hollow_body_candidate
-                        else "small_body_candidate"
-                        if small_body_candidate
-                        else "filled_body_candidate"
-                    ),
-                    "border_occupancy": round(border_occupancy, 3),
-                    "component_fill_ratio": round(component_fill_ratio, 3),
+                    "row_coverage": round(body_row_coverage, 3),
+                    "style_candidate": body_style,
                 },
                 "upper_wick": {
                     "x": round((body_x0 + body_x1 - 1) / 2, 2),
-                    "y": body_y0 - upper_length,
+                    "y": body_y0 - upper_length - (1 if upper_length else 0),
                     "length_px": upper_length,
                 },
                 "lower_wick": {
@@ -282,20 +252,7 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
                     "length_px": lower_length,
                 },
                 "full_candle_bbox": box,
-                "shape_metrics": {
-                    "full_range_height_px": full_range_height,
-                    "body_to_range_ratio": round(body_to_range_ratio, 4),
-                    "upper_wick_ratio": round(upper_wick_ratio, 4),
-                    "lower_wick_ratio": round(lower_wick_ratio, 4),
-                    "total_wick_ratio": round(total_wick_ratio, 4),
-                    "body_fill_ratio": round(body_fill_ratio, 4),
-                },
                 "geometry_quality": geometry_quality,
-                "validation_status": (
-                    "accepted_low_quality_review"
-                    if geometry_quality == "low_heuristic"
-                    else "passed_heuristic_filters"
-                ),
                 "separation_status": (
                     "body_and_connected_wick_candidates"
                     if upper_length or lower_length
@@ -309,21 +266,23 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         "frame": frame_path.name,
         "image_width": width,
         "image_height": height,
-        "detector": "opencv_connected_wick_geometry_v3",
+        "detector": "opencv_connected_wick_geometry_v4",
         "chart_region_candidate": chart_region,
         "candle_search_scope": (
             "chart_region_candidate" if chart_region else "full_frame_fallback"
         ),
         "candle_component_candidates": components[:1000],
         "candle_geometry_candidates": candle_geometry[:1000],
-        "candle_geometry_rejected_candidates": candle_geometry_rejected[:1000],
         "line_candidates": lines[:100],
         "counts": {
             "color_components": len(components),
             "candle_geometry_candidates": len(candle_geometry),
-            "candle_geometry_rejected": len(candle_geometry_rejected),
             "upper_wicks_detected": sum(c["upper_wick"]["length_px"] > 0 for c in candle_geometry),
             "lower_wicks_detected": sum(c["lower_wick"]["length_px"] > 0 for c in candle_geometry),
+            "hollow_body_candidates": sum(
+                c["body"]["style_candidate"] == "hollow_or_outline_body_candidate"
+                for c in candle_geometry
+            ),
             "bullish_color_components": sum(
                 c["color_class"] == "bullish_color_candidate" for c in components
             ),
@@ -335,13 +294,10 @@ def analyze_chart_structure(frame_path: Path) -> dict[str, Any]:
         },
         "interpretation_status": "unverified_pixel_geometry",
         "limitations": [
-            "Geometry candidates pass conservative body-width, body-height, fill-density, "
-            "and body-shape filters; rejected candidates remain available for review.",
-            "Passing geometry filters does not confirm that a colored component is a candlestick.",
-            "Body/wick separation uses row pixel density; thin bodies, hollow candles, "
-            "and overlays may be misclassified.",
-            "Shape metrics are normalized pixel proportions, not calibrated price or "
-            "statistical confidence values.",
+            "Colored components and separated body/wick geometry are heuristic candidates, "
+            "not confirmed candlesticks.",
+            "Contiguous row-density bands improve hollow-body handling, but overlapping "
+            "candles, low-contrast outlines, and overlays may still be misclassified.",
             "No OHLC prices are inferred; pixel coordinates require chart-axis calibration.",
             "No support, resistance, trendline, or pattern is confirmed by this detector.",
             "Chart region is heuristic and may include indicators, overlays, or drawing objects.",

@@ -8,8 +8,10 @@ from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api.market_clock_routes import (
     MarketClockAnchorBatch,
+    MarketClockAnchorRevocation,
     add_market_clock_anchors,
     get_market_clock_calibration,
+    revoke_market_clock_anchor,
 )
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
@@ -142,5 +144,62 @@ def test_market_clock_calibration_api_returns_404_for_unknown_video():
             with pytest.raises(HTTPException) as exc_info:
                 get_market_clock_calibration(404, session)
             assert exc_info.value.status_code == 404
+    finally:
+        engine.dispose()
+
+
+def test_revoke_clock_anchor_is_append_only_and_removes_it_from_calibration(monkeypatch):
+    monkeypatch.setattr(
+        "trading_intelligence.api.market_clock_routes.require_zone_reviewer",
+        lambda token: "reviewer",
+    )
+    engine = _database()
+    try:
+        with Session(engine) as session:
+            video = _video(session)
+            add_market_clock_anchors(video.id, _payload(), session, "secret")
+            result = revoke_market_clock_anchor(
+                video.id,
+                "clock-frame-1",
+                MarketClockAnchorRevocation(reason="Chart clock OCR was misread."),
+                session,
+                "secret",
+            )
+
+            assert result["anchor_count"] == 2
+            assert result["status"] == "unresolved"
+            assert result["revocations"] == [
+                {
+                    "source_id": "clock-frame-1",
+                    "reason": "Chart clock OCR was misread.",
+                    "reviewer": "reviewer",
+                }
+            ]
+            events = list(session.scalars(select(VideoEvent)).all())
+            assert len(events) == 4
+            assert sum(item.event_type == "market_clock_anchor_verified" for item in events) == 3
+            assert sum(item.event_type == "market_clock_anchor_revoked" for item in events) == 1
+    finally:
+        engine.dispose()
+
+
+def test_clock_anchor_cannot_be_revoked_twice(monkeypatch):
+    monkeypatch.setattr(
+        "trading_intelligence.api.market_clock_routes.require_zone_reviewer",
+        lambda token: "reviewer",
+    )
+    engine = _database()
+    try:
+        with Session(engine) as session:
+            video = _video(session)
+            add_market_clock_anchors(video.id, _payload(), session, "secret")
+            payload = MarketClockAnchorRevocation(reason="Reviewer invalidated this frame.")
+            revoke_market_clock_anchor(video.id, "clock-frame-0", payload, session, "secret")
+            with pytest.raises(HTTPException) as exc_info:
+                revoke_market_clock_anchor(
+                    video.id, "clock-frame-0", payload, session, "secret"
+                )
+            assert exc_info.value.status_code == 409
+            assert len(session.scalars(select(VideoEvent)).all()) == 4
     finally:
         engine.dispose()

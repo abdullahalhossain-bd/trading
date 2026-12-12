@@ -53,6 +53,7 @@ This API scores labels supplied from a held-out dataset; it does not manufacture
 - `GET /api/v1/definitions/concepts` — concept registry and required learning dimensions.
 - `GET /api/v1/definitions` — filter candidates by concept, source video, and status.
 - `GET /api/v1/definitions/{id}` — candidate, examples, and validation history.
+- `GET /api/v1/definitions/{id}/evidence` — verbatim source quotes, timestamps, speaker IDs, and visual event anchors.
 - `GET /api/v1/definitions/{id}/examples` — examples and labels.
 - `GET /api/v1/definitions/{id}/versions` — candidate versions from the same source video.
 - `POST /api/v1/market-structure/analyze` — optionally pass `definition_id` for shadow comparison, or `apply_approved_definition: true` to apply the approved BOS rule to that request only.

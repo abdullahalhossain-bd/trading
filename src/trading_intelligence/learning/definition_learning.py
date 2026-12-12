@@ -96,9 +96,13 @@ def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
         dimensions["break_basis"] = "candle_close"
     elif has_wick:
         dimensions["break_basis"] = "wick"
-    if re.search(r"\b(above|over|higher than|breaks above)\b", lower):
+    breaks_above = bool(re.search(r"\b(above|over|higher than|breaks above)\b", lower))
+    breaks_below = bool(re.search(r"\b(below|under|lower than|breaks below)\b", lower))
+    if breaks_above and breaks_below:
+        dimensions["break_direction"] = "ambiguous"
+    elif breaks_above:
         dimensions["break_direction"] = "upward"
-    elif re.search(r"\b(below|under|lower than|breaks below)\b", lower):
+    elif breaks_below:
         dimensions["break_direction"] = "downward"
     swing = re.search(r"\b(previous swing high|previous swing low|swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
     if swing:

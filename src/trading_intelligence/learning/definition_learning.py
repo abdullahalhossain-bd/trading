@@ -58,12 +58,14 @@ def _segment_text(segment: dict[str, Any]) -> str:
 def _extract_dimensions(text: str) -> tuple[dict[str, Any], list[str]]:
     lower = text.casefold()
     dimensions: dict[str, Any] = {}
-    if re.search(r"\b(close|closing|candle close|body close)\b", lower):
+    has_close = bool(re.search(r"\\b(close|closes|closing|candle close|body close)\\b", lower))
+    has_wick = bool(re.search(r"\\bwick\\b", lower))
+    if has_close and has_wick:
+        dimensions["break_basis"] = "wick_and_close_discussed"
+    elif has_close:
         dimensions["break_basis"] = "candle_close"
-    if re.search(r"\bwick\b", lower):
-        dimensions["break_basis"] = (
-            "wick_or_close_unspecified" if "break_basis" in dimensions else "wick"
-        )
+    elif has_wick:
+        dimensions["break_basis"] = "wick"
     swing = re.search(r"\b(swing high|swing low|previous high|previous low|pivot high|pivot low)\b", lower)
     if swing:
         dimensions["swing_reference"] = swing.group(1)
@@ -241,7 +243,7 @@ def learn_definitions_from_analysis(
                     start_ms=start_ms if isinstance(start_ms, int) else None,
                     end_ms=end_ms if isinstance(end_ms, int) else None,
                     label={
-                        "definition": "ambiguous",
+                        "definition": "positive",
                         "negative_example": "negative",
                         "explanation": "ambiguous",
                     }[evidence_kind],

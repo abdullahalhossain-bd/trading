@@ -65,7 +65,10 @@ def verify_exness_mt5_data(
     """Verify Exness connection, exact requested symbols and history across MT5 timeframes."""
     requested = list(dict.fromkeys(part.strip() for part in symbols.split(",") if part.strip()))
     if not requested or len(requested) > 10:
-        raise HTTPException(status_code=422, detail="Provide 1-10 comma-separated exact MT5 symbols.")
+        raise HTTPException(
+            status_code=422,
+            detail="Provide 1-10 comma-separated exact MT5 symbols.",
+        )
 
     adapter = None
     try:

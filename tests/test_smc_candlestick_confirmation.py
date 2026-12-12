@@ -10,8 +10,8 @@ from trading_intelligence.candlestick import (
 )
 
 
-def c(i, o, h, l, close):
-    return Candle(f"2026-12-13T{i:02d}:00:00Z", o, h, l, close)
+def c(i, o, h, low, close):
+    return Candle(f"2026-12-13T{i:02d}:00:00Z", o, h, low, close)
 
 
 def test_sweep_rejection_reclaims_liquidity():

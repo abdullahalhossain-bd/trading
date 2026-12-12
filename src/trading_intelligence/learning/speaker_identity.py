@@ -50,7 +50,7 @@ def normalize_creator_uri(value: str) -> str:
 
 
 def _stable_id(namespace: str, identity_key: str) -> str:
-    digest = hashlib.sha256(f"{namespace}:{identity_key}".encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha256(f"{namespace}:{identity_key}".encode()).hexdigest()[:24]
     return f"{namespace}_{digest}"
 
 

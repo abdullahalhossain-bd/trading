@@ -150,3 +150,58 @@ def test_checkpoint_round_trip_and_identity_mismatch(tmp_path) -> None:
 
     assert _read_checkpoint(checkpoint, identity) == chunks
     assert _read_checkpoint(checkpoint, "different-input") == []
+
+def test_interpreter_resumes_completed_chunks_without_calling_ollama(
+    tmp_path, monkeypatch
+) -> None:
+    import json
+
+    from trading_intelligence.video import qwen_transcript_intelligence as qti
+
+    calls = []
+
+    class FakeOllamaResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def __iter__(self):
+            event = {"message": {"content": '{"hypotheses":[]}'}, "done": True,
+                     "done_reason": "stop", "eval_count": 1,
+                     "eval_duration": 1_000_000_000}
+            yield (json.dumps(event) + "\\n").encode("utf-8")
+
+    def fake_urlopen(request, timeout):
+        calls.append(request)
+        return FakeOllamaResponse()
+
+    monkeypatch.setattr(qti.urllib.request, "urlopen", fake_urlopen)
+    segments = [
+        _segment(0, "Gold is approaching a resistance level."),
+        _segment(1, "The speaker discusses a possible selling setup."),
+    ]
+    checkpoint = tmp_path / "resume-integration.json"
+    options = {
+        "base_url": "http://ollama.test",
+        "model": "qwen3:14b",
+        "max_segments": 1,
+        "chunk_segments": 1,
+        "max_characters": 500,
+        "num_predict": 256,
+        "max_retries": 0,
+        "checkpoint_path": checkpoint,
+    }
+
+    first = qti.interpret_transcript_with_ollama(segments, **options)
+    assert first["completed_chunk_count"] == 2
+    assert first["resumed_chunk_count"] == 0
+    assert len(calls) == 2
+
+    second = qti.interpret_transcript_with_ollama(segments, **options)
+    assert second["completed_chunk_count"] == 2
+    assert second["resumed_chunk_count"] == 2
+    assert len(second["chunk_results"]) == 2
+    assert all(item["status"] == "completed" for item in second["chunk_results"])
+    assert len(calls) == 2

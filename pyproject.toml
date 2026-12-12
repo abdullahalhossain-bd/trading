@@ -17,14 +17,22 @@ dependencies = [
   "sqlalchemy>=2.0,<3.0",
   "alembic>=1.13,<2.0",
   "python-multipart>=0.0.9,<1.0",
+  "psutil>=5.9,<8.0",
 ]
 
 [project.optional-dependencies]
 video = [
   "opencv-python-headless>=4.10,<5.0",
+  "numpy>=1.26,<3.0",
+]
+youtube = [
+  "yt-dlp>=2024.10.22,<2027.0",
+]
+postgres = [
+  "psycopg[binary]>=3.2,<4.0",
 ]
 mt5 = [
-  "MetaTrader5>=5.0.45,<6.0; platform_system == \"Windows\"",
+  'MetaTrader5>=5.0.45,<6.0; platform_system == "Windows"',
 ]
 ocr = [
   "pytesseract>=0.3.13,<0.4",
@@ -32,6 +40,11 @@ ocr = [
 speech = [
   "faster-whisper>=1.1,<2.0",
   "av>=18.1.1,<19.0",
+]
+speech-indic = [
+  "numpy>=1.26,<3.0",
+  "sherpa-onnx>=1.12,<2.0",
+  "huggingface-hub>=0.23,<2.0",
 ]
 dev = [
   "pytest>=8.0,<9.0",
@@ -46,7 +59,7 @@ packages = ["src/trading_intelligence"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 addopts = "-ra"
 
 [tool.ruff]
@@ -57,5 +70,35 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["UP042"]
 
+
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query"]
+extend-immutable-calls = [
+  "fastapi.Body",
+  "fastapi.Depends",
+  "fastapi.File",
+  "fastapi.Query",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/versions/0006_speaker_identity.py" = ["E501"]
+"migrations/versions/0008_definition_learning.py" = ["E501"]
+"src/trading_intelligence/api/definition_routes.py" = ["E501"]
+"src/trading_intelligence/api/market_structure_routes.py" = ["E501"]
+"src/trading_intelligence/api/speaker_routes.py" = ["E501"]
+"src/trading_intelligence/database/models/definitions.py" = ["E501"]
+"src/trading_intelligence/database/models/speaker.py" = ["E501"]
+"src/trading_intelligence/learning/definition_learning.py" = ["E501"]
+"src/trading_intelligence/learning/speaker_identity.py" = ["E501"]
+"src/trading_intelligence/learning/speaker_persistence.py" = ["E501"]
+"src/trading_intelligence/market_structure.py" = ["E501"]
+"src/trading_intelligence/video/job_queue.py" = ["E501"]
+"src/trading_intelligence/video/pipeline.py" = ["E501"]
+"tests/learning/test_definition_api.py" = ["E501"]
+"tests/learning/test_definition_detector_integration.py" = ["E501"]
+"tests/learning/test_definition_learning.py" = ["E501"]
+"tests/learning/test_definition_persistence.py" = ["E501"]
+"tests/learning/test_speaker_identity.py" = ["E501"]
+"tests/learning/test_speaker_persistence.py" = ["E501"]
+"tests/test_video_ingestion_migrations.py" = ["E501"]
+"tests/test_video_pipeline_recovery.py" = ["E501"]
+"tests/test_video_processing_routes.py" = ["E501"]

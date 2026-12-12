@@ -19,11 +19,11 @@ The local API includes CRUD-style registration and retrieval endpoints for trade
 sources, videos, evidence, strategies and append-only strategy versions. Important writes
 append a SHA-256 hash-linked audit event in the same database transaction.
 
-- API docs: `http://127.0.0.1:8000/docs`
-- API prefix: `/api/v1`
-- Run `alembic upgrade head` before using data endpoints.
+- API docs: http://127.0.0.1:8000/docs
+- API prefix: /api/v1
+- Run alembic upgrade head before using data endpoints.
 - The API has no authentication and is intended for local development only. Keep it bound to
-  `127.0.0.1`; do not expose it to the public internet.
+  127.0.0.1; do not expose it to the public internet.
 
 See [docs/FREE_ONLY_POLICY.md](docs/FREE_ONLY_POLICY.md) for the mandatory no-paid-services policy.
 
@@ -43,40 +43,84 @@ deployment approvals are implemented and tested.
 - Python 3.11 or newer
 - FFmpeg and ffprobe available on PATH
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev,video,speech]"
-Copy-Item .env.example .env
-alembic upgrade head
-```
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    pip install -e ".[dev,video,speech,youtube]"
+    Copy-Item .env.example .env
+    alembic upgrade head
 
-## Run the API
+## Run the API and automatic video worker
 
-```powershell
-uvicorn trading_intelligence.api.main:app --reload
-```
+The durable video queue requires both the API and the separate worker process. Keep
+both running in two PowerShell terminals.
 
-Open `http://127.0.0.1:8000/health` and Swagger at `http://127.0.0.1:8000/docs`.
+Terminal 1 — API:
+
+    uvicorn trading_intelligence.api.main:app --reload
+
+Terminal 2 — durable video worker:
+
+    python -m trading_intelligence.video.worker
+
+The API validates a YouTube URL and enqueues the video job. The worker claims that job,
+runs the complete configured pipeline, persists checkpoints and updates processing status.
+If the worker is stopped, new jobs remain safely queued until it starts again.
+
+For a one-command Windows startup that opens both processes in separate console windows:
+
+    powershell -ExecutionPolicy Bypass -File .\scripts\start_video_stack.ps1
+
+To benchmark the production full-transcript Qwen path (coverage, chunk latency, token
+throughput and local process RSS), run:
+
+    python scripts/benchmark_qwen_transcript.py .\data\videos\processed\video_3\transcript_analysis.json --output .\reports\video_3-qwen-full-coverage.json
+
+Open http://127.0.0.1:8000/health and Swagger at http://127.0.0.1:8000/docs.
 
 ## Video and speech intelligence
 
-Upload a video using `POST /api/v1/videos/upload`, then call
-`POST /api/v1/videos/{id}/probe` and `POST /api/v1/videos/{id}/extract-frames`.
-Optionally inspect frames with `POST /api/v1/videos/{id}/inspect-frames`.
+A local video can be uploaded using POST /api/v1/videos/upload. A user-provided YouTube
+video URL can be imported using POST /api/v1/videos/import (or the backward-compatible
+/api/v1/videos/import-youtube alias) with JSON
+{"url":"https://www.youtube.com/watch?v=VIDEO_ID"}. The YouTube importer uses optional
+yt-dlp locally, rejects non-YouTube hosts and playlists, stores a generated local filename,
+records a SHA-256 checksum, and is idempotent by YouTube video ID.
 
-Call `POST /api/v1/videos/{id}/transcribe` to extract mono 16 kHz WAV audio and run local
-multilingual transcription with faster-whisper. The default model is `base` on CPU/INT8;
-the first run downloads model weights. The endpoint returns timestamped segments and saves
-the transcript under `data/videos/processed/video_<id>/audio/`. No paid API is used.
+After import, use the returned video_id with:
+- POST /api/v1/videos/{id}/probe to inspect media streams and duration.
+- POST /api/v1/videos/{id}/extract-frames to sample visual frames.
+- POST /api/v1/videos/{id}/transcribe to run local multilingual faster-whisper.
+- POST /api/v1/videos/{id}/analyze-transcript to extract timestamped trading terminology.
+- GET /api/v1/videos/{id}/timeline to combine transcript and persisted visual events.
 
-See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) for the full workflow and limitations.
+The unified URL importer automatically queues local processing after a successful import. Poll the returned `processing_status_url` for progress. The worker probes media, extracts frames/audio, transcribes speech, detects visual changes, runs chart OCR and writes an observation ledger. See [docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for details and limitations.
+
+The YouTube importer does not bypass DRM, sign-in restrictions or private-video access controls.
+Only import videos you have permission to download and store. YouTube availability and download
+compatibility can change independently of this project. Keep the API bound to localhost.
+
+See [docs/VIDEO_INGESTION.md](docs/VIDEO_INGESTION.md) and
+[docs/YOUTUBE_IMPORT.md](docs/YOUTUBE_IMPORT.md) for workflow details and limitations.
 
 ## Tests and checks
 
+    pytest
+    ruff check .
+    ruff format --check .
+
+## Detector-only TradingView frame evaluation
+
+To review horizontal chart structures on frames that have **already been extracted**, run:
+
 ```powershell
-pytest
-ruff check .
-ruff format --check .
+python scripts/evaluate_zone_candidates.py `
+  --frames-dir ".\data\videos\processed\video_3\frames" `
+  --output ".\artifacts\video_3_zone_review.json"
 ```
+
+If frames are stored in nested folders, add `--recursive`. The evaluator scans supported image files in deterministic order and writes per-frame candidates, probable gridlines, probable overlays, errors, and aggregate counts to JSON.
+
+This is a detector-only path: it does not invoke OCR, speech recognition, video decoding, database writes, transcript updates, or the ingestion pipeline. It can be run against a small manually reviewed TradingView screenshot set as well as an extracted frame directory.
+
+**Interpretation and safety:** the output is an unverified computer-vision review queue, not ground truth. It does not label support/resistance/supply/demand, assign calibrated prices, or permit zone reuse. Validate precision/recall against manually annotated frames before changing thresholds or enabling any downstream reuse.

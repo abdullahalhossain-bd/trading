@@ -16,11 +16,15 @@ class FakeMT5:
         self.closed = False
         self.selected = []
 
-    def initialize(self):
+    def initialize(self, **kwargs):
+        self.initialize_kwargs = kwargs
         return True
 
     def terminal_info(self):
         return SimpleNamespace(connected=True, trade_allowed=False)
+
+    def account_info(self):
+        return SimpleNamespace(server="Exness-Demo")
 
     def shutdown(self):
         self.closed = True
@@ -59,6 +63,21 @@ class FakeMT5:
 
     def last_error(self):
         return (0, "ok")
+
+
+def test_mt5_adapter_uses_explicit_terminal_path_from_environment(monkeypatch) -> None:
+    terminal_path = r"C:\\Program Files\\MetaTrader 5 EXNESS\\terminal64.exe"
+    monkeypatch.setenv("MT5_TERMINAL_PATH", terminal_path)
+    fake = FakeMT5()
+    adapter = MetaTrader5Adapter.__new__(MetaTrader5Adapter)
+    adapter._mt5 = fake
+    adapter._connected = False
+
+    connection = adapter.connect()
+
+    assert connection["connected"] is True
+    assert fake.initialize_kwargs == {"path": terminal_path}
+    adapter.close()
 
 
 def test_mt5_adapter_returns_normalized_closed_candles() -> None:
@@ -141,6 +160,7 @@ def test_mt5_missing_package_has_actionable_error(monkeypatch) -> None:
     monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(MetaTrader5UnavailableError, match="Install the optional"):
         MetaTrader5Adapter()
+
 
 
 def test_configured_exness_demo_symbols_report_exact_suffix_names() -> None:

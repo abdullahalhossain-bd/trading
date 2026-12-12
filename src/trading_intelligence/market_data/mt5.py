@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from math import isfinite
 from typing import Any
@@ -54,16 +55,28 @@ class MetaTrader5Adapter:
         self._connected = False
 
     def connect(self) -> dict[str, Any]:
-        if not self._mt5.initialize():
-            raise MetaTrader5UnavailableError(f"MT5 initialize failed: {self._mt5.last_error()}")
+        terminal_path = os.getenv("MT5_TERMINAL_PATH")
+        initialize_kwargs = {"path": terminal_path} if terminal_path else {}
+        if not self._mt5.initialize(**initialize_kwargs):
+            raise MetaTrader5UnavailableError(
+                f"MT5 initialize failed (path={terminal_path or 'auto-discovery'}): "
+                f"{self._mt5.last_error()}"
+            )
         self._connected = True
         terminal = self._mt5.terminal_info()
         if terminal is None or not terminal.connected:
             self.close()
             raise MetaTrader5UnavailableError("MT5 terminal is not connected to its broker.")
+        account = self._mt5.account_info()
+        if account is None or not getattr(account, "server", None):
+            self.close()
+            raise MetaTrader5UnavailableError(
+                "MT5 account information or broker server is unavailable."
+            )
         return {
             "connected": True,
             "trade_allowed": bool(terminal.trade_allowed),
+            "broker": str(account.server),
             "data_source": "MetaTrader5 terminal",
         }
 
@@ -73,7 +86,7 @@ class MetaTrader5Adapter:
             self._connected = False
 
     def configured_symbols(self) -> list[dict[str, Any]]:
-        """Report whether the expected Exness demo symbols exist; never guess aliases."""
+        """Report exact Exness demo symbol availability from the connected terminal."""
         results = []
         for market, broker_symbol in EXNESS_DEMO_SYMBOLS.items():
             info = self._mt5.symbol_info(broker_symbol)
@@ -145,6 +158,61 @@ class MetaTrader5Adapter:
             )
         return candles
 
+    def candles_range(
+        self,
+        symbol: str,
+        timeframe: str,
+        start: datetime,
+        end: datetime,
+    ) -> list[dict[str, Any]]:
+        """Fetch closed candles in the half-open UTC interval [start, end)."""
+        if start.tzinfo is None or end.tzinfo is None:
+            raise ValueError("Historical range start and end must be timezone-aware.")
+        start_utc, end_utc = start.astimezone(UTC), end.astimezone(UTC)
+        if start_utc >= end_utc:
+            raise ValueError("Historical range start must be earlier than end.")
+        self._select_symbol(symbol)
+        timeframe_key = timeframe.upper()
+        constant_name = TIMEFRAMES.get(timeframe_key)
+        if constant_name is None:
+            raise ValueError(f"Unsupported timeframe: {timeframe}")
+        mt5_timeframe = getattr(self._mt5, constant_name, None)
+        if mt5_timeframe is None:
+            raise MetaTrader5UnavailableError(
+                f"The installed MT5 terminal does not expose timeframe {timeframe_key}."
+            )
+        rates = self._mt5.copy_rates_range(symbol, mt5_timeframe, start_utc, end_utc)
+        if rates is None:
+            raise MetaTrader5UnavailableError(
+                f"MT5 historical candle request failed: {self._mt5.last_error()}"
+            )
+        candles = []
+        for row in rates:
+            timestamp = datetime.fromtimestamp(int(row["time"]), tz=UTC)
+            if not start_utc <= timestamp < end_utc:
+                continue
+            values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
+            if not all(isfinite(value) for value in values.values()):
+                continue
+            if values["high"] < max(values["open"], values["close"], values["low"]) or values[
+                "low"
+            ] > min(values["open"], values["close"], values["high"]):
+                continue
+            candles.append(
+                {
+                    "symbol": symbol,
+                    "timeframe": timeframe_key,
+                    "timestamp": timestamp.isoformat(),
+                    **values,
+                    "tick_volume": int(row["tick_volume"]),
+                    "spread": int(row["spread"]),
+                    "real_volume": int(row["real_volume"]),
+                    "is_closed": True,
+                    "source": "mt5",
+                }
+            )
+        return candles
+
     def latest_tick(self, symbol: str) -> dict[str, Any]:
         self._select_symbol(symbol)
         tick = self._mt5.symbol_info_tick(symbol)
@@ -163,3 +231,45 @@ class MetaTrader5Adapter:
             "volume": float(tick.volume),
             "source": "mt5",
         }
+
+    def ticks(self, symbol: str, *, lookback_seconds: int = 120) -> list[dict[str, Any]]:
+        """Fetch an overlapping recent tick window; persistence deduplicates replays."""
+        from datetime import timedelta
+
+        if not 1 <= lookback_seconds <= 3600:
+            raise ValueError("lookback_seconds must be between 1 and 3600.")
+        self._select_symbol(symbol)
+        start = datetime.now(UTC) - timedelta(seconds=lookback_seconds)
+        flag = getattr(self._mt5, "COPY_TICKS_ALL", None)
+        if flag is None:
+            raise MetaTrader5UnavailableError("MT5 COPY_TICKS_ALL flag is unavailable.")
+        rows = self._mt5.copy_ticks_from(symbol, start, 10000, flag)
+        if rows is None:
+            raise MetaTrader5UnavailableError(
+                f"MT5 tick history request failed: {self._mt5.last_error()}"
+            )
+        result = []
+        for row in rows:
+            timestamp_ms = int(row["time_msc"])
+            bid, ask, last = (float(row[key]) for key in ("bid", "ask", "last"))
+            volume = float(row["volume"])
+            volume_real = float(row["volume_real"])
+            if not all(isfinite(value) for value in (bid, ask, last, volume, volume_real)):
+                continue
+            if timestamp_ms <= 0 or volume < 0 or volume_real < 0:
+                continue
+            result.append(
+                {
+                    "symbol": symbol,
+                    "timestamp_ms": timestamp_ms,
+                    "timestamp": datetime.fromtimestamp(timestamp_ms / 1000, tz=UTC).isoformat(),
+                    "bid": bid,
+                    "ask": ask,
+                    "last": last,
+                    "volume": volume,
+                    "volume_real": volume_real,
+                    "flags": int(row["flags"]),
+                    "source": "mt5",
+                }
+            )
+        return result

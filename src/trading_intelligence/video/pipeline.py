@@ -2240,6 +2240,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     self_learning_result["reason"] = (
                         "Verified evidence payload is incomplete or lacks verified sub-statuses."
                     )
+            self_learning_stage_status = (
+                "completed"
+                if self_learning_result.get("status") == "completed"
+                else "partial"
+            )
             write_json_atomic(self_learning_path, self_learning_result)
             finish_stage(
                 "auto_self_learning",

@@ -29,7 +29,10 @@ limit, or residual error exceeds the configured millisecond tolerance.
 Mapping is allowed only inside the first/last verified anchor interval. The
 module never extrapolates, infers upload time, or silently accepts an unverified
 anchor. Results include drift, residual uncertainty, inlier/outlier source IDs,
-and explicit verification status.
+and explicit verification status. Automatic video processing now reads these
+reviewer-approved anchor events and annotates observation-ledger records with
+UTC market time only when each record falls inside the calibrated interval. The
+original playback timestamp remains unchanged; out-of-range records stay unmapped.
 
 ## Initial policy defaults
 
@@ -43,6 +46,13 @@ They must be calibrated against labelled recordings from the target capture
 workflow. Recordings with pauses, playback-speed changes, dropped sections, or
 non-linear editing should fail the residual gate and require piecewise/manual
 review rather than being forced into one global clock mapping.
+
+## API
+
+- `POST /api/v1/videos/{video_id}/market-clock-anchors` — reviewer-authenticated batch submission using `X-Reviewer-Token`.
+- `GET /api/v1/videos/{video_id}/market-clock-calibration` — inspect anchors/calibration; optionally pass `video_timestamp_ms` to map one frame.
+
+The anchor events are stored append-only in the existing video event ledger and participate in the processing-stage fingerprint so a new calibration causes ledger reanalysis.
 
 ## Validation
 

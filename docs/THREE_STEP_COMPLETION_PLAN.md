@@ -47,10 +47,14 @@ Step 1 verification gates:
   load/inference time, Qwen coverage/latency, OCR/price-axis quality, Zone false-positive
   rate, and peak RSS.
 
-Current Step 1 status: implementation and CI verification in progress. The repository
-contains synthetic and FFmpeg-backed integration fixtures, but those do not replace
-the target Windows machine's real TradingView dataset. Do not claim a real-data accuracy
-or zero-false-positive result until the labelled manifest and benchmark report exist.
+Current Step 1 status: implementation and automated CI verification are complete.
+The latest GitHub Actions run passed 595 tests, Ruff lint, and Ruff formatting. The
+repository contains synthetic and FFmpeg-backed integration fixtures, but those do not
+replace the target Windows machine's real TradingView dataset. Real-media ASR/Qwen
+latency, human-reference WER/CER, OCR calibration quality, and labelled Zone-memory
+false-positive measurements remain the final Step 1 acceptance gate. Do not claim a
+real-data accuracy or zero-false-positive result until the labelled manifest and
+benchmark report exist.
 
 ## Step 2 — Market Intelligence and Detector Lifecycle (Phases 4–6)
 

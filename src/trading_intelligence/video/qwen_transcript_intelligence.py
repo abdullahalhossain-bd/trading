@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import tempfile
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 from typing import Any
@@ -92,6 +96,106 @@ def _validate_chunk_hypotheses(
         )
     return valid, True, invalid_quotes
 
+
+
+def _classify_hypothesis_quality(
+    hypothesis: dict[str, Any], source_text: str
+) -> dict[str, Any]:
+    """Apply conservative deterministic triage; this is not semantic verification."""
+    text = source_text.casefold()
+    compact = " ".join(text.split())
+    uncertainty = hypothesis.get("uncertainty", "").casefold()
+    words = [word for word in compact.replace(",", " ").split() if word]
+    trading_terms = (
+        "gold", "xauusd", "forex", "btc", "btcusd", "ethusd", "trading",
+        "buy", "sell", "selling", "bought", "sold", "entry", "stop loss",
+        "take profit", "support", "resistance", "candle", "chart", "price",
+        "liquidity", "bos", "choch", "smc", "ict", "bullish", "bearish",
+        "breakout", "retest", "risk reward", "lot size",
+    )
+    has_trading_term = any(term in text for term in trading_terms)
+    greeting_only = (
+        any(term in text for term in ("hello everyone", "welcome to the stream", "how are you"))
+        and not any(term in text for term in trading_terms[2:])
+    )
+    ticker_only = (
+        len(words) <= 6
+        and any(token in {"btcusd", "xauusd", "eurusd", "gbpusd", "ethusd"} for token in words)
+        and not any(term in text for term in (
+            "buy", "sell", "selling", "entry", "stop", "target", "support",
+            "resistance", "price", "level", "analysis", "chart",
+        ))
+    )
+    numeric_only = (
+        any(char.isdigit() for char in text)
+        and any(char in text for char in "%")
+        and not any(term in text for term in (
+            "entry", "stop loss", "take profit", "price", "level", "risk",
+            "profit", "drawdown", "account",
+        ))
+    )
+    if greeting_only:
+        quality, reason = "context_only", "greeting_or_stream_introduction"
+    elif ticker_only:
+        quality, reason = "market_reference_only", "instrument_mentioned_without_analysis"
+    elif numeric_only:
+        quality, reason = "abstain", "numeric_value_without_defined_trading_role"
+    elif uncertainty.startswith("high") or not has_trading_term:
+        quality, reason = "abstain", "unclear_or_unsubstantiated_trading_context"
+    else:
+        quality, reason = "candidate", "trading_terms_present_requires_visual_and_market_verification"
+    return {**hypothesis, "quality_status": quality, "quality_reason": reason}
+
+
+def _checkpoint_identity(
+    segments: list[dict[str, Any]], *, base_url: str, model: str,
+    max_segments: int, max_characters: int, chunk_segments: int, num_predict: int,
+) -> str:
+    payload = {
+        "segments": segments,
+        "base_url": base_url.rstrip("/"),
+        "model": model,
+        "max_segments": max_segments,
+        "max_characters": max_characters,
+        "chunk_segments": chunk_segments,
+        "num_predict": num_predict,
+        "prompt_version": 2,
+    }
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _write_checkpoint(path: Path, identity: str, chunks: list[dict[str, Any]]) -> None:
+    """Atomically persist completed chunk results so interrupted runs can resume."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"version": 1, "identity": identity, "chunks": chunks}
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _read_checkpoint(path: Path, identity: str) -> list[dict[str, Any]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, json.JSONDecodeError):
+        return []
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != 1
+        or payload.get("identity") != identity
+        or not isinstance(payload.get("chunks"), list)
+    ):
+        return []
+    return payload["chunks"]
 
 def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
     return (
@@ -198,6 +302,7 @@ def interpret_transcript_with_ollama(
     chunk_segments: int = 40,
     num_predict: int = 4096,
     max_retries: int = 1,
+    checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Analyze every valid transcript segment in bounded, sequential Ollama chunks.
 
@@ -235,6 +340,9 @@ def interpret_transcript_with_ollama(
             "coverage_status": "unavailable",
             "interpretation_status": "research_only_unverified",
             "hypotheses": [],
+            "qualified_hypotheses": [],
+            "qualified_hypothesis_count": 0,
+            "analysis_status": "unavailable",
         }
 
     covered_segment_indices = sorted(source_text_by_index)
@@ -242,8 +350,39 @@ def interpret_transcript_with_ollama(
     chunk_results: list[dict[str, Any]] = []
     dedup_keys: set[tuple[int, str, str]] = set()
     invalid_evidence_quote_count = 0
+    checkpoint = Path(checkpoint_path) if checkpoint_path is not None else None
+    identity = _checkpoint_identity(
+        segments, base_url=base_url, model=model, max_segments=max_segments,
+        max_characters=max_characters, chunk_segments=chunk_segments, num_predict=num_predict,
+    )
+    cached_chunks = _read_checkpoint(checkpoint, identity) if checkpoint else []
+    resumed_chunk_count = 0
 
     for chunk_index, chunk in enumerate(chunks):
+        if chunk_index < len(cached_chunks):
+            cached = cached_chunks[chunk_index]
+            if isinstance(cached, dict) and cached.get("status") == "completed":
+                cached_hypotheses = cached.get("hypotheses", [])
+                if isinstance(cached_hypotheses, list):
+                    chunk_hypotheses = cached_hypotheses
+                    chunk_results.append(cached.get("diagnostics", {
+                        "chunk_index": chunk_index,
+                        "segment_count": len(chunk),
+                        "segment_indices": [item["segment_index"] for item in chunk],
+                        "status": "completed",
+                        "attempts": 0,
+                        "hypothesis_count": len(chunk_hypotheses),
+                        "duration_seconds": 0,
+                        "error": None,
+                    }))
+                    resumed_chunk_count += 1
+                    for hypothesis in chunk_hypotheses:
+                        key = (hypothesis["segment_index"], hypothesis["topic"].casefold().strip(), hypothesis["evidence_quote"])
+                        if key not in dedup_keys:
+                            dedup_keys.add(key)
+                            all_hypotheses.append(hypothesis)
+                    continue
+
         allowed = {
             item["segment_index"]: source_text_by_index[item["segment_index"]] for item in chunk
         }
@@ -326,8 +465,8 @@ def interpret_transcript_with_ollama(
                 dedup_keys.add(key)
                 all_hypotheses.append(hypothesis)
 
-        chunk_results.append(
-            {
+        chunk_diagnostic = {
+
                 "chunk_index": chunk_index,
                 "segment_count": len(chunk),
                 "segment_indices": [item["segment_index"] for item in chunk],
@@ -344,7 +483,16 @@ def interpret_transcript_with_ollama(
                 "done_reason": terminal.get("done_reason"),
                 "error": chunk_error,
             }
-        )
+        chunk_results.append(chunk_diagnostic)
+        if checkpoint:
+            while len(cached_chunks) <= chunk_index:
+                cached_chunks.append({})
+            cached_chunks[chunk_index] = {
+                "status": chunk_diagnostic["status"],
+                "hypotheses": chunk_hypotheses if chunk_valid else [],
+                "diagnostics": chunk_diagnostic,
+            }
+            _write_checkpoint(checkpoint, identity, cached_chunks)
 
     completed_chunks = sum(item["status"] == "completed" for item in chunk_results)
     failed_chunks = len(chunk_results) - completed_chunks
@@ -376,6 +524,17 @@ def interpret_transcript_with_ollama(
             f"Qwen transcript interpretation failed closed: {detail}"
         )
 
+    qualified_hypotheses = [
+        _classify_hypothesis_quality(item, source_text_by_index[item["segment_index"]])
+        for item in all_hypotheses
+    ]
+    candidate_hypotheses = [
+        item for item in qualified_hypotheses if item["quality_status"] == "candidate"
+    ]
+    quality_counts: dict[str, int] = {}
+    for item in qualified_hypotheses:
+        quality_counts[item["quality_status"]] = quality_counts.get(item["quality_status"], 0) + 1
+
     return {
         "status": status,
         "provider": "ollama",
@@ -395,7 +554,17 @@ def interpret_transcript_with_ollama(
         "failed_chunk_count": failed_chunks,
         "chunk_results": chunk_results,
         "hypothesis_count": len(all_hypotheses),
-        "hypotheses": all_hypotheses[:500],
+        "hypotheses": qualified_hypotheses[:500],
+        "qualified_hypotheses": candidate_hypotheses[:500],
+        "qualified_hypothesis_count": len(candidate_hypotheses),
+        "hypothesis_quality_counts": quality_counts,
+        "analysis_status": (
+            "complete_with_candidates" if candidate_hypotheses and coverage_complete
+            else "complete_no_candidates" if coverage_complete
+            else "partial"
+        ),
+        "resumed_chunk_count": resumed_chunk_count,
+        "checkpoint_path": str(checkpoint) if checkpoint else None,
         "invalid_evidence_quote_count": invalid_evidence_quote_count,
         "interpretation_status": "research_only_unverified",
         "source_transcript_modified": False,

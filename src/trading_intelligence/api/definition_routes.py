@@ -260,7 +260,10 @@ def approve_definition_candidate(
                 status_code=409,
                 detail="BOS approval requires one unambiguous break direction.",
             )
-        swing_reference = str(dimensions.get("swing_reference", "")).casefold()
+        raw_swing_reference = dimensions.get("swing_reference")
+        swing_reference = (
+            raw_swing_reference.casefold() if isinstance(raw_swing_reference, str) else ""
+        )
         expected_swing = "high" if dimensions["break_direction"] == "upward" else "low"
         if expected_swing not in swing_reference or not any(
             token in swing_reference for token in ("swing", "pivot", "previous")

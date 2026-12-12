@@ -75,10 +75,18 @@ def _detect_tier(
 
         direction: Literal["BULLISH", "BEARISH"] | None = None
         pivot = None
-        if last_high is not None and last_high["index"] not in broken_highs and close > last_high["price"]:
+        if (
+            last_high is not None
+            and last_high["index"] not in broken_highs
+            and close > last_high["price"]
+        ):
             direction, pivot = "BULLISH", last_high
             broken_highs.add(last_high["index"])
-        elif last_low is not None and last_low["index"] not in broken_lows and close < last_low["price"]:
+        elif (
+            last_low is not None
+            and last_low["index"] not in broken_lows
+            and close < last_low["price"]
+        ):
             direction, pivot = "BEARISH", last_low
             broken_lows.add(last_low["index"])
 

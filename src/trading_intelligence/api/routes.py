@@ -371,12 +371,9 @@ def get_video_zone_evidence_version(
         storage.root
         / "processed"
         / f"video_{video_id}"
-        / "zone_evidence.json"
         / "versions"
         / f"zone_evidence_{evidence_sha256}.json"
     )
-    # The archive directory is a sibling of zone_evidence.json, not a child of it.
-    archive_path = archive_path.parent.parent / "versions" / f"zone_evidence_{evidence_sha256}.json"
     resolved_path = archive_path.resolve()
     if storage.root not in resolved_path.parents or not resolved_path.is_file():
         raise HTTPException(status_code=404, detail="Evidence version not found.")

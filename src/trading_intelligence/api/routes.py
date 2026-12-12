@@ -4,6 +4,7 @@ from fastapi import (
     Depends,
     File,
     HTTPException,
+    Header,
     Query,
     Response,
     UploadFile,
@@ -91,6 +92,43 @@ from trading_intelligence.video.storage import (
 from trading_intelligence.video.transcript_analysis import analyze_transcript
 
 router = APIRouter(prefix="/api/v1", tags=["platform-data"])
+
+
+def require_zone_reviewer(
+    reviewer_token: str | None = Header(default=None, alias="X-Reviewer-Token"),
+) -> str:
+    """Resolve a reviewer identity from a configured secret token; never trust request text."""
+    credentials = get_settings().zone_review_api_keys
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Zone review authentication is not configured.",
+        )
+    if not isinstance(reviewer_token, str) or not reviewer_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A valid reviewer token is required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    matched_identity = None
+    for configured_token, identity in credentials.items():
+        if (
+            isinstance(configured_token, str)
+            and configured_token
+            and isinstance(identity, str)
+            and identity.strip()
+            and hmac.compare_digest(reviewer_token, configured_token)
+        ):
+            matched_identity = identity.strip()
+    if matched_identity is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid reviewer credentials.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return matched_identity
+
+
 
 
 def _flush(session: Session) -> None:
@@ -207,7 +245,8 @@ def list_videos(session: Session = Depends(get_db)) -> list[Video]:
 @router.get("/videos/{video_id}/zone-evidence")
 def get_video_zone_evidence(video_id: int, session: Session = Depends(get_db)) -> dict:
     """Return the auditable JSON evidence bundle created by automatic video processing."""
-    import json
+    import hmac
+import json
 
     video = session.get(Video, video_id)
     if video is None:
@@ -290,6 +329,7 @@ def review_video_zone_evidence(
     video_id: int,
     zone_id: str,
     payload: ZoneEvidenceReviewRequest,
+    reviewer_identity: str = Depends(require_zone_reviewer),
     session: Session = Depends(get_db),
 ) -> dict:
     """Append a human decision/correction without modifying original AI evidence."""
@@ -359,7 +399,7 @@ def review_video_zone_evidence(
         "schema_version": "zone_review_event_v1",
         "zone_id": zone_id,
         "decision": payload.decision,
-        "reviewer": payload.reviewer,
+        "reviewer": reviewer_identity,
         "rationale": payload.rationale,
         "correction": payload.correction,
         "source_event_id": record.get("source_event_id"),
@@ -371,14 +411,14 @@ def review_video_zone_evidence(
         video_id=video_id,
         event_type="zone_human_review",
         timestamp_ms=record.get("timestamp_ms") or 0,
-        description=f"Zone {zone_id} {payload.decision} by {payload.reviewer}"[:1000],
+        description=f"Zone {zone_id} {payload.decision} by {reviewer_identity}"[:1000],
         payload=event_payload,
     )
     session.add(event)
     _flush(session)
     append_audit(
         session,
-        actor=payload.reviewer,
+        actor=reviewer_identity,
         action=f"zone_evidence.{payload.decision}",
         entity_type="video_event",
         entity_id=event.id,

@@ -35,6 +35,7 @@ class DecisionObservation:
     rule_value: str | None = None
     execution_style: Literal["AGGRESSIVE", "CONSERVATIVE"] | None = None
     confidence: float = 1.0
+    exception_for: str | None = None
 
 
 def _validate(observations: list[DecisionObservation]) -> None:
@@ -66,6 +67,8 @@ def _validate(observations: list[DecisionObservation]) -> None:
             raise ValueError(f"observations[{index}].confidence must be between 0 and 1")
         if (item.rule_key is None) != (item.rule_value is None):
             raise ValueError(f"observations[{index}] rule_key and rule_value must be paired")
+        if item.exception_for is not None and not item.exception_for.strip():
+            raise ValueError(f"observations[{index}].exception_for must be non-empty")
 
 
 
@@ -135,6 +138,11 @@ def extract_decision_observations(
         )
         if decision is None:
             continue
+        exception_for = (
+            "CONTEXT_DEPENDENT_RULE"
+            if re.search(r"\\b(except|unless|only when|however|in this case)\\b", text, re.I)
+            else None
+        )
         stage = next(
             (name for name, pattern in _STAGE_PATTERNS.items() if pattern.search(text)),
             "DECISION",
@@ -170,6 +178,7 @@ def extract_decision_observations(
             rule_value=rule_value,
             execution_style=execution_style,
             confidence=0.7,
+            exception_for=exception_for,
         ))
     return observations
 
@@ -226,6 +235,18 @@ def reconstruct_decision_profile(
             "sequence": [asdict(item) for item in ordered],
         })
 
+    exceptions = [
+        {
+            "video_id": item.video_id,
+            "start_sec": item.start_sec,
+            "end_sec": item.end_sec,
+            "applies_to": item.exception_for,
+            "quote": item.quote,
+            "confidence": item.confidence,
+        }
+        for item in observations
+        if item.exception_for is not None
+    ]
     conflicts = []
     for rule_key, values in sorted(rules.items()):
         if len(values) > 1:
@@ -263,6 +284,7 @@ def reconstruct_decision_profile(
         "execution_style": execution_style,
         "decision_paths": paths,
         "rule_conflicts": conflicts,
+        "exceptions": exceptions,
         "uncertainty": {
             "level": uncertainty,
             "mean_evidence_confidence": round(mean_confidence, 4),

@@ -26,6 +26,7 @@ from trading_intelligence.learning.auto_self_learning import (
     run_auto_self_learning_step,
 )
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
+from trading_intelligence.learning.verified_market_debate import run_verified_mt5_debate
 from trading_intelligence.research_backtest import (
     evaluate_cost_sensitivity,
     run_ohlc_research_backtest,
@@ -2363,7 +2364,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 ),
                 "symbol": symbol,
                 "timeframe": timeframe,
-                "learning_version": "evidence-first-video-learning-v1",
+                "learning_version": "evidence-first-video-learning-v2-bull-bear",
             },
         )
         learning_should_execute = True
@@ -2466,6 +2467,19 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             else None
                         ),
                     }
+                    # Bull/Bear debate consumes only the same broker OHLC window
+                    # admitted by the verified market-clock gate above. The trader
+                    # profile is context, never a source of market-direction evidence.
+                    learning_result["market_debate"] = run_verified_mt5_debate(
+                        normalized_candles,
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        market_time_verified=mapping_verified,
+                        trader_profile={
+                            "decision_profile": learning_output["summary"].get("decision_profile"),
+                            "playbook": learning_output["summary"].get("playbook"),
+                        },
+                    )
             except Exception as exc:
                 logger.warning(
                     "Video learning orchestration unavailable for video_id=%s: %s",

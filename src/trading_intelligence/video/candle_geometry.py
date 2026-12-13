@@ -32,6 +32,37 @@ def _load_cv2() -> Any:
 
 
 
+
+def _sample_local_background_bgr(
+    image_bgr: np.ndarray,
+    left: int,
+    right: int,
+    body_top: int,
+    body_bottom: int,
+    *,
+    sample_width: int = 8,
+    fallback_bgr: tuple[int, int, int],
+) -> tuple[int, int, int]:
+    """Sample the candle's immediate left/right background at body height."""
+    height, width = image_bgr.shape[:2]
+    y0 = max(0, min(height, body_top))
+    y1 = max(y0, min(height, body_bottom + 1))
+    bands = []
+    left0, left1 = max(0, left - sample_width), max(0, left)
+    right0, right1 = min(width, right + 1), min(width, right + 1 + sample_width)
+    if y1 > y0 and left1 > left0:
+        bands.append(image_bgr[y0:y1, left0:left1].reshape(-1, 3))
+    if y1 > y0 and right1 > right0:
+        bands.append(image_bgr[y0:y1, right0:right1].reshape(-1, 3))
+    bands = [band for band in bands if band.size]
+    if not bands:
+        return fallback_bgr
+    samples = np.concatenate(bands, axis=0)
+    median = np.median(samples, axis=0)
+    return tuple(int(round(value)) for value in median)
+
+
+
 def classify_candle_direction_theme_agnostic(
     body_bgr_patch: np.ndarray,
     chart_bg_bgr: tuple[int, int, int],
@@ -216,9 +247,22 @@ def extract_candle_geometry(
             body_region = gray[body_top:body_bottom + 1, left:right + 1]
             if body_region.size:
                 body_luminance = float(np.median(body_region))
+                local_background_bgr = _sample_local_background_bgr(
+                    crop,
+                    left,
+                    right,
+                    body_top,
+                    body_bottom,
+                    sample_width=8,
+                    fallback_bgr=(int(background_level),) * 3,
+                )
+                local_background_gray = cv2.cvtColor(
+                    np.uint8([[local_background_bgr]]), cv2.COLOR_BGR2GRAY
+                )[0, 0]
+                background_luminance = float(local_background_gray)
                 direction_value = classify_candle_direction_theme_agnostic(
                     body_patch,
-                    (background_level, background_level, background_level),
+                    local_background_bgr,
                 )
                 if direction_value == -1:
                     luminance_direction = (
@@ -261,7 +305,7 @@ def extract_candle_geometry(
 
     candidates.sort(key=lambda item: item["x_center"])
     return {
-        "detector": "opencv_hsv_otsu_theme_agnostic_luminance_column_geometry_v4",
+        "detector": "opencv_hsv_otsu_local_background_theme_agnostic_geometry_v5",
         "source_image": Path(image_path).name,
         "image_width": image_width,
         "image_height": image_height,

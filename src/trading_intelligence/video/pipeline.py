@@ -42,6 +42,7 @@ from trading_intelligence.video.market_clock_calibration import (
     enrich_observation_ledger_with_market_clock,
 )
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
+from trading_intelligence.video.exness_clock_matcher import find_matching_exness_timestamp
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.qwen_transcript_intelligence import (
@@ -2113,6 +2114,158 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             if isinstance(record, dict) and record.get("market_time_utc") is not None
         ]
         market_times = [value for value in market_times if value is not None]
+
+        # If no trusted clock mapping exists, optionally calibrate it from explicit
+        # frame-derived candle OHLC shapes supplied with video metadata. A match is
+        # accepted only when it is high-confidence, unique, and tied to a video frame.
+        auto_clock_match: dict[str, Any] | None = None
+        if not (
+            isinstance(market_mapping, dict)
+            and market_mapping.get("market_time_verified") is True
+            and market_mapping.get("status") in {"verified", "calibrated"}
+        ):
+            raw_shapes = (
+                learning_metadata.get("video_candle_shapes")
+                or learning_metadata.get("chart_candle_shapes")
+            )
+            raw_hint = (
+                learning_metadata.get("detected_chart_date_utc")
+                or learning_metadata.get("upload_date_utc")
+                or learning_metadata.get("published_at")
+            )
+            if isinstance(raw_shapes, list) and raw_hint and symbol and timeframe:
+                try:
+                    hint = datetime.fromisoformat(str(raw_hint).replace("Z", "+00:00"))
+                    if hint.tzinfo is None or hint.utcoffset() is None:
+                        raise ValueError("Auto clock date hint must include a timezone.")
+                    match = find_matching_exness_timestamp(
+                        symbol=symbol,
+                        timeframe=timeframe,
+                        anchor_hint_utc=hint,
+                        video_candle_shapes=raw_shapes,
+                        lookback_days=14,
+                        min_confidence=0.82,
+                        min_uniqueness_margin=0.015,
+                    )
+                    frame_anchor_ms = raw_shapes[-1].get("video_timestamp_ms") if raw_shapes else None
+                    if match.matched and match.market_time_utc and isinstance(
+                        frame_anchor_ms, int
+                    ) and not isinstance(frame_anchor_ms, bool) and frame_anchor_ms >= 0:
+                        source_id = (
+                            f"exness-auto:{video_id}:{frame_anchor_ms}:"
+                            f"{match.broker_symbol}:{timeframe}"
+                        )
+                        anchor_payload = {
+                            "source_id": source_id,
+                            "market_time_utc": match.market_time_utc,
+                            "verified": True,
+                            "verification_method": "unique_exness_candle_shape_match",
+                            "broker_symbol": match.broker_symbol,
+                            "timeframe": timeframe,
+                            "confidence": match.confidence,
+                            "second_best_confidence": match.second_best_confidence,
+                            "uniqueness_margin": match.uniqueness_margin,
+                            "matched_candle_count": len(match.matched_candles),
+                        }
+                        with factory() as anchor_session:
+                            existing_anchor = anchor_session.scalar(
+                                select(VideoEvent).where(
+                                    VideoEvent.idempotency_key
+                                    == f"video:{video_id}:market-clock:{source_id}"
+                                )
+                            )
+                            if existing_anchor is None:
+                                _upsert_video_event(
+                                    anchor_session,
+                                    VideoEvent(
+                                        video_id=video_id,
+                                        event_type="market_clock_anchor_verified",
+                                        timestamp_ms=frame_anchor_ms,
+                                        description=(
+                                            "Video clock auto-calibrated against a unique "
+                                            "Exness MT5 historical candle window."
+                                        ),
+                                        payload=anchor_payload,
+                                        confidence=match.confidence,
+                                        idempotency_key=(
+                                            f"video:{video_id}:market-clock:{source_id}"
+                                        ),
+                                    ),
+                                )
+                            anchor_session.commit()
+                        market_mapping = {
+                            "status": "calibrated",
+                            "market_time_verified": True,
+                            "verification_method": "unique_exness_candle_shape_match",
+                            "broker_symbol": match.broker_symbol,
+                            "timeframe": timeframe,
+                            "market_time_utc": match.market_time_utc,
+                            "video_timestamp_ms": frame_anchor_ms,
+                            "confidence": match.confidence,
+                            "second_best_confidence": match.second_best_confidence,
+                            "uniqueness_margin": match.uniqueness_margin,
+                        }
+                        market_times = [
+                            _market_timestamp_iso(
+                                candle.get("open_time", candle.get("timestamp"))
+                            )
+                            for candle in match.matched_candles
+                        ]
+                        market_times = [value for value in market_times if value is not None]
+                        auto_clock_match = {
+                            **market_mapping,
+                            "matched_candles": match.matched_candles,
+                        }
+                        with factory() as anchor_session:
+                            anchor_video = anchor_session.get(Video, video_id)
+                            if anchor_video is not None:
+                                anchor_metadata = dict(anchor_video.metadata_json or {})
+                                anchor_metadata["market_time_mapping"] = market_mapping
+                                anchor_metadata["exness_clock_match"] = {
+                                    key: value
+                                    for key, value in auto_clock_match.items()
+                                    if key != "matched_candles"
+                                }
+                                # Keep broker candles available for downstream review,
+                                # but do not mark them as a verified strategy backtest.
+                                anchor_metadata["backtest_validation_candidate"] = {
+                                    "evidence_status": "provisional",
+                                    "source": "exness_mt5_auto_matched",
+                                    "candles": match.matched_candles,
+                                    "signals": [],
+                                    "validated_rule": None,
+                                    "review_required": [
+                                        "derive_and_review_strategy_signals",
+                                        "approve_validated_rule",
+                                    ],
+                                }
+                                anchor_video.metadata_json = anchor_metadata
+                                anchor_session.commit()
+                    elif match.matched:
+                        auto_clock_match = {
+                            "status": "blocked",
+                            "reason": "matched_window_missing_video_frame_timestamp",
+                            "confidence": match.confidence,
+                        }
+                    else:
+                        auto_clock_match = {
+                            "status": "blocked",
+                            "reason": match.reason,
+                            "confidence": match.confidence,
+                            "second_best_confidence": match.second_best_confidence,
+                            "uniqueness_margin": match.uniqueness_margin,
+                        }
+                except Exception as exc:
+                    logger.warning(
+                        "Exness auto clock matching unavailable for video_id=%s: %s",
+                        video_id,
+                        exc,
+                    )
+                    auto_clock_match = {
+                        "status": "unavailable",
+                        "reason": str(exc)[:300],
+                    }
+
         mapping_verified = (
             isinstance(market_mapping, dict)
             and market_mapping.get("market_time_verified") is True
@@ -2133,6 +2286,13 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "ledger_sha256": ledger_records[0]["sha256"],
                 "transcript_sha256": transcript_sha,
                 "market_mapping": market_mapping,
+                "auto_clock_match": (
+                    {
+                        key: value
+                        for key, value in (auto_clock_match or {}).items()
+                        if key != "matched_candles"
+                    }
+                ),
                 "symbol": symbol,
                 "timeframe": timeframe,
                 "learning_version": "evidence-first-video-learning-v1",
@@ -2223,7 +2383,20 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         "status": "completed_needs_review",
                         "summary": learning_output["summary"],
                         "live_execution_enabled": False,
-                        "market_data_source": "configured_mt5_historical_provider",
+                        "market_data_source": (
+                            "exness_mt5_auto_matched"
+                            if auto_clock_match and auto_clock_match.get("status") == "calibrated"
+                            else "configured_mt5_historical_provider"
+                        ),
+                        "auto_clock_match": (
+                            {
+                                key: value
+                                for key, value in (auto_clock_match or {}).items()
+                                if key != "matched_candles"
+                            }
+                            if auto_clock_match
+                            else None
+                        ),
                     }
             except Exception as exc:
                 logger.warning(

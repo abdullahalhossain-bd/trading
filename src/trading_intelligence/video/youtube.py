@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -71,7 +72,7 @@ def canonicalize_youtube_url(url: str) -> str:
         )
     else:
         video_id = parsed.path.strip("/").split("/", 1)[1]
-    if not video_id or len(video_id) > 128:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", video_id):
         raise ValueError("The YouTube URL does not contain a valid video ID.")
     return f"https://www.youtube.com/watch?v={video_id}"
 

@@ -313,6 +313,7 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
         "so; even then mark it unverified. Do not claim chart confirmation, market direction, "
         "or a verified SMC/ICT event. If unclear, omit the hypothesis. Do not create hypotheses "
         "for greetings, stream introductions, login/account administration, repeated ticker "
+        "Also return a cleaned corrected_text field for each segment fixing any Hinglish ASR typos in trading terms. "
         "names without analysis, or isolated numeric/percentage fragments. A ticker mention "
         "alone is only an instrument reference, not a trading setup. Prefer zero hypotheses "
         "over speculative interpretation.\n\n" + json.dumps(selected, ensure_ascii=False)

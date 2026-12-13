@@ -26,6 +26,7 @@ from trading_intelligence.learning.auto_self_learning import (
 )
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
 from trading_intelligence.behavioral_guardrails import compare_raw_vs_guardrailed_backtest
+from trading_intelligence.strategy_research import compile_profile_to_backtest_rule
 from trading_intelligence.research_backtest import (
     evaluate_cost_sensitivity,
     run_ohlc_research_backtest,
@@ -2494,6 +2495,19 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             ],
                         )
                         comparison_rule = dict(backtest_input["validated_rule"])
+                        profile_snapshot = backtest_input.get("trader_behavior_profile")
+                        profile_speaker_id = backtest_input.get("speaker_id") or backtest_input.get("trader_id")
+                        if not isinstance(profile_snapshot, dict) and profile_speaker_id:
+                            from trading_intelligence.database.models.speaker import SpeakerProfile
+
+                            with factory() as session:
+                                stored_speaker = session.get(SpeakerProfile, str(profile_speaker_id))
+                                if stored_speaker is not None:
+                                    profile_snapshot = dict(stored_speaker.trader_behavior_profile or {})
+                        if isinstance(profile_snapshot, dict) and profile_snapshot:
+                            comparison_rule = compile_profile_to_backtest_rule(
+                                profile_snapshot, comparison_rule
+                            )
                         comparison_rule.setdefault("allowed_sessions", [])
                         comparison_rule.setdefault("behavioral_guardrails", {})
                         behavior_comparison = compare_raw_vs_guardrailed_backtest(

@@ -27,10 +27,10 @@ app = FastAPI(
     version="0.2.0",
     description="Local-first API for the Trading Intelligence Platform.",
 )
+app.include_router(youtube_router)
 app.include_router(platform_data_router)
 app.include_router(speaker_learning_router)
 app.include_router(definition_learning_router)
-app.include_router(youtube_router)
 app.include_router(video_processing_router)
 app.include_router(candlestick_pattern_router)
 app.include_router(chart_structure_router)

@@ -17,6 +17,7 @@ from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
 from trading_intelligence.video.storage import VideoStorage
@@ -270,26 +271,15 @@ def test_video_url_ingestion_rejects_non_youtube_hosts(upload_api):
         assert session.scalars(select(VideoProcessingJob)).all() == []
 
 
-def test_video_url_ingestion_downloads_then_queues_full_pipeline(upload_api, monkeypatch):
+def test_video_url_ingestion_queues_durable_download_without_downloading(upload_api, monkeypatch):
     client, engine, _storage_root = upload_api
 
-    class FakeYoutubeDL:
-        def __init__(self, options):
-            self.options = options
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return False
-
-        def extract_info(self, _url, download):
-            assert download is True
-            Path(self.options["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"downloaded-video")
-            return {"title": "Trading lesson"}
+    class UnexpectedYoutubeDL:
+        def __init__(self, _options):
+            raise AssertionError("The API request must not start yt-dlp.")
 
     fake_module = types.ModuleType("yt_dlp")
-    fake_module.YoutubeDL = FakeYoutubeDL
+    fake_module.YoutubeDL = UnexpectedYoutubeDL
     monkeypatch.setitem(sys.modules, "yt_dlp", fake_module)
 
     response = client.post(
@@ -297,12 +287,14 @@ def test_video_url_ingestion_downloads_then_queues_full_pipeline(upload_api, mon
         json={"url": "https://www.youtube.com/watch?v=abcdefghijk"},
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     body = response.json()
-    assert body["title"].startswith("Trading lesson")
-    assert body["status"] == "stored"
+    assert body["status"] == "queued"
+    assert body["download_job_id"]
+    assert body["source_url"] == "https://www.youtube.com/watch?v=abcdefghijk"
     with Session(engine) as session:
-        assert len(session.scalars(select(Video)).all()) == 1
-        jobs = list(session.scalars(select(VideoProcessingJob)).all())
-        assert len(jobs) == 1
-        assert jobs[0].status == "queued"
+        download_jobs = list(session.scalars(select(YouTubeDownloadJob)).all())
+        assert len(download_jobs) == 1
+        assert download_jobs[0].status == "queued"
+        assert len(session.scalars(select(Video)).all()) == 0
+        assert len(session.scalars(select(VideoProcessingJob)).all()) == 0

@@ -44,11 +44,12 @@ class Settings(BaseSettings):
     video_min_free_disk_mb: int = Field(default=1024, ge=64, le=65536)
     video_ffmpeg_threads: int = Field(default=2, ge=1, le=16)
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
-    video_muse_backend: str = "ollama"
+    video_muse_backend: str = "cloud"
     video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = "qwen3-vl:8b"
     ollama_text_model: str = "qwen3:14b"
+    transcript_llm_backend: str = "cloud"
     ollama_text_analysis_enabled: bool = True
     ollama_text_timeout_seconds: int = Field(default=180, ge=5, le=600)
     ollama_text_max_segments: int = Field(default=80, ge=1, le=200)

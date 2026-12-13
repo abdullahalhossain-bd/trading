@@ -172,13 +172,14 @@ def extract_candle_geometry(
         background_luminance = background_level
         if body_detected and not hues.size:
             body_region = gray[body_top:body_bottom + 1, left:right + 1]
-            body_pixels = body_region[monochrome_mask[body_top:body_bottom + 1, left:right + 1] > 0]
-            if body_pixels.size:
-                body_luminance = float(np.median(body_pixels))
+            if body_region.size:
+                body_luminance = float(np.median(body_region))
                 delta = background_luminance - body_luminance
                 if delta >= 28:
                     luminance_direction = "bearish_monochrome_candidate"
-                elif delta <= -28:
+                elif 5 <= delta < 28:
+                    # Light-gray filled bodies on a white chart are distinct
+                    # from the background but intentionally lower contrast.
                     luminance_direction = "bullish_monochrome_candidate"
 
         confidence = 0.55 if body_detected else 0.30

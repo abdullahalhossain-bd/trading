@@ -49,6 +49,7 @@ def apply_behavioral_guardrails(
     cooldown = guardrails.get("post_loss_cooldown_candles", 0)
     max_losses = guardrails.get("max_consecutive_losses_per_session")
     require_close = bool(guardrails.get("require_candle_close_confirmation", False))
+    preferred_styles = compiled_rule.get("preferred_setup_styles") or []
     if type(cooldown) is not int or cooldown < 0:
         raise ValueError("post_loss_cooldown_candles must be a non-negative integer.")
     if max_losses is not None and (type(max_losses) is not int or max_losses < 1):
@@ -85,6 +86,10 @@ def apply_behavioral_guardrails(
             reason = "outside_allowed_session"
         elif require_close and signal.get("candle_closed_confirmed") is not True:
             reason = "missing_candle_close_confirmation"
+        elif preferred_styles and str(signal.get("setup_style") or "").strip().lower() not in {
+            str(style).strip().lower() for style in preferred_styles
+        }:
+            reason = "outside_preferred_setup_styles"
         elif max_losses is not None and consecutive_losses >= max_losses:
             reason = "max_consecutive_losses_reached"
 

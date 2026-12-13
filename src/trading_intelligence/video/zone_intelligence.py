@@ -25,11 +25,23 @@ ignore the bottom-left webcam/talking head, bottom-right promotional banner or l
 (including text such as GOAT-NFX), the top disclaimer/banner, like counters (including
 500 likes), browser chrome, and unrelated desktop UI. Do not report those overlays
 as chart labels, zones, or prices.
-Read chart-internal labels when legible, including examples such as i-bos,
-Clearance, BUY SIDE LIQUIDITY, and SELL SIDE LIQUIDITY. Read marked prices from the
-right-side axis when visible (for example 3,901.22, 3,889.13, 3,873.73, 3,832.60),
-but never copy examples as observations unless they are actually visible. Preserve
-exact decimal values and distinguish axis labels from drawn-zone price labels.
+Read chart-internal labels when legible, including M. MSS (Minor Market
+Structure Shift), MSS, INDUCEMENT, CE (Consequent Encroachment), i-bos, Clearance,
+BUY SIDE LIQUIDITY, and SELL SIDE LIQUIDITY. Read the CURRENT chart timeframe from
+the top-left chart header on EVERY frame (for example 1h, 1m, or 1); do not carry a
+timeframe forward from a previous frame because the trader may switch timeframes.
+Also read the instrument and venue header (for example XAUUSD · 1h · FXCM).
+Read marked prices from the right-side axis when visible (for example 3,901.22,
+3,889.13, 3,873.73, 3,832.60), but never copy examples as observations unless
+actually visible. Preserve exact decimal values and distinguish axis labels from
+drawn-zone price labels.
+
+When a TradingView Long Position / Short Position risk-reward box is visible,
+extract its displayed Entry, Stop Loss (SL), and Target/Take Profit (TP) prices
+independently. Read exact labels and values from the box or its measurement tooltip;
+do not infer values from approximate pixel position or the axis. If a value is
+obscured, cropped, or unreadable, return null and explain it in uncertain_items.
+Do not mistake unrelated axis labels or candle prices for box values.
 Identify visible drawn/chart lines and price zones only when visually supported.
 Include support/resistance, trendlines, channels, moving averages, VWAP, Bollinger
 bands, Fibonacci levels, indicator curves, and manual drawings (rays, arrows,
@@ -41,7 +53,16 @@ been drawn, but mark intent as inferred unless a label explicitly states it. Ret
 "coordinates":{"x1":number|null,"y1":number|null,"x2":number|null,"y2":number|null},
 "price_level":number|null,"price_range":[number,number]|null,
 "confidence":number,"intent_status":"explicit|inferred|unknown"}],
-"chart_context":string,"uncertain_items":[string]}.
+"chart_context":string,
+"chart_metadata":{"symbol":string|null,"venue":string|null,
+"timeframe_text":string|null,"timeframe_normalized":"1m|1h|other|unknown"},
+"structure_labels":[{"label":string,"meaning":"MSS|minor_MSS|inducement|clearance|CE|i-bos|other",
+"visible_text":string,"confidence":number}],
+"position_boxes":[{"type":"long|short|unknown","entry":number|null,
+"stop_loss":number|null,"target":number|null,
+"entry_visible":boolean,"stop_loss_visible":boolean,"target_visible":boolean,
+"confidence":number,"evidence":string}],
+"uncertain_items":[string]}.
 Coordinates are normalized 0..1 relative to the full image. Never invent prices,
 indicator names, or drawing intent. If nothing is clear, return empty zones.
 Do not provide a trade recommendation."""

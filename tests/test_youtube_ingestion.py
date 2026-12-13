@@ -53,7 +53,10 @@ def test_validate_youtube_url_accepts_supported_video_urls(url: str) -> None:
     ("url", "expected"),
     [
         ("https://youtu.be/abc123", "https://www.youtube.com/watch?v=abc123"),
-        ("https://www.youtube.com/watch?v=abc123&list=PL123", "https://www.youtube.com/watch?v=abc123"),
+        (
+            "https://www.youtube.com/watch?v=abc123&list=PL123",
+            "https://www.youtube.com/watch?v=abc123",
+        ),
         ("https://www.youtube.com/shorts/abc123", "https://www.youtube.com/watch?v=abc123"),
         ("https://www.youtube.com/live/abc123", "https://www.youtube.com/watch?v=abc123"),
         ("https://www.youtube.com/embed/abc123", "https://www.youtube.com/watch?v=abc123"),

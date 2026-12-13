@@ -193,8 +193,9 @@ def _ollama_interpret(
         raise ZoneAnalysisUnavailable(f"Ollama request failed: {exc}") from exc
     message = body.get("message")
     text = message.get("content", "") if isinstance(message, dict) else ""
+    cleaned = _clean_json_text(text)
     try:
-        result = json.loads(str(text))
+        result = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise ZoneAnalysisUnavailable("Ollama returned non-JSON zone analysis.") from exc
     if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):

@@ -23,8 +23,10 @@ from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+SRC_ROOT = PROJECT_ROOT / "src"
+for import_root in (PROJECT_ROOT, SRC_ROOT):
+    if str(import_root) not in sys.path:
+        sys.path.insert(0, str(import_root))
 
 from strategy.btcusd_m1_scalper import (  # noqa: E402
     ScalpOutcome,

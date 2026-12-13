@@ -1657,6 +1657,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                 chunk_segments=settings.ollama_text_chunk_segments,
                                 num_predict=settings.ollama_text_num_predict,
                                 max_retries=settings.ollama_text_max_retries,
+                                backend=settings.transcript_llm_backend,
                             )
                         except (
                             TranscriptInterpretationUnavailable,
@@ -1670,8 +1671,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             qwen_result = {
                                 "status": "unavailable",
                                 "coverage_status": "unavailable",
-                                "provider": "ollama",
-                                "model": settings.ollama_text_model,
+                                "provider": settings.transcript_llm_backend,
+                                "model": settings.ollama_text_model if settings.transcript_llm_backend == "ollama" else None,
                                 "error": str(exc)[:300],
                                 "interpretation_status": "research_only_unverified",
                                 "hypotheses": [],

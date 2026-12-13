@@ -217,8 +217,8 @@ def compare_candles(
     tolerance: float,
 ) -> dict[str, object]:
     """Compare two feeds by exact UTC candle open time and OHLC price tolerance."""
-    if tolerance < 0:
-        raise ValueError("tolerance cannot be negative.")
+    if not isfinite(tolerance) or tolerance < 0:
+        raise ValueError("tolerance must be finite and non-negative.")
 
     def index(
         items: Sequence[Mapping[str, object]],
@@ -232,6 +232,9 @@ def compare_candles(
                 prices = [float(item[field]) for field in ("open", "high", "low", "close")]
                 if not all(isfinite(price) for price in prices):
                     raise ValueError("OHLC values must be finite.")
+                open_, high, low, close = prices
+                if high < max(open_, low, close) or low > min(open_, high, close):
+                    raise ValueError("OHLC values violate candle price bounds.")
             except (KeyError, TypeError, ValueError):
                 invalid += 1
                 continue

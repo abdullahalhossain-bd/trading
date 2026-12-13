@@ -1,7 +1,8 @@
-"""Chart line geometry and optional OpenRouter zone interpretation.
+"""Chart line geometry and optional Ollama/OpenRouter zone interpretation.
 
-Every extracted frame is inspected locally. Only frames with line candidates are
-sent to the configured vision model; failures never discard local geometry.
+Every extracted frame is inspected locally. Only chart frames with sufficient
+line candidates are sent to the configured vision model; failures never discard
+local geometry.
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
     )
     segments = []
     if raw is not None:
-        for item in raw[:250]:
+        for item in raw:
             x1, y1, x2, y2 = (int(value) for value in item[0])
             dx, dy = x2 - x1, y2 - y1
             length = float((dx * dx + dy * dy) ** 0.5)
@@ -88,17 +89,29 @@ def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
                     else "diagonal",
                 }
             )
+    segments.sort(key=lambda seg: seg["length_px"], reverse=True)
+    segments = segments[:250]
     return {
         "frame": frame_path.name,
         "image_width": width,
         "image_height": height,
-        "detector": "opencv_hough_line_segments_v1",
+        "detector": "opencv_hough_line_segments_v2",
         "candidate_count": len(segments),
         "segments": segments,
     }
 
 
-def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[str, Any]:
+def _clean_json_text(raw_text: Any) -> str:
+    """Remove optional Markdown fences from a model response."""
+    return re.sub(r"^\s*```(?:json)?|```\s*$", "", str(raw_text), flags=re.IGNORECASE).strip()
+
+
+def _openrouter_interpret(
+    frame_path: Path,
+    model: str,
+    api_key: str,
+    timeout_seconds: float = 90,
+) -> dict[str, Any]:
     mime = "image/jpeg" if frame_path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
     encoded = base64.b64encode(frame_path.read_bytes()).decode("ascii")
     body = {
@@ -127,7 +140,7 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise ZoneAnalysisUnavailable(f"OpenRouter request failed: {exc}") from exc
@@ -135,9 +148,9 @@ def _openrouter_interpret(frame_path: Path, model: str, api_key: str) -> dict[st
     text = message.get("content") or ""
     if isinstance(text, list):
         text = "".join(part.get("text", "") for part in text if isinstance(part, dict))
-    text = re.sub(r"^\s*```(?:json)?|\```\s*$", "", str(text), flags=re.IGNORECASE)
+    cleaned = _clean_json_text(text)
     try:
-        result = json.loads(text)
+        result = json.loads(cleaned)
     except json.JSONDecodeError as exc:
         raise ZoneAnalysisUnavailable("OpenRouter returned non-JSON zone analysis.") from exc
     if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):
@@ -157,7 +170,8 @@ def _ollama_interpret(
         "model": model,
         "stream": False,
         "format": "json",
-        "options": {"temperature": 0.1},
+        "keep_alive": "15m",
+        "options": {"temperature": 0.1, "num_ctx": 8192},
         "messages": [
             {
                 "role": "user",
@@ -203,18 +217,24 @@ def analyze_frame_zones(
     ollama_base_url: str = "http://127.0.0.1:11434",
     timeout_seconds: float = 45,
     allow_ai: bool = True,
+    is_chart_frame: bool = True,
 ) -> dict[str, Any]:
     """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
-    geometry = detect_line_candidates(frame_path)
     result: dict[str, Any] = {
         "frame": frame_path.name,
-        "geometry": geometry,
+        "geometry": {"frame": frame_path.name, "candidate_count": 0, "segments": []},
         "ai_status": "not_sent",
         "ai_model": model,
         "zones": [],
         "chart_context": "",
         "uncertain_items": [],
     }
+    if not is_chart_frame:
+        result["ai_skip_reason"] = "non_chart_frame_skipped"
+        return result
+
+    geometry = detect_line_candidates(frame_path)
+    result["geometry"] = geometry
     if memory_path is not None and symbol and timeframe:
         known = lookup_known_zones(
             memory_path,
@@ -254,7 +274,9 @@ def analyze_frame_zones(
         if selected_backend == "ollama":
             interpretation = _ollama_interpret(frame_path, model, ollama_base_url, timeout_seconds)
         else:
-            interpretation = _openrouter_interpret(frame_path, model, api_key)
+            interpretation = _openrouter_interpret(
+                frame_path, model, api_key, timeout_seconds=timeout_seconds
+            )
         result.update(interpretation)
         result["ai_provider"] = selected_backend
         result["ai_status"] = "sent_and_completed"

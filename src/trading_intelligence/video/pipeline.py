@@ -2443,6 +2443,14 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             backtest_metadata = dict(video.metadata_json or {})
 
         backtest_input = backtest_metadata.get("backtest_validation_input")
+        profile_snapshot = backtest_input.get("trader_behavior_profile") if isinstance(backtest_input, dict) else None
+        profile_speaker_id = (backtest_input.get("speaker_id") or backtest_input.get("trader_id")) if isinstance(backtest_input, dict) else None
+        if not isinstance(profile_snapshot, dict) and profile_speaker_id:
+            from trading_intelligence.database.models.speaker import SpeakerProfile
+            with factory() as session:
+                stored_speaker = session.get(SpeakerProfile, str(profile_speaker_id))
+                if stored_speaker is not None:
+                    profile_snapshot = dict(stored_speaker.trader_behavior_profile or {})
         with factory() as session:
             _progress(session, video_id, "processing", "backtest_validation", completed)
         backtest_should_execute, backtest_fingerprint, backtest_previous = begin_stage_if_needed(
@@ -2450,7 +2458,8 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             {
                 "pipeline_version": pipeline_version,
                 "backtest_validation_input": backtest_input,
-                "backtest_validation_version": "verified-ohlc-walk-forward-v1",
+                "trader_behavior_profile": profile_snapshot,
+                "backtest_validation_version": "verified-ohlc-walk-forward-v2-profile",
             },
         )
         backtest_path = (
@@ -2495,15 +2504,6 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             ],
                         )
                         comparison_rule = dict(backtest_input["validated_rule"])
-                        profile_snapshot = backtest_input.get("trader_behavior_profile")
-                        profile_speaker_id = backtest_input.get("speaker_id") or backtest_input.get("trader_id")
-                        if not isinstance(profile_snapshot, dict) and profile_speaker_id:
-                            from trading_intelligence.database.models.speaker import SpeakerProfile
-
-                            with factory() as session:
-                                stored_speaker = session.get(SpeakerProfile, str(profile_speaker_id))
-                                if stored_speaker is not None:
-                                    profile_snapshot = dict(stored_speaker.trader_behavior_profile or {})
                         if isinstance(profile_snapshot, dict) and profile_snapshot:
                             comparison_rule = compile_profile_to_backtest_rule(
                                 profile_snapshot, comparison_rule

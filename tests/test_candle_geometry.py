@@ -7,6 +7,7 @@ cv2 = pytest.importorskip("cv2")
 
 from trading_intelligence.video.candle_geometry import (  # noqa: E402
     CandleGeometryError,
+    classify_candle_direction_theme_agnostic,
     extract_candle_geometry,
 )
 
@@ -156,3 +157,22 @@ def test_classifies_filled_monochrome_dark_and_light_bodies(tmp_path) -> None:
     directions = [item["direction_candidate"] for item in result["candles"]]
     assert "bearish_monochrome_candidate" in directions
     assert "bullish_monochrome_candidate" in directions
+
+
+
+def test_theme_agnostic_direction_classifier_handles_light_and_dark_themes() -> None:
+    dark_body = np.full((8, 6, 3), 45, dtype=np.uint8)
+    light_body = np.full((8, 6, 3), 225, dtype=np.uint8)
+    bright_body = np.full((8, 6, 3), 235, dtype=np.uint8)
+    near_background = np.full((8, 6, 3), 244, dtype=np.uint8)
+
+    assert classify_candle_direction_theme_agnostic(dark_body, (245, 245, 245)) == -1
+    assert classify_candle_direction_theme_agnostic(light_body, (245, 245, 245)) == 1
+    assert classify_candle_direction_theme_agnostic(bright_body, (15, 15, 15)) == 1
+    assert classify_candle_direction_theme_agnostic(near_background, (245, 245, 245)) == 0
+
+
+def test_theme_agnostic_direction_classifier_preserves_other_colors_as_unknown() -> None:
+    blue_body = np.full((8, 6, 3), (220, 100, 25), dtype=np.uint8)
+    assert classify_candle_direction_theme_agnostic(blue_body, (245, 245, 245)) == 0
+    assert classify_candle_direction_theme_agnostic(np.empty((0, 0, 3)), (245, 245, 245)) == 0

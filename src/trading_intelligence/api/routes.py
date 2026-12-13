@@ -689,6 +689,7 @@ const fields = [
  ["AI frames requested", "ai_frames_sent"],
  ["AI frames completed", "ai_frames_completed"],
  ["AI frames failed", "ai_frames_failed"],
+ ["AI frames deferred for retry", "ai_frames_deferred"],
  ["AI frames not sent", "ai_frames_not_sent"],
  ["Reused from Zone Memory", "ai_frames_reused_from_memory"]
 ];

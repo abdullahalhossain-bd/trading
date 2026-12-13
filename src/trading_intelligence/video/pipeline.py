@@ -68,7 +68,10 @@ from trading_intelligence.video.zone_evidence import (
     attach_human_corrections,
     build_zone_evidence_document,
 )
-from trading_intelligence.video.zone_intelligence import analyze_frame_zones
+from trading_intelligence.video.zone_intelligence import (
+    analyze_frame_zones,
+    check_ollama_model,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -732,6 +735,15 @@ def _process_multimodal_chunk(
         if vision_backend == "ollama"
         else settings.openrouter_zone_model
     )
+    ollama_status = (
+        check_ollama_model(
+            settings.ollama_base_url,
+            vision_model,
+            timeout_seconds=settings.ollama_healthcheck_timeout_seconds,
+        )
+        if vision_backend == "ollama"
+        else None
+    )
     vision_available = vision_backend == "ollama" or (
         vision_backend == "openrouter" and bool(settings.openrouter_api_key)
     )
@@ -748,6 +760,7 @@ def _process_multimodal_chunk(
     zone_ai_sent = 0
     zone_ai_completed = 0
     zone_ai_failed = 0
+    zone_ai_deferred = 0
     zone_ai_not_sent = 0
     zone_count = 0
     line_candidate_count = 0
@@ -765,6 +778,8 @@ def _process_multimodal_chunk(
                 ollama_base_url=settings.ollama_base_url,
                 timeout_seconds=settings.video_muse_timeout_seconds,
                 allow_ai=frame_index in ai_frame_indices,
+                ollama_status=ollama_status,
+                max_retries=settings.ollama_vision_max_retries,
                 symbol=zone_symbol,
                 timeframe=zone_timeframe,
                 memory_path=zone_memory_path,
@@ -851,7 +866,8 @@ def _process_multimodal_chunk(
             zone_ai_sent += zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}
             zone_ai_completed += zone_result["ai_status"] == "sent_and_completed"
             zone_ai_failed += zone_result["ai_status"] == "sent_but_failed"
-            zone_ai_not_sent += zone_result["ai_status"] == "not_sent"
+            zone_ai_deferred += zone_result["ai_status"] == "deferred"
+            zone_ai_not_sent += zone_result["ai_status"] in {"not_sent", "deferred"}
             frame_line_count = int((zone_result.get("geometry") or {}).get("candidate_count", 0))
             if zone_result["ai_status"] in {"sent_and_completed", "sent_but_failed"}:
                 lines_sent_to_ai += frame_line_count
@@ -926,7 +942,10 @@ def _process_multimodal_chunk(
         "ai_frames_sent": zone_ai_sent,
         "ai_frames_completed": zone_ai_completed,
         "ai_frames_failed": zone_ai_failed,
+        "ai_frames_deferred": zone_ai_deferred,
+        "ai_frames_retryable": zone_ai_failed + zone_ai_deferred,
         "ai_frames_not_sent": zone_ai_not_sent,
+        "ai_backend_health": ollama_status,
         "ai_frames_reused_from_memory": sum(
             item.get("ai_status") == "reused_from_memory" for item in zone_frames
         ),
@@ -953,7 +972,14 @@ def _process_multimodal_chunk(
     )
 
     result = {
-        "status": ("completed" if visual_status == "completed" and not errors else "partial"),
+        "status": (
+            "completed"
+            if visual_status == "completed"
+            and not errors
+            and zone_ai_failed == 0
+            and zone_ai_deferred == 0
+            else "partial"
+        ),
         "start_frame": start_frame,
         "end_frame": end_frame,
         "visual_status": visual_status,

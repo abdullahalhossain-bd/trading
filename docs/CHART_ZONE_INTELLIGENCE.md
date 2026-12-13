@@ -128,3 +128,40 @@ The implementation borrows concepts selectively rather than importing unrelated 
 - [Algorithmic-Support-and-Resistance](https://github.com/BatuhanUsluel/Algorithmic-Support-and-Resistance): demonstrates clustering reversal points into price levels; useful as a deterministic complementary signal, not as proof that two screenshots show the same price scale.
 
 These projects are reference material, not runtime dependencies. Their outputs must be validated against this repository's chart formats and labelled fixtures before replacing existing pipeline behavior.
+
+## Ollama readiness, retry and quality status
+
+The multimodal pipeline performs one bounded `/api/tags` preflight per chunk
+when the configured vision backend is Ollama. A chunk only sends its sampled
+frames when both the Ollama service and the configured vision model are
+available. An unavailable service or missing model is recorded as
+`ai_status=deferred` with a retryable reason; it is not counted as a successful
+AI analysis.
+
+Transient Ollama request failures are retried up to
+`OLLAMA_VISION_MAX_RETRIES` additional times (default: 1). The readiness probe
+timeout is controlled by `OLLAMA_HEALTHCHECK_TIMEOUT_SECONDS` (default: 5).
+A chunk with deferred or failed AI frames is checkpointed as `partial`, not
+`completed`, while local geometry and OCR evidence are retained. This keeps
+local evidence available without falsely claiming that semantic AI review
+succeeded.
+
+After starting Ollama, wait until the original video-processing job has
+finished, then retry only its failed/deferred AI samples. The recovery command
+reuses saved local line geometry and does not repeat frame extraction or OCR:
+
+```powershell
+ollama list
+ollama pull qwen3-vl:8b
+python -m trading_intelligence.video.zone_recovery --video-id 4
+```
+
+Replace `4` with the target video ID. The command updates the saved chunk
+artifacts, dashboard progress, and idempotent chart-zone observation events.
+If Ollama is still unavailable or the model is missing, it exits without
+changing the failed/deferred frame records.
+
+Successful high-confidence interpretations continue to use the existing
+context- and geometry-verified Zone Memory. Memory reuse is never based on
+symbol or timeframe alone; the calibrated price-scale signature and matching
+line geometry are also required.

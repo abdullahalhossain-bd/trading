@@ -36,7 +36,57 @@ Do not provide a trade recommendation."""
 
 
 class ZoneAnalysisUnavailable(RuntimeError):
-    """Raised when local chart geometry cannot be inspected."""
+    """Raised when local chart geometry or remote vision analysis is unavailable."""
+
+
+def check_ollama_model(
+    base_url: str,
+    model: str,
+    *,
+    timeout_seconds: float = 5.0,
+) -> dict[str, Any]:
+    """Check Ollama reachability and model installation before spending frame-analysis calls."""
+    request = urllib.request.Request(
+        f"{base_url.rstrip('/')}/api/tags",
+        headers={"Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        return {
+            "available": False,
+            "service_available": False,
+            "model_available": False,
+            "reason": "ollama_unavailable",
+            "error": str(exc)[:300],
+        }
+
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, list):
+        return {
+            "available": False,
+            "service_available": True,
+            "model_available": False,
+            "reason": "invalid_ollama_model_registry",
+        }
+    installed = {
+        str(item.get("name") or item.get("model") or "").strip()
+        for item in models
+        if isinstance(item, dict)
+    }
+    model_name = model.strip()
+    model_available = model_name in installed or (
+        ":" not in model_name and any(name.startswith(f"{model_name}:") for name in installed)
+    )
+    return {
+        "available": model_available,
+        "service_available": True,
+        "model_available": model_available,
+        "reason": None if model_available else "ollama_model_not_installed",
+        "installed_models": sorted(name for name in installed if name),
+    }
 
 
 def detect_line_candidates(frame_path: Path) -> dict[str, Any]:
@@ -203,9 +253,12 @@ def analyze_frame_zones(
     ollama_base_url: str = "http://127.0.0.1:11434",
     timeout_seconds: float = 45,
     allow_ai: bool = True,
+    ollama_status: dict[str, Any] | None = None,
+    max_retries: int = 1,
+    geometry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
-    geometry = detect_line_candidates(frame_path)
+    geometry = geometry if isinstance(geometry, dict) else detect_line_candidates(frame_path)
     result: dict[str, Any] = {
         "frame": frame_path.name,
         "geometry": geometry,
@@ -214,6 +267,8 @@ def analyze_frame_zones(
         "zones": [],
         "chart_context": "",
         "uncertain_items": [],
+        "ai_retryable": False,
+        "ai_attempts": 0,
     }
     if memory_path is not None and symbol and timeframe:
         known = lookup_known_zones(
@@ -243,6 +298,22 @@ def analyze_frame_zones(
         result["ai_skip_reason"] = "ai_review_budget_exhausted"
         return result
     selected_backend = backend.strip().lower()
+    if (
+        selected_backend == "ollama"
+        and ollama_status is not None
+        and not ollama_status.get("available", False)
+    ):
+        result.update(
+            {
+                "ai_status": "deferred",
+                "ai_retryable": True,
+                "ai_skip_reason": ollama_status.get("reason", "ollama_unavailable"),
+                "ai_backend_health": ollama_status,
+            }
+        )
+        if ollama_status.get("error"):
+            result["ai_error"] = str(ollama_status["error"])[:400]
+        return result
     if selected_backend == "openrouter" and not api_key:
         result["ai_skip_reason"] = "openrouter_api_key_not_configured"
         return result
@@ -250,26 +321,39 @@ def analyze_frame_zones(
         result["ai_skip_reason"] = "unsupported_vision_backend"
         result["configured_backend"] = selected_backend
         return result
-    try:
-        if selected_backend == "ollama":
-            interpretation = _ollama_interpret(frame_path, model, ollama_base_url, timeout_seconds)
-        else:
-            interpretation = _openrouter_interpret(frame_path, model, api_key)
-        result.update(interpretation)
-        result["ai_provider"] = selected_backend
-        result["ai_status"] = "sent_and_completed"
-        if memory_path is not None and symbol and timeframe:
-            result["memory_saved"] = remember_zones(
-                memory_path,
-                symbol=symbol,
-                timeframe=timeframe,
-                geometry=geometry,
-                interpretation=result,
-                video_id=video_id,
-                frame_index=frame_index,
-                price_scale_signature=price_scale_signature,
-            )
-    except Exception as exc:
+    attempts_allowed = 1 + max(0, min(max_retries, 3)) if selected_backend == "ollama" else 1
+    last_error: Exception | None = None
+    for attempt in range(1, attempts_allowed + 1):
+        try:
+            if selected_backend == "ollama":
+                interpretation = _ollama_interpret(
+                    frame_path, model, ollama_base_url, timeout_seconds
+                )
+            else:
+                interpretation = _openrouter_interpret(frame_path, model, api_key)
+            result.update(interpretation)
+            result["ai_provider"] = selected_backend
+            result["ai_status"] = "sent_and_completed"
+            result["ai_retryable"] = False
+            result["ai_attempts"] = attempt
+            if memory_path is not None and symbol and timeframe:
+                result["memory_saved"] = remember_zones(
+                    memory_path,
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    geometry=geometry,
+                    interpretation=result,
+                    video_id=video_id,
+                    frame_index=frame_index,
+                    price_scale_signature=price_scale_signature,
+                )
+            last_error = None
+            break
+        except Exception as exc:
+            last_error = exc
+            result["ai_attempts"] = attempt
+    if last_error is not None:
         result["ai_status"] = "sent_but_failed"
-        result["ai_error"] = str(exc)[:400]
+        result["ai_retryable"] = True
+        result["ai_error"] = str(last_error)[:400]
     return result

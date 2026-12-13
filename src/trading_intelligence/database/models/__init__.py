@@ -23,6 +23,7 @@ from trading_intelligence.database.models.video import Video, VideoEvent, VideoS
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 from trading_intelligence.database.models.video_worker_slot import VideoWorkerSlot
+from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 
 __all__ = [
     "AuditLog",
@@ -50,4 +51,5 @@ __all__ = [
     "VideoProcessingJob",
     "VideoProcessingStage",
     "VideoWorkerSlot",
+    "YouTubeDownloadJob",
 ]

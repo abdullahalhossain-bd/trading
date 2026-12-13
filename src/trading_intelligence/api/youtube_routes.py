@@ -25,6 +25,7 @@ from trading_intelligence.video.storage import (
 from trading_intelligence.video.youtube import (
     YouTubeDownloadError,
     YouTubeUnavailableError,
+    canonicalize_youtube_url,
     download_youtube_video,
 )
 
@@ -46,6 +47,39 @@ def import_youtube_video(
     storage = VideoStorage()
     stored = None
     try:
+        canonical_url = canonicalize_youtube_url(payload.url)
+        existing_source = session.scalar(
+            select(VideoSource).where(VideoSource.source_uri == canonical_url)
+        )
+        if existing_source is not None:
+            existing_video = session.scalar(
+                select(Video).where(Video.source_id == existing_source.id)
+            )
+            if existing_video is not None:
+                response.status_code = status.HTTP_200_OK
+                job, created = enqueue_video_processing(
+                    session, existing_video.id, retry_failed=True
+                )
+                existing_metadata = dict(existing_video.metadata_json or {})
+                existing_metadata["processing_job_id"] = job.id
+                existing_video.metadata_json = existing_metadata
+                session.commit()
+                return {
+                    "video_id": existing_video.id,
+                    "job_id": job.id,
+                    "job_status": job.status,
+                    "job_created": created,
+                    "status": "already_imported",
+                    "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
+                    "video": {
+                        "id": existing_video.id,
+                        "title": existing_video.title,
+                        "source_uri": canonical_url,
+                        "storage_uri": existing_video.storage_uri,
+                        "sha256": existing_video.sha256,
+                    },
+                }
+
         storage.root.mkdir(parents=True, exist_ok=True)
         storage.ensure_available_space()
         with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:
@@ -56,40 +90,6 @@ def import_youtube_video(
             )
             media_probe = validate_video_file(downloaded_path)
             external_id = str(metadata["youtube_id"])
-            canonical_url = f"https://www.youtube.com/watch?v={external_id}"
-
-            existing_source = session.scalar(
-                select(VideoSource).where(VideoSource.source_uri == canonical_url)
-            )
-            if existing_source is not None:
-                existing_video = session.scalar(
-                    select(Video).where(Video.source_id == existing_source.id)
-                )
-                if existing_video is not None:
-                    response.status_code = status.HTTP_200_OK
-                    job, created = enqueue_video_processing(
-                        session, existing_video.id, retry_failed=True
-                    )
-                    existing_metadata = dict(existing_video.metadata_json or {})
-                    existing_metadata["processing_job_id"] = job.id
-                    existing_video.metadata_json = existing_metadata
-                    session.commit()
-                    return {
-                        "video_id": existing_video.id,
-                        "job_id": job.id,
-                        "job_status": job.status,
-                        "job_created": created,
-                        "status": "already_imported",
-                        "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
-                        "video": {
-                            "id": existing_video.id,
-                            "title": existing_video.title,
-                            "source_uri": canonical_url,
-                            "storage_uri": existing_video.storage_uri,
-                            "sha256": existing_video.sha256,
-                        },
-                    }
-
             with downloaded_path.open("rb") as stream:
                 stored = storage.save_stream(stream, downloaded_path.name)
 

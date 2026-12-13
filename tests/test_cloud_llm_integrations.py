@@ -24,7 +24,7 @@ def test_transcript_intelligence_uses_cloud_router_and_keeps_evidence_validation
     calls = []
     def fake_router(**kwargs):
         calls.append(kwargs)
-        return {"provider": "openrouter", "model": "test-free-model", "content": "```json\\n" + json.dumps(response) + "\\n```"}
+        return {"provider": "openrouter", "model": "test-free-model", "content": "```json\n" + json.dumps(response) + "\n```"}
     monkeypatch.setattr(qwen_transcript_intelligence, "chat_completion_with_free_fallback", fake_router)
     result = qwen_transcript_intelligence.interpret_transcript_with_ollama(
         [{"segment_index": 4, "start_ms": 0, "end_ms": 1000, "text": "buy gold near support"}],

@@ -256,9 +256,10 @@ def analyze_frame_zones(
     allow_ai: bool = True,
     ollama_status: dict[str, Any] | None = None,
     max_retries: int = 1,
+    geometry: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Inspect locally, reuse a reliable known zone, or request semantic interpretation."""
-    geometry = detect_line_candidates(frame_path)
+    geometry = geometry if isinstance(geometry, dict) else detect_line_candidates(frame_path)
     result: dict[str, Any] = {
         "frame": frame_path.name,
         "geometry": geometry,

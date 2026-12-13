@@ -95,3 +95,25 @@ def test_video_clock_requires_anchors_and_refuses_extrapolation():
         map_video_time(3000, anchors)
     with pytest.raises(ValueError, match="three"):
         map_video_time(0, anchors[:2])
+
+
+def test_validation_marks_unordered_candles_as_needing_attention():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    report = validate_candles(
+        [candle(start + timedelta(minutes=1)), candle(start)],
+        timeframe="M1",
+        requested_count=2,
+    )
+    assert report["chronological"] is False
+    assert report["status"] == "needs_attention"
+
+
+def test_feed_comparison_requires_matching_timestamp_coverage():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    left = [candle(start), candle(start + timedelta(minutes=1))]
+    right = [candle(start)]
+    report = compare_candles(left, right, tolerance=0.5)
+    assert report["matched_count"] == 1
+    assert report["left_only_count"] == 1
+    assert report["right_only_count"] == 0
+    assert report["status"] == "needs_attention"

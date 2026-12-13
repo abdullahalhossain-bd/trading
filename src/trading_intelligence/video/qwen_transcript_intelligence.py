@@ -656,16 +656,7 @@ def interpret_transcript_with_ollama(
                             headers={"Content-Type": "application/json"},
                             method="POST",
                         )
-            except (
-                urllib.error.URLError,
-                TimeoutError,
-                OSError,
-                UnicodeDecodeError,
-                json.JSONDecodeError,
-                AttributeError,
-                TypeError,
-                ValueError,
-            ) as exc:
+            except Exception as exc:
                 chunk_error = f"{type(exc).__name__}: {exc}"[:300]
                 if attempt < max_retries:
                     continue

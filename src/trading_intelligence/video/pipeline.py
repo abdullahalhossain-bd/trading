@@ -25,6 +25,7 @@ from trading_intelligence.learning.auto_self_learning import (
     run_auto_self_learning_step,
 )
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
+from trading_intelligence.behavioral_guardrails import compare_raw_vs_guardrailed_backtest
 from trading_intelligence.research_backtest import (
     evaluate_cost_sensitivity,
     run_ohlc_research_backtest,
@@ -2492,6 +2493,22 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                 }
                             ],
                         )
+                        comparison_rule = dict(backtest_input["validated_rule"])
+                        comparison_rule.setdefault("allowed_sessions", [])
+                        comparison_rule.setdefault("behavioral_guardrails", {})
+                        behavior_comparison = compare_raw_vs_guardrailed_backtest(
+                            candles,
+                            signals,
+                            comparison_rule,
+                            lambda run_candles, run_signals, _rule: run_ohlc_research_backtest(
+                                run_candles,
+                                run_signals,
+                                quantity=quantity,
+                                spread_bps=backtest_input.get("spread_bps", 0.0),
+                                slippage_bps=backtest_input.get("slippage_bps", 0.0),
+                                commission_bps=backtest_input.get("commission_bps", 0.0),
+                            ),
+                        )
                         full_report = run_ohlc_research_backtest(
                             candles,
                             signals,
@@ -2519,6 +2536,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             "status": "completed_needs_review",
                             "validated_rule": backtest_input["validated_rule"],
                             "full_sample": full_report,
+                            "raw_vs_guardrailed_behavior": behavior_comparison,
                             "walk_forward": walk_forward_report,
                             "cost_sensitivity": cost_report,
                             "live_execution_enabled": False,

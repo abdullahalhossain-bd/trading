@@ -341,3 +341,28 @@ def test_qwen_does_not_mark_split_segment_covered_when_one_excerpt_fails():
     assert result["coverage_status"] == "partial"
     assert result["covered_segment_count"] == 0
     assert result["failed_segment_indices"] == [12]
+
+
+
+def test_qwen_returns_corrected_hinglish_separately_without_mutating_source():
+    segments = [{"segment_index": 5, "start_ms": 0, "end_ms": 500, "text": "minor em ess ess"}]
+    output = {
+        "hypotheses": [],
+        "corrected_segments": [{"segment_index": 5, "corrected_text": "M. MSS"}],
+    }
+    with patch(
+        "trading_intelligence.video.qwen_transcript_intelligence.urllib.request.urlopen",
+        return_value=_response(json.dumps(output)),
+    ) as mocked:
+        result = interpret_transcript_with_ollama(segments, base_url="http://localhost:11434")
+
+    prompt = json.loads(mocked.call_args.args[0].data.decode("utf-8"))["messages"][0]["content"]
+    assert "corrected_text" in prompt
+    assert result["corrected_segments"] == [{
+        "segment_index": 5,
+        "original_text": "minor em ess ess",
+        "corrected_text": "M. MSS",
+        "was_corrected": True,
+    }]
+    assert segments[0]["text"] == "minor em ess ess"
+    assert result["source_transcript_modified"] is False

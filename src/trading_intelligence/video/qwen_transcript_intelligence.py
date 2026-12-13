@@ -136,6 +136,37 @@ def _validate_chunk_hypotheses(
     return valid, True, invalid_quotes
 
 
+
+def _validate_corrected_segments(raw: str, allowed: dict[int, str]) -> list[dict[str, Any]]:
+    """Validate optional text corrections and preserve exact original segment text."""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    items = parsed.get("corrected_segments") if isinstance(parsed, dict) else None
+    if not isinstance(items, list):
+        return []
+    by_index: dict[int, str] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        index, candidate = item.get("segment_index"), item.get("corrected_text")
+        if type(index) is not int or index not in allowed or not isinstance(candidate, str):
+            continue
+        candidate = " ".join(candidate.split()).strip()
+        if candidate and len(candidate) <= 5000:
+            by_index[index] = candidate
+    return [
+        {
+            "segment_index": index,
+            "original_text": source,
+            "corrected_text": by_index.get(index, source),
+            "was_corrected": by_index.get(index, source) != source,
+        }
+        for index, source in allowed.items()
+    ]
+
+
 def _classify_hypothesis_quality(hypothesis: dict[str, Any], source_text: str) -> dict[str, Any]:
     """Apply conservative deterministic triage; supports English, Hinglish, and Bengali."""
     text = source_text.casefold()
@@ -307,8 +338,11 @@ def _build_chunk_prompt(selected: list[dict[str, Any]]) -> str:
         "fear, greed, discipline, loss_reflection, rule_adherence, overtrading), and trading_rules "
         "(concise conditional/risk rules explicitly stated by the speaker). "
         "Only describe what the speaker appears to discuss. "
-        "evidence_quote must be an exact substring of that segment. Do not correct or rewrite "
-        "the transcript. Do not infer that a trade was executed. Never assign numeric mentions "
+        "evidence_quote must be an exact substring of that segment. Also return corrected_segments, "
+        "an array of objects with segment_index and corrected_text for each supplied segment. Fix "
+        "clear Hinglish ASR typos in trading terms while preserving meaning; if uncertain, retain "
+        "the original wording. Corrections are suggestions and must never overwrite source text. "
+        "Do not infer that a trade was executed. Never assign numeric mentions "
         "to price, entry, stop loss, take profit, or lot size unless the words explicitly say "
         "so; even then mark it unverified. Do not claim chart confirmation, market direction, "
         "or a verified SMC/ICT event. If unclear, omit the hypothesis. Do not create hypotheses "
@@ -526,6 +560,7 @@ def interpret_transcript_with_ollama(
 
     covered_segment_indices = sorted(source_text_by_index)
     all_hypotheses: list[dict[str, Any]] = []
+    corrected_by_index: dict[int, dict[str, Any]] = {}
     chunk_results: list[dict[str, Any]] = []
     dedup_keys: set[tuple[int, str, str]] = set()
     invalid_evidence_quote_count = 0
@@ -550,6 +585,7 @@ def interpret_transcript_with_ollama(
             cached = cached_chunks[chunk_index]
             if isinstance(cached, dict) and cached.get("status") == "completed":
                 cached_hypotheses = cached.get("hypotheses", [])
+                cached_corrected = cached.get("corrected_segments", [])
                 if isinstance(cached_hypotheses, list):
                     chunk_hypotheses = cached_hypotheses
                     chunk_results.append(
@@ -602,6 +638,7 @@ def interpret_transcript_with_ollama(
         chunk_error: str | None = None
         chunk_valid = False
         chunk_hypotheses: list[dict[str, Any]] = []
+        parsed_corrected: list[dict[str, Any]] = []
         used_tokens = num_predict
         attempts = 0
         terminal: dict[str, Any] = {}
@@ -636,9 +673,12 @@ def interpret_transcript_with_ollama(
                 parsed_hypotheses, schema_valid, invalid_quotes = _validate_chunk_hypotheses(
                     raw, allowed
                 )
+                parsed_corrected = _validate_corrected_segments(raw, allowed)
                 invalid_evidence_quote_count += invalid_quotes
                 if schema_valid and done_reason != "length":
                     chunk_hypotheses = parsed_hypotheses
+                    for item in parsed_corrected:
+                        corrected_by_index[item["segment_index"]] = item
                     chunk_valid = True
                     chunk_error = None
                     break
@@ -698,6 +738,7 @@ def interpret_transcript_with_ollama(
             cached_chunks[chunk_index] = {
                 "status": chunk_diagnostic["status"],
                 "hypotheses": chunk_hypotheses if chunk_valid else [],
+                "corrected_segments": parsed_corrected if chunk_valid else [],
                 "diagnostics": chunk_diagnostic,
             }
             _write_checkpoint(checkpoint, identity, cached_chunks)
@@ -764,6 +805,18 @@ def interpret_transcript_with_ollama(
         "chunk_results": chunk_results,
         "hypothesis_count": len(all_hypotheses),
         "hypotheses": qualified_hypotheses[:500],
+        "corrected_segments": [
+            corrected_by_index.get(index, {
+                "segment_index": index,
+                "original_text": source,
+                "corrected_text": source,
+                "was_corrected": False,
+            })
+            for index, source in source_text_by_index.items()
+        ][:500],
+        "corrected_segment_count": sum(
+            item.get("was_corrected") is True for item in corrected_by_index.values()
+        ),
         "qualified_hypotheses": candidate_hypotheses[:500],
         "qualified_hypothesis_count": len(candidate_hypotheses),
         "hypothesis_quality_counts": quality_counts,

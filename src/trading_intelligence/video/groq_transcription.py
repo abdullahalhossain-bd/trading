@@ -36,6 +36,14 @@ def transcribe_audio_groq_free(
         ("response_format", "verbose_json"),
         ("timestamp_granularities[]", "segment"),
         ("timestamp_granularities[]", "word"),
+        (
+            "prompt",
+            (
+                "XAUUSD, BTCUSD, USOIL, TradingView, i-bos, BOS, MSS, FVG, iFVG, OTE, "
+                "buy side liquidity, sell side liquidity, clearance, inducement, "
+                "London session, New York session, stop loss, take profit."
+            ),
+        ),
     ]
     if language:
         data.append(("language", language))

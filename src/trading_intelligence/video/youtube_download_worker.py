@@ -17,7 +17,6 @@ from sqlalchemy import select
 
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoSource
-from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.governance.audit import append_audit
 from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError

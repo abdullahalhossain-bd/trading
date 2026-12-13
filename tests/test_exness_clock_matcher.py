@@ -29,7 +29,7 @@ def _candles():
 
 def test_resolves_configured_exness_symbol():
     assert resolve_exness_symbol(" btcusd ") == "BTCUSDm"
-    assert resolve_exness_symbol("XAUUSDm") == "XAUUSDM"
+    assert resolve_exness_symbol("XAUUSDm") == "XAUUSDm"
 
 
 def test_matches_unique_candle_window_and_returns_only_matched_slice():

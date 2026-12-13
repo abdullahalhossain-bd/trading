@@ -57,6 +57,25 @@ def validate_youtube_url(url: str) -> str:
     return url.strip()
 
 
+def canonicalize_youtube_url(url: str) -> str:
+    """Validate a YouTube URL and return its stable watch URL without downloading."""
+    safe_url = validate_youtube_url(url)
+    parsed = urlsplit(safe_url)
+    host = (parsed.hostname or "").lower()
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/", 1)[0]
+    elif parsed.path.rstrip("/") == "/watch":
+        video_id = next(
+            (value for key, value in parse_qsl(parsed.query) if key == "v" and value),
+            "",
+        )
+    else:
+        video_id = parsed.path.strip("/").split("/", 1)[1]
+    if not video_id or len(video_id) > 128:
+        raise ValueError("The YouTube URL does not contain a valid video ID.")
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
 def download_youtube_video(
     url: str,
     output_dir: Path,

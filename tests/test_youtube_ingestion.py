@@ -49,6 +49,23 @@ def test_validate_youtube_url_accepts_supported_video_urls(url: str) -> None:
     assert youtube.validate_youtube_url(url) == url
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://youtu.be/abc123", "https://www.youtube.com/watch?v=abc123"),
+        (
+            "https://www.youtube.com/watch?v=abc123&list=PL123",
+            "https://www.youtube.com/watch?v=abc123",
+        ),
+        ("https://www.youtube.com/shorts/abc123", "https://www.youtube.com/watch?v=abc123"),
+        ("https://www.youtube.com/live/abc123", "https://www.youtube.com/watch?v=abc123"),
+        ("https://www.youtube.com/embed/abc123", "https://www.youtube.com/watch?v=abc123"),
+    ],
+)
+def test_canonicalize_youtube_url(url: str, expected: str) -> None:
+    assert youtube.canonicalize_youtube_url(url) == expected
+
+
 def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tmp_path) -> None:
     class FakeYoutubeDL:
         def __init__(self, options):
@@ -132,7 +149,11 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         youtube_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path, max_size_bytes=1024)
     )
 
+    download_calls = 0
+
     def fake_download(_url: str, output_dir: Path, *, max_size_bytes: int):
+        nonlocal download_calls
+        download_calls += 1
         assert max_size_bytes == 1024
         output_dir.mkdir(parents=True, exist_ok=True)
         path = output_dir / "abc123.mp4"
@@ -197,6 +218,7 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         assert second.status_code == 200
         assert second.json()["status"] == "already_imported"
         assert second.json()["job_id"] == body["job_id"]
+        assert download_calls == 1
 
         with Session(engine) as session:
             assert len(session.scalars(select(Video)).all()) == 1

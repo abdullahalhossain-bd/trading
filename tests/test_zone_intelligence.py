@@ -428,3 +428,117 @@ def test_zone_analysis_respects_ai_review_budget(monkeypatch, tmp_path) -> None:
 
     assert result["ai_status"] == "not_sent"
     assert result["ai_skip_reason"] == "ai_review_budget_exhausted"
+
+
+
+def test_check_ollama_model_reports_service_and_model_readiness(monkeypatch) -> None:
+    import io
+    import json
+
+    monkeypatch.setattr(
+        zone_intelligence.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: io.BytesIO(
+            json.dumps({"models": [{"name": "qwen3-vl:8b"}]}).encode()
+        ),
+    )
+
+    ready = zone_intelligence.check_ollama_model(
+        "http://127.0.0.1:11434", "qwen3-vl:8b"
+    )
+    missing = zone_intelligence.check_ollama_model(
+        "http://127.0.0.1:11434", "llama3.2-vision"
+    )
+
+    assert ready["available"] is True
+    assert ready["service_available"] is True
+    assert missing["available"] is False
+    assert missing["reason"] == "ollama_model_not_installed"
+
+
+def test_check_ollama_model_marks_unreachable_service_retryable(monkeypatch) -> None:
+    import urllib.error
+
+    monkeypatch.setattr(
+        zone_intelligence.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            urllib.error.URLError("connection refused")
+        ),
+    )
+
+    result = zone_intelligence.check_ollama_model(
+        "http://127.0.0.1:11434", "qwen3-vl:8b"
+    )
+
+    assert result["available"] is False
+    assert result["reason"] == "ollama_unavailable"
+
+
+def test_zone_analysis_defers_when_ollama_or_model_is_unavailable(
+    monkeypatch, tmp_path
+) -> None:
+    frame = tmp_path / "frame_000004.jpg"
+    frame.write_bytes(b"image")
+    monkeypatch.setattr(
+        zone_intelligence,
+        "detect_line_candidates",
+        lambda _path: {"candidate_count": 3, "segments": []},
+    )
+    monkeypatch.setattr(
+        zone_intelligence,
+        "_ollama_interpret",
+        lambda *_args: (_ for _ in ()).throw(
+            AssertionError("unavailable Ollama must not receive a request")
+        ),
+    )
+
+    result = zone_intelligence.analyze_frame_zones(
+        frame,
+        model="qwen3-vl:8b",
+        api_key="",
+        backend="ollama",
+        ollama_status={
+            "available": False,
+            "service_available": False,
+            "model_available": False,
+            "reason": "ollama_unavailable",
+        },
+    )
+
+    assert result["ai_status"] == "deferred"
+    assert result["ai_retryable"] is True
+    assert result["ai_skip_reason"] == "ollama_unavailable"
+
+
+def test_zone_analysis_retries_transient_ollama_failure(monkeypatch, tmp_path) -> None:
+    frame = tmp_path / "frame_000005.jpg"
+    frame.write_bytes(b"image")
+    expected = {"zones": [{"kind": "support", "confidence": 0.9}]}
+    calls = {"count": 0}
+    monkeypatch.setattr(
+        zone_intelligence,
+        "detect_line_candidates",
+        lambda _path: {"candidate_count": 3, "segments": []},
+    )
+
+    def flaky_ollama(*_args):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise zone_intelligence.ZoneAnalysisUnavailable("temporary timeout")
+        return expected
+
+    monkeypatch.setattr(zone_intelligence, "_ollama_interpret", flaky_ollama)
+
+    result = zone_intelligence.analyze_frame_zones(
+        frame,
+        model="qwen3-vl:8b",
+        api_key="",
+        backend="ollama",
+        max_retries=1,
+    )
+
+    assert calls["count"] == 2
+    assert result["ai_status"] == "sent_and_completed"
+    assert result["ai_attempts"] == 2
+    assert result["ai_retryable"] is False

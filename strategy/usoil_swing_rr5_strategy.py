@@ -158,9 +158,7 @@ def detect_causal_h4_pools(
 
     pools: list[LiquidityPool] = []
 
-    def add_clusters(
-        swings: list[tuple[int, float]], high_side: bool
-    ) -> None:
+    def add_clusters(swings: list[tuple[int, float]], high_side: bool) -> None:
         used = set()
         for i, (first_idx, first_price) in enumerate(swings):
             if i in used:
@@ -259,13 +257,9 @@ def generate_usoil_swing_setups(
 
         for direction, sweep_wick in candidates:
             if direction == Direction.LONG:
-                mss_level = max(
-                    c.high for c in m5_candles[max(0, i - 5) : i]
-                )
+                mss_level = max(c.high for c in m5_candles[max(0, i - 5) : i])
             else:
-                mss_level = min(
-                    c.low for c in m5_candles[max(0, i - 5) : i]
-                )
+                mss_level = min(c.low for c in m5_candles[max(0, i - 5) : i])
 
             for k in range(i + 1, min(len(m5_candles), i + 1 + mss_window)):
                 confirm = m5_candles[k]
@@ -309,7 +303,8 @@ def generate_usoil_swing_setups(
                     notes = ["SSL Sweep", "Bullish MSS", "FVG 50% CE"]
                 else:
                     eligible = [
-                        p for p in h4_pools
+                        p
+                        for p in h4_pools
                         if p.pool_type in (PoolType.SSL, PoolType.EQL)
                         and p.known_after <= timestamp
                         and timestamp - p.known_after <= timedelta(days=max_pool_age_days)
@@ -384,16 +379,8 @@ def simulate_swing_trade(
     tp1_hit = tp2_hit = False
     realized_r = -(setup.spread / risk)
     max_favorable_r = 0.0
-    tp1_price = (
-        entry + tp1_r * risk
-        if setup.direction == Direction.LONG
-        else entry - tp1_r * risk
-    )
-    tp2_price = (
-        entry + tp2_r * risk
-        if setup.direction == Direction.LONG
-        else entry - tp2_r * risk
-    )
+    tp1_price = entry + tp1_r * risk if setup.direction == Direction.LONG else entry - tp1_r * risk
+    tp2_price = entry + tp2_r * risk if setup.direction == Direction.LONG else entry - tp2_r * risk
     target_price = setup.take_profit_final
 
     for bar_index in range(entry_bar + 1, len(m5_candles)):
@@ -402,11 +389,7 @@ def simulate_swing_trade(
             max_favorable_r = max(max_favorable_r, (candle.high - entry) / risk)
             if candle.low <= active_sl:
                 realized_r += remaining_weight * ((active_sl - entry) / risk)
-                status = (
-                    "WIN_TRAILING"
-                    if tp2_hit
-                    else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
-                )
+                status = "WIN_TRAILING" if tp2_hit else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
                 return TradeResult(
                     setup,
                     status,

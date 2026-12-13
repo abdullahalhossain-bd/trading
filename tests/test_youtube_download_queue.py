@@ -5,6 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 from trading_intelligence.database import models as _models  # noqa: F401
 from trading_intelligence.database.base import Base
+from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 from trading_intelligence.video.youtube_download_queue import (
     claim_next_youtube_download,
@@ -70,17 +71,35 @@ def test_download_queue_heartbeat_and_completion(tmp_path):
         with factory() as session:
             assert heartbeat_youtube_download(session, job_id, "worker-a", lease_seconds=30)
         with factory() as session:
+            source = VideoSource(
+                source_type="youtube",
+                source_uri="https://www.youtube.com/watch?v=abc123",
+                title="Queue test",
+                metadata_json={},
+            )
+            session.add(source)
+            session.flush()
+            video = Video(
+                source_id=source.id,
+                title="Queue test",
+                status="stored",
+                storage_uri="local-video://queue-test.mp4",
+                metadata_json={},
+            )
+            session.add(video)
+            session.flush()
+            video_id = video.id
             assert complete_youtube_download(
                 session,
                 job_id,
                 "worker-a",
-                video_id=17,
+                video_id=video_id,
                 result_json={"processing_job_id": 29},
             )
         with factory() as session:
             job = session.get(YouTubeDownloadJob, job_id)
             assert job.status == "completed"
-            assert job.video_id == 17
+            assert job.video_id == video_id
             assert job.result_json["processing_job_id"] == 29
             assert job.lease_owner is None
     finally:

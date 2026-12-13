@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     speech_chunk_seconds: int = Field(default=300, ge=30, le=900)
     speech_indic_enabled: bool = True
     speech_indic_window_seconds: int = Field(default=30, ge=5, le=60)
-    video_parallel_workers: int = Field(default=2, ge=1, le=12)
+    video_parallel_workers: int = Field(default=1, ge=1, le=12)
     video_muse_review_max_frames_per_chunk: int = Field(default=5, ge=0, le=50)
     video_job_lease_seconds: int = Field(default=300, ge=5, le=3600)
     video_job_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
@@ -41,11 +41,11 @@ class Settings(BaseSettings):
     video_job_max_concurrent: int = Field(default=1, ge=1, le=4)
     video_job_max_ram_mb: int = Field(default=8192, ge=512, le=65536)
     video_job_cpu_cores: int = Field(default=4, ge=1, le=64)
-    video_min_free_disk_mb: int = Field(default=1024, ge=64, le=65536)
+    video_min_free_disk_mb: int = Field(default=5120, ge=64, le=65536)
     video_ffmpeg_threads: int = Field(default=2, ge=1, le=16)
     video_ffmpeg_timeout_seconds: int = Field(default=600, ge=10, le=7200)
     video_muse_backend: str = "cloud"
-    video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
+    video_muse_timeout_seconds: int = Field(default=120, ge=5, le=180)
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = "qwen3-vl:8b"
     ollama_text_model: str = "qwen3:14b"

@@ -21,16 +21,16 @@ TERMINOLOGY_CORRECTIONS: dict[str, str] = {
     r"\b(?:i\.?\s*d\.?\s*m\.?|inducement)\b": "IDM",
     r"\b(?:s\.?\s*l\.?|stop loss|stoploss)\b": "SL",
     r"\b(?:t\.?\s*p\.?|take profit|target price)\b": "TP",
-    r"\b(?:xau\s*usd|gold usd|xau/usd|sona)\b": "XAUUSD",
+    r"\b(?:xau\s*usd|gold usd|xau/usd|gold|sona)\b": "XAUUSD",
     r"\b(?:eur\s*usd|euro usd|eur/usd)\b": "EURUSD",
     r"\b(?:btc\s*usd|bitcoin usd|btc/usd)\b": "BTCUSD",
     r"\b(?:us\s*oil|wti oil|crude oil)\b": "USOIL",
-    r"(?<!\S)(?:स्टॉप\s*लॉस|स्टॉपलॉस)(?!\S)": "SL",
-    r"(?<!\S)(?:टेक\s*प्रॉफिट|टारगेट)(?!\S)": "TP",
-    r"(?<!\S)सोना(?!\S)": "XAUUSD",
-    r"(?<!\S)(?:স্টপ\s*লস|স্টপলস)(?!\S)": "SL",
-    r"(?<!\S)(?:টেক\s*প্রফিট|টার্গেট)(?!\S)": "TP",
-    r"(?<!\S)সোনা(?!\S)": "XAUUSD",
+    r"(?<!\w)(?:स्टॉप\s*लॉस|स्टॉपलॉस)(?!\w)": "SL",
+    r"(?<!\w)(?:टेक\s*प्रॉफिट|टारगेट)(?!\w)": "TP",
+    r"(?<!\w)सोना(?!\w)": "XAUUSD",
+    r"(?<!\w)(?:স্টপ\s*লস|স্টপলস)(?!\w)": "SL",
+    r"(?<!\w)(?:টেক\s*প্রফিট|টার্গেট)(?!\w)": "TP",
+    r"(?<!\w)সোনা(?!\w)": "XAUUSD",
 }
 
 TIMEFRAME_PATTERNS: list[tuple[str, str]] = [
@@ -48,20 +48,26 @@ SETUP_KEYWORDS: list[str] = [
 _NEGATION_ACTION_PATTERN = re.compile(
     r"(?:\b(?:don't|do not|never|avoid|no|mat)\s+(?:buy|sell|long|short|enter)\b"
     r"|\b(?:nahi|nahin)\s+(?:kharid|khareed|bech|buy|sell)\b"
-    r"|(?<!\S)(?:কিনবেন\s*না|কিনো\s*না|বাই\s*করো\s*না|সেল\s*করো\s*না)(?!\S))",
+    r"|(?<!\w)(?:কিনবেন\s*না|কিনো\s*না|বাই\s*করো\s*না|সেল\s*করো\s*না)(?!\w))",
     re.IGNORECASE,
 )
 _CONDITIONAL_PATTERN = re.compile(
-    r"\b(?:if|agar|when|once|unless|jab)\b|(?<!\S)(?:যদি|যখন)(?!\S)",
+    r"\b(?:if|agar|when|once|unless|jab)\b|(?<!\w)(?:যদি|যখন)(?!\w)",
     re.IGNORECASE,
 )
 _BEHAVIOR_PATTERNS: dict[str, str] = {
     "fomo": r"\b(?:fomo|missed the move|chasing|jaldi entry|chhut gaya)\b",
     "revenge_trading": r"\b(?:revenge|recover loss|wapas lena|loss cover)\b",
-    "patience_discipline": r"\b(?:wait for confirmation|patience|intezaar|sabar|follow rule|discipline)\b|(?<!\S)অপেক্ষা(?!\S)",
-    "loss_reflection": r"\b(?:my mistake|wrong entry|galti|nuksan|bad trade|should have waited)\b|(?<!\S)(?:লোকসান|ভুল)(?!\S)",
-    "fear_hesitation": r"\b(?:scared|fear|hesitat|dar lag)\b|(?<!\S)ভয়(?!\S)",
-    "overtrading": r"\b(?:overtrad|too many trades|bar bar trade)\b|(?<!\S)বারবার\s*ট্রেড(?!\S)",
+    "patience_discipline": (
+        r"\b(?:wait for confirmation|patience|intezaar|sabar|follow rule|discipline)\b"
+        r"|(?<!\w)অপেক্ষা(?!\w)"
+    ),
+    "loss_reflection": (
+        r"\b(?:my mistake|wrong entry|galti|nuksan|bad trade|should have waited)\b"
+        r"|(?<!\w)(?:লোকসান|ভুল)(?!\w)"
+    ),
+    "fear_hesitation": r"\b(?:scared|fear|hesitat|dar lag)\b|(?<!\w)ভয়(?!\w)",
+    "overtrading": r"\b(?:overtrad|too many trades|bar bar trade)\b|(?<!\w)বারবার\s*ট্রেড(?!\w)",
 }
 
 
@@ -101,17 +107,55 @@ def normalize_transcript_text(text: str) -> str:
 
 def _extract_action(
     text: str,
-) -> tuple[Literal["BUY", "SELL", "WAIT", "EXIT", "UNKNOWN"], Literal["direct", "conditional", "negated"]]:
+) -> tuple[
+    Literal["BUY", "SELL", "WAIT", "EXIT", "UNKNOWN"],
+    Literal["direct", "conditional", "negated"],
+]:
     lower = text.casefold()
-    if _NEGATION_ACTION_PATTERN.search(lower):
-        return "WAIT", "negated"
     condition_type: Literal["direct", "conditional", "negated"] = (
         "conditional" if _CONDITIONAL_PATTERN.search(lower) else "direct"
     )
-    if re.search(r"\b(?:exit|close trade|close position|nikal jao)\b|(?<!\S)(?:বের\s*হও|বের\s*হয়ে\s*যাও)(?!\S)", lower):
+    negation = _NEGATION_ACTION_PATTERN.search(lower)
+    if negation:
+        buy_matches = list(
+            re.finditer(
+                r"\b(?:buy|long|kharid|khareed)\b|(?<!\w)(?:বাই|खरीद)(?!\w)",
+                lower,
+                flags=re.IGNORECASE,
+            )
+        )
+        sell_matches = list(
+            re.finditer(
+                r"\b(?:sell|short|bech)\b|(?<!\w)(?:সেল|बेच)(?!\w)",
+                lower,
+                flags=re.IGNORECASE,
+            )
+        )
+        later_actions = [
+            (match.start(), "BUY")
+            for match in buy_matches
+            if match.start() > negation.end()
+        ] + [
+            (match.start(), "SELL")
+            for match in sell_matches
+            if match.start() > negation.end()
+        ]
+        if later_actions:
+            _, action = max(later_actions)
+            return action, "negated"
+        return "WAIT", "negated"
+    if re.search(
+        r"\b(?:exit|close trade|close position|nikal jao)\b"
+        r"|(?<!\w)(?:বের\s*হও|বের\s*হয়ে\s*যাও)(?!\w)",
+        lower,
+    ):
         return "EXIT", condition_type
-    if re.search(r"\b(?:wait|hold|no trade|intezaar)\b|(?<!\S)(?:অপেক্ষা|থাকো)(?!\S)", lower) and not re.search(
-        r"\b(?:buy|sell|long|short|kharid|bech)\b|(?<!\S)(?:বাই|সেল)(?!\S)", lower
+    if re.search(
+        r"\b(?:wait|hold|no trade|intezaar)\b|(?<!\w)(?:অপেক্ষা|থাকো)(?!\w)",
+        lower,
+    ) and not re.search(
+        r"\b(?:buy|sell|long|short|kharid|bech)\b|(?<!\w)(?:বাই|সেল)(?!\w)",
+        lower,
     ):
         return "WAIT", condition_type
     if re.search(r"\b(?:buy|long|kharid|khareed)\b|(?<!\S)(?:বাই|खरीद)(?!\S)", lower):
@@ -216,9 +260,14 @@ def process_transcript(
     last_end_sec: float | None = None
 
     for segment in segments:
+        gap_sec = (
+            segment.start_sec - last_end_sec
+            if last_end_sec is not None
+            else None
+        )
         can_inherit = (
-            last_end_sec is not None
-            and 0 <= segment.start_sec - last_end_sec <= context_carry_seconds
+            gap_sec is not None
+            and -context_carry_seconds <= gap_sec <= context_carry_seconds
         )
         rule = extract_trade_rule(
             segment,

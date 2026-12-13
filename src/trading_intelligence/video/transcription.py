@@ -54,7 +54,8 @@ def _persist_chunk_progress(video: Video, session: Session, progress: dict) -> N
 def _validate_transcript(result: dict, audio_duration: float) -> dict:
     """Attach deterministic timestamp and transcript-quality diagnostics."""
     segments = refine_segments(
-        result.get("segments") or [], trading_terms=result.get("language") == "hi"
+        result.get("segments") or [],
+        trading_terms=result.get("language") in {"hi", "bn"},
     )
     result["segments"] = segments
     aligned_segments = sum(bool(segment.get("words")) for segment in segments)
@@ -204,7 +205,7 @@ def transcribe_video(
         from trading_intelligence.video.speech_runtime import low_memory_profile
 
         configured_hints = parse_language_hints(getattr(settings, "speech_language_hints", None))
-        language_hints = tuple(dict.fromkeys((*configured_hints, "bn", "hi", "ur", "en")))
+        language_hints = tuple(dict.fromkeys((*configured_hints, "bn", "hi", "en")))
         memory_profile = low_memory_profile(
             requested_chunk_seconds=settings.speech_chunk_seconds,
             requested_workers=settings.speech_parallel_workers,

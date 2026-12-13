@@ -51,7 +51,7 @@ DEFAULT_PARALLEL_WORKERS = 1
 # Languages the recognizer is allowed to choose from when none is forced.
 # Restricting the set stops Hindi speech from being labelled Urdu (and similar confusions).
 # Pass an empty tuple to disable the restriction (full Whisper auto-detect).
-DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("bn", "hi", "ur", "en")
+DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("bn", "hi", "en")
 DEFAULT_DETECTION_SAMPLE_CHUNKS = 6
 DEFAULT_CHUNK_OVERRIDE_THRESHOLD = 0.85
 # Adaptive mode: language is re-detected every N seconds (cut at quiet points) and

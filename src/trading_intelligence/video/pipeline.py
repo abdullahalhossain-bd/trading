@@ -760,7 +760,6 @@ def _process_multimodal_chunk(
     lines_not_sent_to_ai = 0
     zone_events: list[VideoEvent] = []
     drawing_records: list[dict[str, Any]] = []
-    prev_chart_sig: Any = None
     prev_frame_chart_sig: Any = None
     cached_zone_result: dict[str, Any] | None = None
     for frame_index in chunk_frame_indices:
@@ -825,7 +824,6 @@ def _process_multimodal_chunk(
                         is_chart_frame=True,
                     )
                     if zone_result.get("ai_status") == "sent_and_completed":
-                        prev_chart_sig = curr_chart_sig
                         cached_zone_result = {
                             **zone_result,
                             "geometry": dict(zone_result.get("geometry") or {}),

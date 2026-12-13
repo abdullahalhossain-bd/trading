@@ -35,7 +35,7 @@ def test_zone_analysis_records_structured_ai_zones(monkeypatch, tmp_path) -> Non
     monkeypatch.setattr(
         zone_intelligence,
         "_openrouter_interpret",
-        lambda *_args: expected,
+        lambda *_args, **_kwargs: expected,
     )
 
     result = zone_intelligence.analyze_frame_zones(

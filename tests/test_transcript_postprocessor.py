@@ -4,6 +4,7 @@ from trading_intelligence.transcript_postprocessor import (
     TranscriptSegment,
     extract_trade_rule,
     normalize_transcript_text,
+    process_transcript,
 )
 
 
@@ -51,3 +52,33 @@ def test_missing_sl_and_symbol_flagged() -> None:
     assert "MSS" in rule.setups
     assert "missing_sl" in rule.flags
     assert "missing_symbol" in rule.flags
+
+
+def test_punctuation_does_not_block_multilingual_terms() -> None:
+    norm = normalize_transcript_text("সোনা, স্টপ লস: অপেক্ষা।")
+    assert "XAUUSD" in norm
+    assert "SL" in norm
+    assert "অপেক্ষা" in norm
+
+
+def test_negation_preserves_later_sell_action() -> None:
+    rule = extract_trade_rule(
+        TranscriptSegment(
+            start_sec=10.0,
+            end_sec=20.0,
+            text="don't buy, sell instead",
+        )
+    )
+    assert rule.action == "SELL"
+    assert rule.condition_type == "negated"
+
+
+def test_context_carries_across_small_overlap() -> None:
+    rules = process_transcript(
+        [
+            TranscriptSegment(0.0, 10.0, "Gold 15 minute chart"),
+            TranscriptSegment(9.5, 18.0, "buy now"),
+        ]
+    )
+    assert rules[1].symbol == "XAUUSD"
+    assert rules[1].timeframe == "15m"

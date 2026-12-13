@@ -30,6 +30,7 @@ class SpeakerProfile(TimestampMixin, Base):
     source_video_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     identity_evidence: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     teaching_observations: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    trader_behavior_profile: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     teaching_style: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     profile_version: Mapped[int] = mapped_column(default=1, nullable=False)
     profile_status: Mapped[str] = mapped_column(String(32), default="needs_review", nullable=False)

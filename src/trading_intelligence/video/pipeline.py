@@ -56,9 +56,9 @@ from trading_intelligence.video.stage_checkpoints import (
     begin_stage,
     collect_artifact_records,
     complete_stage,
-    get_stage_artifact_records,
     fail_stage,
     fingerprint_for,
+    get_stage_artifact_records,
     write_json_atomic,
 )
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage

@@ -139,3 +139,20 @@ def test_detects_monochrome_candle_on_dark_background(tmp_path) -> None:
     assert result["candidate_count"] == 1
     assert result["candles"][0]["pixel_class"] == "monochrome"
     assert result["candles"][0]["body_status"] == "body_candidate"
+
+
+def test_classifies_filled_monochrome_dark_and_light_bodies(tmp_path) -> None:
+    image = np.full((180, 240, 3), 245, dtype=np.uint8)
+    # Dark filled body: bearish candidate.
+    cv2.line(image, (80, 20), (80, 150), (45, 45, 45), 2)
+    cv2.rectangle(image, (73, 65), (87, 115), (45, 45, 45), -1)
+    # Light-gray filled body: bullish candidate, still distinguishable from white.
+    cv2.line(image, (160, 25), (160, 145), (225, 225, 225), 2)
+    cv2.rectangle(image, (153, 70), (167, 120), (225, 225, 225), -1)
+    path = tmp_path / "filled_monochrome.png"
+    assert cv2.imwrite(str(path), image)
+
+    result = extract_candle_geometry(str(path))
+    directions = [item["direction_candidate"] for item in result["candles"]]
+    assert "bearish_monochrome_candidate" in directions
+    assert "bullish_monochrome_candidate" in directions

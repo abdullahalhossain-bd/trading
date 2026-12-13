@@ -1538,6 +1538,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     if not isinstance(turns, list):
                         raise ValueError("Speaker diarization artifact must contain a turns list.")
                     from trading_intelligence.learning.speaker_persistence import (
+                        persist_trader_behavior_profile,
                         persist_video_speakers,
                     )
 
@@ -1554,6 +1555,36 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                             languages=diarization_document.get("languages", []),
                             display_name=diarization_document.get("display_name"),
                         )
+                        behavior_segments = diarization_document.get("segments", [])
+                        if isinstance(behavior_segments, list) and behavior_segments:
+                            behavior_profiles = {}
+                            for label, persistent_speaker_id in speaker_result.get(
+                                "speaker_id_by_label", {}
+                            ).items():
+                                selected_segments = [
+                                    segment for segment in behavior_segments
+                                    if isinstance(segment, dict)
+                                    and (
+                                        not segment.get("speaker_label")
+                                        or segment.get("speaker_label") == label
+                                    )
+                                    and (
+                                        segment.get("behavior_cues")
+                                        or segment.get("trading_rules")
+                                    )
+                                ]
+                                if selected_segments:
+                                    behavior_profiles[persistent_speaker_id] = (
+                                        persist_trader_behavior_profile(
+                                            speaker_session,
+                                            speaker_id=persistent_speaker_id,
+                                            video_analyses=[{
+                                                "video_id": str(video_id),
+                                                "segments": selected_segments,
+                                            }],
+                                        )
+                                    )
+                            speaker_result["trader_behavior_profiles"] = behavior_profiles
                         speaker_session.commit()
                     speaker_result["diarization_artifact"] = (
                         diarization_path.relative_to(storage.root).as_posix()

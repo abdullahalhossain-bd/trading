@@ -223,45 +223,51 @@ def transcribe_video(
                 getattr(settings, "speech_language_window_seconds", DEFAULT_LANGUAGE_WINDOW_SECONDS)
             )
         )
-        result = transcribe_audio(
+        result, asr_provider = _transcribe_with_backend(
             audio_path,
+            settings=settings,
             model_size=model_size,
             language=language,
-            device=settings.speech_device,
-            compute_type=settings.speech_compute_type,
-            chunk_seconds=effective_chunk_seconds,
-            checkpoint_dir=output_dir / "transcription_chunks",
-            beam_size=effective_beam_size,
-            cpu_threads=settings.speech_cpu_threads,
-            parallel_workers=effective_workers,
-            vad_filter=settings.speech_vad_filter,
-            word_timestamps=getattr(settings, "speech_word_timestamps", True),
-            min_available_ram_mb=effective_ram_floor,
-            language_hints=language_hints,
-            detection_sample_chunks=(1 if memory_profile["low_memory_mode"] else 6),
-            chunk_override_threshold=float(
-                getattr(
-                    settings,
-                    "speech_chunk_language_override_threshold",
+            local_kwargs={
+                "device": settings.speech_device,
+                "compute_type": settings.speech_compute_type,
+                "chunk_seconds": effective_chunk_seconds,
+                "checkpoint_dir": output_dir / "transcription_chunks",
+                "beam_size": effective_beam_size,
+                "cpu_threads": settings.speech_cpu_threads,
+                "parallel_workers": effective_workers,
+                "vad_filter": settings.speech_vad_filter,
+                "word_timestamps": getattr(settings, "speech_word_timestamps", True),
+                "min_available_ram_mb": effective_ram_floor,
+                "language_hints": language_hints,
+                "detection_sample_chunks": (1 if memory_profile["low_memory_mode"] else 6),
+                "chunk_override_threshold": float(getattr(
+                    settings, "speech_chunk_language_override_threshold",
                     DEFAULT_CHUNK_OVERRIDE_THRESHOLD,
-                )
-            ),
-            language_window_seconds=effective_language_window,
-            language_switch_threshold=float(
-                getattr(
-                    settings,
-                    "speech_language_switch_threshold",
+                )),
+                "language_window_seconds": effective_language_window,
+                "language_switch_threshold": float(getattr(
+                    settings, "speech_language_switch_threshold",
                     DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
-                )
-            ),
-            progress_callback=lambda progress: _persist_chunk_progress(video, session, progress),
+                )),
+                "progress_callback": lambda progress: _persist_chunk_progress(video, session, progress),
+            },
         )
-        hindi_result = run_hindi_candidate_pass(
-            audio_path,
-            result.get("segments") or [],
-            enabled=getattr(settings, "speech_indic_enabled", True),
-            window_seconds=getattr(settings, "speech_indic_window_seconds", 30),
-        )
+        if asr_provider["backend"] == "groq":
+            hindi_result = {
+                "status": "skipped",
+                "reason": "Groq Whisper is the selected ASR provider; local Indic reranking is not run.",
+                "selected_windows": 0,
+                "total_windows": 0,
+                "candidate_regions": [],
+            }
+        else:
+            hindi_result = run_hindi_candidate_pass(
+                audio_path,
+                result.get("segments") or [],
+                enabled=getattr(settings, "speech_indic_enabled", True),
+                window_seconds=getattr(settings, "speech_indic_window_seconds", 30),
+            )
         result["hindi_engine"] = hindi_result
         performance = dict(result.get("performance") or {})
         hindi_seconds = float(hindi_result.get("elapsed_seconds") or 0.0)
@@ -304,8 +310,9 @@ def transcribe_video(
         "status": result["status"],
         "quality": result["quality"],
         "memory_profile": memory_profile,
-        "model": model_size,
-        "asr_pipeline_version": ASR_PIPELINE_VERSION,
+        "model": asr_provider["model"],
+        "asr_backend": asr_provider["backend"],
+        "asr_pipeline_version": result.get("asr_pipeline_version", ASR_PIPELINE_VERSION),
         "beam_size": effective_beam_size,
         "cpu_threads": settings.speech_cpu_threads,
         "parallel_workers": effective_workers,
@@ -349,7 +356,8 @@ def transcribe_video(
         entity_type="video",
         entity_id=video.id,
         details={
-            "model": model_size,
+            "model": asr_provider["model"],
+            "asr_backend": asr_provider["backend"],
             "beam_size": effective_beam_size,
             "cpu_threads": settings.speech_cpu_threads,
             "parallel_workers": effective_workers,
@@ -377,7 +385,8 @@ def transcribe_video(
         "video_id": video.id,
         "status": result["status"],
         "quality": result["quality"],
-        "model": model_size,
+        "model": asr_provider["model"],
+        "asr_backend": asr_provider["backend"],
         "language": result["language"],
         "language_probability": result["language_probability"],
         "language_detection": result.get("language_detection", {}),

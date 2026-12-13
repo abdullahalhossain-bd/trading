@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     video_storage_dir: str = "data/videos"
     max_video_upload_mb: int = Field(default=2048, ge=1, le=20480)
     speech_model_size: str = "base"
+    speech_backend: str = "local"
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_whisper_model: str = "whisper-large-v3-turbo"
     speech_device: str = "cpu"
     speech_compute_type: str = "int8"
     speech_beam_size: int = Field(default=1, ge=1, le=10)

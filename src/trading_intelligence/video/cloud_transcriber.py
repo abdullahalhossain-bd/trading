@@ -77,14 +77,17 @@ def transcribe_video_zero_local_ram(
     media_path: str | Path,
     *,
     chunk_seconds: int | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    model: str | None = None,
 ) -> list[dict[str, Any]]:
     """Transcribe compressed chunks with Groq Whisper; no local speech model is loaded."""
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    api_key = (api_key if api_key is not None else os.getenv("GROQ_API_KEY", "")).strip()
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is required when USE_CLOUD_WHISPER=true.")
 
-    base_url = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-    model = os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo").strip()
+    base_url = (base_url or os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")).rstrip("/")
+    model = (model or os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")).strip()
     seg_seconds = chunk_seconds or int(os.getenv("SPEECH_CHUNK_SECONDS", "300"))
     if not 1 <= seg_seconds <= 600:
         raise ValueError("SPEECH_CHUNK_SECONDS must be between 1 and 600.")

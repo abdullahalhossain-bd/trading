@@ -19,15 +19,48 @@ class SelectedKeyframe:
     reason: str
 
 
-def compute_dhash(image_path: str | Path, hash_size: int = 8) -> int:
-    """Return a compact difference hash; default output is a 64-bit integer."""
+def compute_dhash(
+    image_path: str | Path,
+    hash_size: int = 8,
+    *,
+    top_exclude: float = 0.12,
+    bottom_exclude: float = 0.16,
+    left_exclude: float = 0.04,
+    right_exclude: float = 0.06,
+    webcam_mask: tuple[float, float, float, float] = (0.0, 0.60, 0.30, 1.0),
+) -> int:
+    """Hash the chart plot ROI while masking known webcam/banner overlays.
+
+    webcam_mask is (x1, y1, x2, y2) in normalized coordinates relative to
+    the cropped chart ROI. Price-axis pixels are excluded from this hash only;
+    OCR/vision should use a separate ROI that retains the right axis.
+    """
     if not isinstance(hash_size, int) or isinstance(hash_size, bool) or not 1 <= hash_size <= 16:
         raise ValueError("hash_size must be an integer between 1 and 16.")
+    margins = (top_exclude, bottom_exclude, left_exclude, right_exclude)
+    if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v < 1 for v in margins):
+        raise ValueError("ROI exclusions must be numeric values in [0, 1).")
+    if top_exclude + bottom_exclude >= 0.8 or left_exclude + right_exclude >= 0.8:
+        raise ValueError("ROI exclusions leave too little image area.")
+    if (not isinstance(webcam_mask, tuple) or len(webcam_mask) != 4
+        or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1 for v in webcam_mask)):
+        raise ValueError("webcam_mask must contain four normalized coordinates.")
+    mx1, my1, mx2, my2 = webcam_mask
+    if mx1 >= mx2 or my1 >= my2:
+        raise ValueError("webcam_mask coordinates must define a non-empty rectangle.")
     image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
     if image is None or image.size == 0:
         raise ValueError(f"Could not read frame image: {image_path}")
+    height, width = image.shape
+    y1, y2 = int(height * top_exclude), int(height * (1 - bottom_exclude))
+    x1, x2 = int(width * left_exclude), int(width * (1 - right_exclude))
+    chart_roi = image[y1:y2, x1:x2].copy()
+    roi_height, roi_width = chart_roi.shape
+    wx1, wy1 = int(roi_width * mx1), int(roi_height * my1)
+    wx2, wy2 = int(roi_width * mx2), int(roi_height * my2)
+    chart_roi[wy1:wy2, wx1:wx2] = 128
     resized = cv2.resize(
-        image, (hash_size + 1, hash_size), interpolation=cv2.INTER_AREA
+        chart_roi, (hash_size + 1, hash_size), interpolation=cv2.INTER_AREA
     )
     differences = resized[:, 1:] > resized[:, :-1]
     value = 0

@@ -78,8 +78,7 @@ def check_ollama_model(
     }
     model_name = model.strip()
     model_available = model_name in installed or (
-        ":" not in model_name
-        and any(name.startswith(f"{model_name}:") for name in installed)
+        ":" not in model_name and any(name.startswith(f"{model_name}:") for name in installed)
     )
     return {
         "available": model_available,

@@ -8,11 +8,17 @@ from __future__ import annotations
 
 import argparse
 import csv
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
-from usoil_swing_rr5_strategy import (
+# Allow direct execution as: python backtest/usoil_backtest.py ...
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from strategy.usoil_swing_rr5_strategy import (
     Candle,
     TradeResult,
     detect_causal_h4_pools,

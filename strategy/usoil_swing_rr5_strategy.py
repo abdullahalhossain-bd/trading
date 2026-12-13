@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 
 class Direction(str, Enum):
@@ -63,16 +63,16 @@ class SwingSetup:
     take_profit_final: float
     target_pool: LiquidityPool
     rr_ratio: float
-    fvg_zone: Tuple[float, float]
+    fvg_zone: tuple[float, float]
     spread: float
-    notes: List[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class TradeResult:
     setup: SwingSetup
     status: str
-    entry_bar_index: Optional[int]
+    entry_bar_index: int | None
     exit_bar_index: Optional[int]
     realized_r: float
     max_favorable_r: float
@@ -104,19 +104,17 @@ def compute_atr(candles: Sequence[Candle], period: int = 14) -> List[float]:
                 )
             )
     return [
-        sum(true_ranges[max(0, i - period + 1): i + 1])
-        / len(true_ranges[max(0, i - period + 1): i + 1])
+        sum(true_ranges[max(0, i - period + 1) : i + 1])
+        / len(true_ranges[max(0, i - period + 1) : i + 1])
         for i in range(len(true_ranges))
     ]
 
 
 def resample_to_h4(m5_candles: Sequence[Candle]) -> List[Candle]:
-    buckets: Dict[datetime, List[Candle]] = {}
+    buckets: dict[datetime, List[Candle]] = {}
     for candle in m5_candles:
         dt = parse_ts(candle.timestamp)
-        bucket = dt.replace(
-            hour=(dt.hour // 4) * 4, minute=0, second=0, microsecond=0
-        )
+        bucket = dt.replace(hour=(dt.hour // 4) * 4, minute=0, second=0, microsecond=0)
         buckets.setdefault(bucket, []).append(candle)
 
     output: List[Candle] = []
@@ -177,10 +175,7 @@ def detect_causal_h4_pools(
 
             last_idx = cluster[-1][0]
             confirmation_idx = last_idx + right
-            known_after = (
-                parse_ts(h4_candles[confirmation_idx].timestamp)
-                + timedelta(hours=4)
-            )
+            known_after = parse_ts(h4_candles[confirmation_idx].timestamp) + timedelta(hours=4)
             equal = len(cluster) >= 2
             if high_side:
                 pool_type = PoolType.EQH if equal else PoolType.BSL
@@ -252,7 +247,7 @@ def generate_usoil_swing_setups(
         if atr <= 0:
             continue
 
-        window = m5_candles[i - swing_lookback:i]
+        window = m5_candles[i - swing_lookback : i]
         previous_low = min(c.low for c in window)
         previous_high = max(c.high for c in window)
 
@@ -265,7 +260,7 @@ def generate_usoil_swing_setups(
         for direction, sweep_wick in candidates:
             if direction == Direction.LONG:
                 mss_level = max(
-                    c.high for c in m5_candles[max(0, i - 5):i]
+                    c.high for c in m5_candles[max(0, i - 5) : i]
                 )
             else:
                 mss_level = min(
@@ -302,7 +297,8 @@ def generate_usoil_swing_setups(
 
                 if direction == Direction.LONG:
                     eligible = [
-                        p for p in h4_pools
+                        p
+                        for p in h4_pools
                         if p.pool_type in (PoolType.BSL, PoolType.EQH)
                         and p.known_after <= timestamp
                         and timestamp - p.known_after <= timedelta(days=max_pool_age_days)
@@ -399,7 +395,14 @@ def simulate_swing_trade(
             if candle.low <= active_sl:
                 realized_r += remaining_weight * ((active_sl - entry) / risk)
                 status = "WIN_TRAILING" if tp2_hit else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
-                return TradeResult(setup, status, entry_bar, bar_index, round(realized_r, 3), round(max_favorable_r, 2))
+                return TradeResult(
+                    setup,
+                    status,
+                    entry_bar,
+                    bar_index,
+                    round(realized_r, 3),
+                    round(max_favorable_r, 2),
+                )
             if not tp1_hit and candle.high >= tp1_price:
                 tp1_hit = True
                 realized_r += tp1_weight * tp1_r
@@ -412,13 +415,27 @@ def simulate_swing_trade(
                 active_sl = tp1_price
             if tp2_hit and candle.high >= target_price:
                 realized_r += remaining_weight * setup.rr_ratio
-                return TradeResult(setup, "WIN_FULL", entry_bar, bar_index, round(realized_r, 3), round(max_favorable_r, 2))
+                return TradeResult(
+                    setup,
+                    "WIN_FULL",
+                    entry_bar,
+                    bar_index,
+                    round(realized_r, 3),
+                    round(max_favorable_r, 2),
+                )
         else:
             max_favorable_r = max(max_favorable_r, (entry - candle.low) / risk)
             if candle.high >= active_sl:
                 realized_r += remaining_weight * ((entry - active_sl) / risk)
                 status = "WIN_TRAILING" if tp2_hit else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
-                return TradeResult(setup, status, entry_bar, bar_index, round(realized_r, 3), round(max_favorable_r, 2))
+                return TradeResult(
+                    setup,
+                    status,
+                    entry_bar,
+                    bar_index,
+                    round(realized_r, 3),
+                    round(max_favorable_r, 2),
+                )
             if not tp1_hit and candle.low <= tp1_price:
                 tp1_hit = True
                 realized_r += tp1_weight * tp1_r
@@ -431,6 +448,20 @@ def simulate_swing_trade(
                 active_sl = tp1_price
             if tp2_hit and candle.low <= target_price:
                 realized_r += remaining_weight * setup.rr_ratio
-                return TradeResult(setup, "WIN_FULL", entry_bar, bar_index, round(realized_r, 3), round(max_favorable_r, 2))
+                return TradeResult(
+                    setup,
+                    "WIN_FULL",
+                    entry_bar,
+                    bar_index,
+                    round(realized_r, 3),
+                    round(max_favorable_r, 2),
+                )
 
-    return TradeResult(setup, "OPEN", entry_bar, len(m5_candles) - 1, round(realized_r, 3), round(max_favorable_r, 2))
+    return TradeResult(
+        setup,
+        "OPEN",
+        entry_bar,
+        len(m5_candles) - 1,
+        round(realized_r, 3),
+        round(max_favorable_r, 2),
+    )

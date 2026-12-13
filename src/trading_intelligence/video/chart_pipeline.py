@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from trading_intelligence.video.candle_geometry import extract_candle_geometry
+from trading_intelligence.video.candle_geometry_adapter import geometry_to_candle_shapes
 from trading_intelligence.video.chart_axis import reconstruct_ohlc_candidates
 from trading_intelligence.video.chart_evidence import persist_chart_evidence
 from trading_intelligence.video.chart_matching import match_chart_candles
@@ -24,6 +25,7 @@ def analyze_chart_image(
     roi: dict[str, int] | None = None,
     evidence_path: str | None = None,
     provenance: dict[str, Any] | None = None,
+    video_timestamp_ms: int | None = None,
 ) -> dict[str, Any]:
     """Run review-first chart extraction and optionally verify against MT5.
 
@@ -65,6 +67,9 @@ def analyze_chart_image(
             return result
 
     geometry = extract_candle_geometry(image_path, roi=selected_roi)
+    video_candle_shapes = geometry_to_candle_shapes(
+        geometry["candles"], video_timestamp_ms=video_timestamp_ms
+    )
     ocr_result = None
     ocr_error = None
     try:
@@ -130,6 +135,7 @@ def analyze_chart_image(
         "ocr": ocr_result,
         "ocr_error": ocr_error,
         "geometry": geometry,
+        "video_candle_shapes": video_candle_shapes,
         "reconstruction": reconstruction,
         "mt5_verification": verification,
         "limitations": [

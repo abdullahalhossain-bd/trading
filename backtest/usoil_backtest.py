@@ -9,16 +9,15 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import List
 
 # Allow direct execution as: python backtest/usoil_backtest.py ...
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from strategy.usoil_swing_rr5_strategy import (
+from strategy.usoil_swing_rr5_strategy import (  # noqa: E402
     Candle,
     TradeResult,
     detect_causal_h4_pools,
@@ -30,9 +29,9 @@ from strategy.usoil_swing_rr5_strategy import (
 
 def load_mt5_or_standard_csv(
     path: Path, point_value: float = 0.001, default_spread: float = 0.02
-) -> List[Candle]:
+) -> list[Candle]:
     """Auto-detect Exness MT5 tab-separated CSV or standard comma CSV."""
-    candles: List[Candle] = []
+    candles: list[Candle] = []
     with path.open("r", encoding="utf-8-sig", newline="") as f:
         sample = f.readline()
         f.seek(0)
@@ -42,7 +41,7 @@ def load_mt5_or_standard_csv(
             if "<DATE>" in row:
                 dt = datetime.strptime(
                     f"{row['<DATE>']} {row['<TIME>']}", "%Y.%m.%d %H:%M:%S"
-                ).replace(tzinfo=timezone.utc)
+                ).replace(tzinfo=UTC)
                 ts = dt.isoformat().replace("+00:00", "Z")
                 sp = int(row.get("<SPREAD>") or 20) * point_value
                 candles.append(
@@ -71,15 +70,13 @@ def load_mt5_or_standard_csv(
     return candles
 
 
-def run_backtest(csv_path: Path, skip_asian: bool = False) -> List[TradeResult]:
+def run_backtest(csv_path: Path, skip_asian: bool = False) -> list[TradeResult]:
     m5 = load_mt5_or_standard_csv(csv_path)
     if not m5:
         raise ValueError(f"No candles found in CSV: {csv_path}")
 
     h4 = resample_to_h4(m5)
-    h4_pools = detect_causal_h4_pools(
-        h4, eq_tolerance_pct=0.002, left=3, right=3
-    )
+    h4_pools = detect_causal_h4_pools(h4, eq_tolerance_pct=0.002, left=3, right=3)
 
     setups = generate_usoil_swing_setups(
         m5_candles=m5,
@@ -90,7 +87,7 @@ def run_backtest(csv_path: Path, skip_asian: bool = False) -> List[TradeResult]:
         skip_asian=skip_asian,
     )
 
-    outcomes: List[TradeResult] = []
+    outcomes: list[TradeResult] = []
     busy_until = -1
     for setup in setups:
         if setup.setup_bar_index <= busy_until:
@@ -133,14 +130,8 @@ def run_backtest(csv_path: Path, skip_asian: bool = False) -> List[TradeResult]:
         f"Trades     : {len(outcomes)} | Wins: {len(wins)} "
         f"(Full 1:5+: {full5}) | WinRate: {win_rate:.1f}%"
     )
-    print(
-        f"Performance: Net = {equity:+.2f}R | PF = {profit_factor:.2f} "
-        f"| MaxDD = {max_dd:.2f}R"
-    )
-    print(
-        f"Consistency: Half-1 = {sum(rs[:half]):+.2f}R "
-        f"| Half-2 = {sum(rs[half:]):+.2f}R"
-    )
+    print(f"Performance: Net = {equity:+.2f}R | PF = {profit_factor:.2f} | MaxDD = {max_dd:.2f}R")
+    print(f"Consistency: Half-1 = {sum(rs[:half]):+.2f}R | Half-2 = {sum(rs[half:]):+.2f}R")
     print("\nLast 5 Trades:")
     for outcome in outcomes[-5:]:
         setup = outcome.setup
@@ -155,9 +146,7 @@ def run_backtest(csv_path: Path, skip_asian: bool = False) -> List[TradeResult]:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Backtest USOIL M5->H4 1:5+ Swing Strategy"
-    )
+    parser = argparse.ArgumentParser(description="Backtest USOIL M5->H4 1:5+ Swing Strategy")
     parser.add_argument("csv_path", type=Path, help="Path to USOIL M5 CSV export")
     parser.add_argument(
         "--skip-asian",

@@ -6,13 +6,13 @@ from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models import DefinitionCandidate
 from trading_intelligence.database.session import get_db
-from trading_intelligence.inducement_detector import detect_inducement
+from trading_intelligence.market_structure.inducement_detector import detect_inducement
 from trading_intelligence.learning.definition_learning import classify_bos_exception
-from trading_intelligence.market_structure import analyze_market_structure
-from trading_intelligence.market_structure_ibos import detect_internal_bos
-from trading_intelligence.market_structure_mapping import build_market_structure_map
-from trading_intelligence.market_structure_mss import detect_major_minor_mss
-from trading_intelligence.protected_levels import analyze_protected_levels
+from trading_intelligence.market_structure.market_structure import analyze_market_structure
+from trading_intelligence.market_structure.market_structure_ibos import detect_internal_bos
+from trading_intelligence.market_structure.market_structure_mapping import build_market_structure_map
+from trading_intelligence.market_structure.market_structure_mss import detect_major_minor_mss
+from trading_intelligence.market_structure.protected_levels import analyze_protected_levels
 
 router = APIRouter(prefix="/api/v1", tags=["market-structure"])
 

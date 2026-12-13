@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
 
@@ -112,3 +113,77 @@ def select_chart_ocr_frame_indices(
         ]
         priority.extend(candidates[position] for position in positions)
     return sorted(set(priority))[:max_frames]
+
+
+
+def compute_chart_marking_signature(frame_path: Path) -> Any:
+    """Compute a compact grayscale fingerprint excluding live price/time axes."""
+    import cv2
+
+    image = cv2.imread(str(frame_path), cv2.IMREAD_GRAYSCALE)
+    if image is None or image.size == 0:
+        return None
+    height, width = image.shape[:2]
+    # Exclude the right 12% price axis and bottom 8% time axis.
+    roi = image[: max(1, int(height * 0.92)), : max(1, int(width * 0.88))]
+    return cv2.resize(roi, (64, 36), interpolation=cv2.INTER_AREA)
+
+
+def is_new_chart_marking(
+    prev_sig: Any,
+    curr_sig: Any,
+    *,
+    diff_threshold: float = 4.5,
+) -> bool:
+    """Return True when chart markings, drawings, or symbol/timeframe changed."""
+    import numpy as np
+
+    if prev_sig is None or curr_sig is None:
+        return True
+    mean_abs_diff = float(
+        np.mean(np.abs(curr_sig.astype(np.float32) - prev_sig.astype(np.float32)))
+    )
+    return mean_abs_diff > diff_threshold
+
+
+def group_frames_by_chart_state(
+    frame_paths: list[Path],
+    *,
+    diff_threshold: float = 4.5,
+) -> list[dict[str, Any]]:
+    """Group consecutive frames with unchanged markings into chart states.
+
+    Each group picks a stabilized representative frame (2nd frame if available)
+    so mid-drawing frames are avoided.
+    """
+    states: list[dict[str, Any]] = []
+    prev_sig = None
+    current_group: list[Path] = []
+
+    for path in frame_paths:
+        sig = compute_chart_marking_signature(path)
+        if not current_group or is_new_chart_marking(prev_sig, sig, diff_threshold=diff_threshold):
+            if current_group:
+                rep = current_group[1] if len(current_group) > 1 else current_group[0]
+                states.append(
+                    {
+                        "state_id": len(states) + 1,
+                        "representative_frame": rep,
+                        "frames": current_group,
+                    }
+                )
+            current_group = [path]
+        else:
+            current_group.append(path)
+        prev_sig = sig
+
+    if current_group:
+        rep = current_group[1] if len(current_group) > 1 else current_group[0]
+        states.append(
+            {
+                "state_id": len(states) + 1,
+                "representative_frame": rep,
+                "frames": current_group,
+            }
+        )
+    return states

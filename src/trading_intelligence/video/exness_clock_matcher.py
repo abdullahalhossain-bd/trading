@@ -27,8 +27,12 @@ class ClockMatchResult:
 
 
 def resolve_exness_symbol(symbol: str) -> str:
-    clean = symbol.strip().upper()
-    return EXNESS_DEMO_SYMBOLS.get(clean, clean)
+    original = symbol.strip()
+    clean = original.upper()
+    configured_values = {value.upper(): value for value in EXNESS_DEMO_SYMBOLS.values()}
+    if clean in configured_values:
+        return configured_values[clean]
+    return EXNESS_DEMO_SYMBOLS.get(clean, original)
 
 
 def _candle_signature(candle: dict[str, Any]) -> tuple[int, float, float]:

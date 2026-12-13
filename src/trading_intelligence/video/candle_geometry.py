@@ -164,7 +164,26 @@ def extract_candle_geometry(
             pixel_class = "monochrome"
 
         body_detected = body_top is not None
+        # For neutral monochrome candles, compare the body luminance with
+        # nearby chart background. Only classify when contrast is decisive;
+        # hollow/white bodies on white backgrounds remain unresolved.
+        luminance_direction = "unknown_color"
+        body_luminance = None
+        background_luminance = background_level
+        if body_detected and not hues.size:
+            body_region = gray[body_top:body_bottom + 1, left:right + 1]
+            body_pixels = body_region[monochrome_mask[body_top:body_bottom + 1, left:right + 1] > 0]
+            if body_pixels.size:
+                body_luminance = float(np.median(body_pixels))
+                delta = background_luminance - body_luminance
+                if delta >= 28:
+                    luminance_direction = "bearish_monochrome_candidate"
+                elif delta <= -28:
+                    luminance_direction = "bullish_monochrome_candidate"
+
         confidence = 0.55 if body_detected else 0.30
+        if luminance_direction != "unknown_color":
+            confidence += 0.05
         if candle_height >= group_width * 1.5:
             confidence += 0.10
         candidates.append(
@@ -179,7 +198,11 @@ def extract_candle_geometry(
                 "width_px": group_width,
                 "height_px": candle_height,
                 "pixel_class": pixel_class,
-                "direction_candidate": direction,
+                "direction_candidate": (
+                    luminance_direction if direction == "unknown_color" else direction
+                ),
+                "body_luminance_median": round(body_luminance, 2) if body_luminance is not None else None,
+                "background_luminance_median": round(background_luminance, 2),
                 "body_status": "body_candidate" if body_detected else "wick_only_or_unresolved",
                 "geometry_confidence_heuristic": round(min(confidence, 0.85), 3),
                 "status": "pixel_geometry_candidate_needs_review",
@@ -188,7 +211,7 @@ def extract_candle_geometry(
 
     candidates.sort(key=lambda item: item["x_center"])
     return {
-        "detector": "opencv_hsv_otsu_column_geometry_v2",
+        "detector": "opencv_hsv_otsu_luminance_column_geometry_v3",
         "source_image": Path(image_path).name,
         "image_width": image_width,
         "image_height": image_height,

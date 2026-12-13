@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from trading_intelligence.core.free_llm_router import chat_completion_with_free_fallback
 from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
 
 PROMPT = """Inspect this trading-chart screenshot. Identify visible drawn/chart lines and
@@ -203,6 +204,40 @@ def _ollama_interpret(
     return result
 
 
+
+def _cloud_interpret(
+    frame_path: Path,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    """Send a chart image to configured OpenRouter free models, then Gemini."""
+    mime = "image/jpeg" if frame_path.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
+    encoded = base64.b64encode(frame_path.read_bytes()).decode("ascii")
+    response = chat_completion_with_free_fallback(
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": PROMPT},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
+                ],
+            }
+        ],
+        mode="vision",
+        temperature=0.1,
+        timeout_seconds=timeout_seconds,
+    )
+    cleaned = _clean_json_text(response.get("content", ""))
+    try:
+        result = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise ZoneAnalysisUnavailable("Cloud vision model returned non-JSON zone analysis.") from exc
+    if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):
+        raise ZoneAnalysisUnavailable("Cloud vision response has an invalid zone schema.")
+    result["_llm_provider"] = response.get("provider")
+    result["_llm_model"] = response.get("model")
+    return result
+
+
 def analyze_frame_zones(
     frame_path: Path,
     *,
@@ -267,19 +302,22 @@ def analyze_frame_zones(
     if selected_backend == "openrouter" and not api_key:
         result["ai_skip_reason"] = "openrouter_api_key_not_configured"
         return result
-    if selected_backend not in {"ollama", "openrouter"}:
+    if selected_backend not in {"ollama", "openrouter", "cloud"}:
         result["ai_skip_reason"] = "unsupported_vision_backend"
         result["configured_backend"] = selected_backend
         return result
     try:
         if selected_backend == "ollama":
             interpretation = _ollama_interpret(frame_path, model, ollama_base_url, timeout_seconds)
+        elif selected_backend == "cloud":
+            interpretation = _cloud_interpret(frame_path, timeout_seconds)
         else:
             interpretation = _openrouter_interpret(
                 frame_path, model, api_key, timeout_seconds=timeout_seconds
             )
         result.update(interpretation)
-        result["ai_provider"] = selected_backend
+        result["ai_provider"] = interpretation.get("_llm_provider", selected_backend)
+        result["ai_model"] = interpretation.get("_llm_model", model)
         result["ai_status"] = "sent_and_completed"
         if memory_path is not None and symbol and timeframe:
             result["memory_saved"] = remember_zones(

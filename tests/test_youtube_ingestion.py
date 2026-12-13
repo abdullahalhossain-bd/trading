@@ -64,6 +64,18 @@ def test_canonicalize_youtube_url(url: str, expected: str) -> None:
     assert youtube.canonicalize_youtube_url(url) == expected
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.youtube.com/watch?v=abc%26list%3DPL123",
+        "https://youtu.be/abc%2Fdef",
+    ],
+)
+def test_canonicalize_youtube_url_rejects_unsafe_video_ids(url: str) -> None:
+    with pytest.raises(ValueError, match="valid video ID"):
+        youtube.canonicalize_youtube_url(url)
+
+
 def test_download_youtube_video_uses_single_video_and_size_limit(monkeypatch, tmp_path) -> None:
     class FakeYoutubeDL:
         def __init__(self, options):

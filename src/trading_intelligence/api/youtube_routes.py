@@ -1,33 +1,17 @@
 from __future__ import annotations
 
-from pathlib import Path
-from tempfile import TemporaryDirectory
-
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models.video import Video, VideoSource
+from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 from trading_intelligence.database.session import get_db
-from trading_intelligence.governance.audit import append_audit
-from trading_intelligence.video.ffmpeg import FFmpegUnavailableError, MediaProcessingError
 from trading_intelligence.video.job_queue import enqueue_video_processing
-from trading_intelligence.video.media_validation import validate_video_file
-from trading_intelligence.video.storage import (
-    InsufficientStorageError,
-    UnsupportedVideoTypeError,
-    VideoStorage,
-    VideoStorageError,
-    VideoTooLargeError,
-)
-from trading_intelligence.video.youtube import (
-    YouTubeDownloadError,
-    YouTubeUnavailableError,
-    canonicalize_youtube_url,
-    download_youtube_video,
-)
+from trading_intelligence.video.youtube import canonicalize_youtube_url
+from trading_intelligence.video.youtube_download_queue import enqueue_youtube_download
 
 router = APIRouter(prefix="/api/v1/videos", tags=["video-ingestion"])
 
@@ -36,165 +20,106 @@ class YouTubeImportRequest(BaseModel):
     url: str = Field(min_length=12, max_length=2048)
 
 
-@router.post("/import", status_code=status.HTTP_201_CREATED)
-@router.post("/import-youtube", status_code=status.HTTP_201_CREATED)
+def _download_job_payload(job: YouTubeDownloadJob) -> dict[str, object]:
+    return {
+        "download_job_id": job.id,
+        "source_url": job.source_url,
+        "status": job.status,
+        "attempts": job.attempts,
+        "max_attempts": job.max_attempts,
+        "available_at": job.available_at.isoformat(),
+        "last_error": job.last_error,
+        "video_id": job.video_id,
+        "result": job.result_json or {},
+        "created_at": job.created_at.isoformat(),
+        "updated_at": job.updated_at.isoformat(),
+        "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+    }
+
+
+@router.post("/import", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/import-youtube", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/from-url", status_code=status.HTTP_202_ACCEPTED)
 def import_youtube_video(
     payload: YouTubeImportRequest,
     response: Response,
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """Import one user-provided YouTube video into the same local pipeline as uploads."""
-    storage = VideoStorage()
-    stored = None
+    """Queue a YouTube source download and return without downloading in the API process."""
     try:
         canonical_url = canonicalize_youtube_url(payload.url)
-        existing_source = session.scalar(
-            select(VideoSource).where(VideoSource.source_uri == canonical_url)
-        )
-        if existing_source is not None:
-            existing_video = session.scalar(
-                select(Video).where(Video.source_id == existing_source.id)
-            )
-            if existing_video is not None:
-                response.status_code = status.HTTP_200_OK
-                job, created = enqueue_video_processing(
-                    session, existing_video.id, retry_failed=True
-                )
-                existing_metadata = dict(existing_video.metadata_json or {})
-                existing_metadata["processing_job_id"] = job.id
-                existing_video.metadata_json = existing_metadata
-                session.commit()
-                return {
-                    "video_id": existing_video.id,
-                    "job_id": job.id,
-                    "job_status": job.status,
-                    "job_created": created,
-                    "status": "already_imported",
-                    "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
-                    "video": {
-                        "id": existing_video.id,
-                        "title": existing_video.title,
-                        "source_uri": canonical_url,
-                        "storage_uri": existing_video.storage_uri,
-                        "sha256": existing_video.sha256,
-                    },
-                }
-
-        storage.root.mkdir(parents=True, exist_ok=True)
-        storage.ensure_available_space()
-        with TemporaryDirectory(prefix="youtube-import-", dir=storage.root) as temporary:
-            metadata, downloaded_path = download_youtube_video(
-                payload.url,
-                Path(temporary),
-                max_size_bytes=storage.max_size_bytes,
-            )
-            media_probe = validate_video_file(downloaded_path)
-            external_id = str(metadata["youtube_id"])
-            with downloaded_path.open("rb") as stream:
-                stored = storage.save_stream(stream, downloaded_path.name)
-
-            source = VideoSource(
-                source_type="youtube",
-                source_uri=canonical_url,
-                title=str(metadata["title"])[:512],
-                metadata_json={**metadata, "media_probe": media_probe},
-            )
-            session.add(source)
-            session.flush()
-
-            video = Video(
-                source_id=source.id,
-                external_id=external_id,
-                title=str(metadata["title"])[:512],
-                duration_ms=media_probe["duration_ms"],
-                status="stored",
-                storage_uri=stored.uri,
-                sha256=stored.sha256,
-                metadata_json={
-                    "ingestion": {
-                        "status": "stored",
-                        "source": "youtube",
-                        "size_bytes": stored.size_bytes,
-                        "sha256": stored.sha256,
-                        "youtube": metadata,
-                        "media_validation": "passed",
-                    },
-                    "media_probe": media_probe,
-                },
-            )
-            session.add(video)
-            session.flush()
-            job, _ = enqueue_video_processing(session, video.id)
-            video_metadata = dict(video.metadata_json or {})
-            video_metadata["processing_job_id"] = job.id
-            video.metadata_json = video_metadata
-            append_audit(
-                session,
-                actor="local-user",
-                action="video.youtube_imported",
-                entity_type="video",
-                entity_id=video.id,
-                details={
-                    "youtube_id": external_id,
-                    "size_bytes": stored.size_bytes,
-                    "sha256": stored.sha256,
-                    "processing_job_id": job.id,
-                },
-            )
-            session.commit()
-            session.refresh(video)
-            return {
-                "video_id": video.id,
-                "job_id": job.id,
-                "job_status": job.status,
-                "status": "stored_processing_queued",
-                "video": {
-                    "id": video.id,
-                    "title": video.title,
-                    "duration_ms": video.duration_ms,
-                    "source_uri": canonical_url,
-                    "storage_uri": video.storage_uri,
-                    "sha256": video.sha256,
-                    "status": video.status,
-                },
-                "processing_status_url": f"/api/v1/videos/{video.id}/processing",
-            }
-    except UnsupportedVideoTypeError as exc:
-        session.rollback()
-        raise HTTPException(status_code=415, detail=str(exc)) from exc
-    except VideoTooLargeError as exc:
-        session.rollback()
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except InsufficientStorageError as exc:
-        session.rollback()
-        raise HTTPException(status_code=507, detail=str(exc)) from exc
-    except VideoStorageError as exc:
-        session.rollback()
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except FFmpegUnavailableError as exc:
-        session.rollback()
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except MediaProcessingError as exc:
-        session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ValueError as exc:
-        session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except YouTubeUnavailableError as exc:
-        session.rollback()
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except YouTubeDownloadError as exc:
-        session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except IntegrityError as exc:
-        session.rollback()
-        if stored is not None:
-            stored.path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=409, detail="This YouTube video is already registered."
-        ) from exc
-    except Exception:
-        session.rollback()
-        if stored is not None:
-            stored.path.unlink(missing_ok=True)
-        raise
+
+    existing_source = session.scalar(
+        select(VideoSource).where(VideoSource.source_uri == canonical_url)
+    )
+    if existing_source is not None:
+        existing_video = session.scalar(
+            select(Video).where(Video.source_id == existing_source.id)
+        )
+        if existing_video is None:
+            raise HTTPException(
+                status_code=409,
+                detail="This YouTube source is registered but has no stored video; manual recovery is required.",
+            )
+        processing_job, created = enqueue_video_processing(
+            session, existing_video.id, retry_failed=True
+        )
+        metadata = dict(existing_video.metadata_json or {})
+        metadata["processing_job_id"] = processing_job.id
+        existing_video.metadata_json = metadata
+        session.commit()
+        response.status_code = status.HTTP_200_OK
+        return {
+            "status": "already_imported",
+            "video_id": existing_video.id,
+            "processing_job_id": processing_job.id,
+            "processing_job_created": created,
+            "processing_status_url": f"/api/v1/videos/{existing_video.id}/processing",
+            "video": {
+                "id": existing_video.id,
+                "title": existing_video.title,
+                "source_uri": canonical_url,
+                "storage_uri": existing_video.storage_uri,
+                "sha256": existing_video.sha256,
+            },
+        }
+
+    job, queued = enqueue_youtube_download(session, canonical_url, retry_failed=True)
+    session.commit()
+    session.refresh(job)
+    return {
+        "status": job.status,
+        "queued": queued,
+        **_download_job_payload(job),
+        "status_url": f"/api/v1/videos/youtube-imports/{job.id}",
+    }
+
+
+@router.get("/youtube-imports/{job_id}")
+def get_youtube_import_status(
+    job_id: int,
+    session: Session = Depends(get_db),
+) -> dict[str, object]:
+    job = session.get(YouTubeDownloadJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="YouTube download job not found.")
+    payload = _download_job_payload(job)
+    if job.video_id is not None:
+        processing_job = session.scalar(
+            select(VideoProcessingJob)
+            .where(VideoProcessingJob.video_id == job.video_id)
+            .order_by(VideoProcessingJob.id.desc())
+        )
+        payload["processing_job"] = (
+            {
+                "job_id": processing_job.id,
+                "status": processing_job.status,
+                "last_error": processing_job.last_error,
+            }
+            if processing_job is not None
+            else None
+        )
+        payload["processing_status_url"] = f"/api/v1/videos/{job.video_id}/processing"
+    return payload

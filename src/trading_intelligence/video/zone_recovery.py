@@ -202,8 +202,32 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
         ai_reused = statuses.count("reused_from_memory")
         ai_not_sent = statuses.count("not_sent") + ai_deferred
         summary = dict(document.get("summary") or {})
+        line_candidate_total = sum(
+            int((frame.get("geometry") or {}).get("candidate_count", 0))
+            for frame in frames
+            if isinstance(frame, dict)
+        )
+        lines_sent = sum(
+            int((frame.get("geometry") or {}).get("candidate_count", 0))
+            for frame in frames
+            if isinstance(frame, dict)
+            and frame.get("ai_status") in {"sent_and_completed", "sent_but_failed"}
+        )
         summary.update(
             {
+                "frames_with_line_candidates": sum(
+                    bool((frame.get("geometry") or {}).get("candidate_count", 0))
+                    for frame in frames
+                    if isinstance(frame, dict)
+                ),
+                "line_candidate_count": line_candidate_total,
+                "lines_sent_to_ai": lines_sent,
+                "lines_not_sent_to_ai": line_candidate_total - lines_sent,
+                "zones_detected": sum(
+                    len(frame.get("zones", []))
+                    for frame in frames
+                    if isinstance(frame, dict) and isinstance(frame.get("zones"), list)
+                ),
                 "ai_frames_sent": ai_sent,
                 "ai_frames_completed": ai_completed,
                 "ai_frames_failed": ai_failed,

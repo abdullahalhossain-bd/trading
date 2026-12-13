@@ -96,6 +96,15 @@ def test_youtube_worker_downloads_validates_stores_and_queues_pipeline(monkeypat
 def test_youtube_worker_retries_transient_download_failure(monkeypatch, tmp_path):
     engine, factory, download_job_id = _setup(tmp_path)
     monkeypatch.setattr(worker, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(
+        worker,
+        "VideoStorage",
+        lambda: VideoStorage(
+            root=tmp_path / "failed-storage",
+            max_size_bytes=1024,
+            min_free_space_bytes=0,
+        ),
+    )
 
     def fail(_url: str, _output_dir: Path, *, max_size_bytes: int):
         raise RuntimeError("temporary network interruption")

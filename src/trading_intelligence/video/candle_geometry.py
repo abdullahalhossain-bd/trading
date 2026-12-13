@@ -65,9 +65,9 @@ def classify_candle_direction_theme_agnostic(
         if 8 <= contrast < 55:
             return 1
     else:
-        if -contrast >= 55:
+        if contrast <= -55:
             return 1
-        if -contrast <= -55:
+        if contrast >= 55:
             return -1
     return 0
 

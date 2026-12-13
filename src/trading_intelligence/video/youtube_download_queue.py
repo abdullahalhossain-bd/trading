@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -92,6 +92,22 @@ def claim_next_youtube_download(
                 YouTubeDownloadJob.lease_expires_at <= current,
             ),
         ),
+    )
+    session.execute(
+        update(YouTubeDownloadJob)
+        .where(
+            YouTubeDownloadJob.status == "running",
+            YouTubeDownloadJob.lease_expires_at.is_not(None),
+            YouTubeDownloadJob.lease_expires_at <= current,
+            YouTubeDownloadJob.attempts >= YouTubeDownloadJob.max_attempts,
+        )
+        .values(
+            status="failed",
+            finished_at=current,
+            lease_owner=None,
+            lease_expires_at=None,
+            last_error="Worker lease expired after the final download attempt.",
+        )
     )
     job = session.scalar(
         select(YouTubeDownloadJob)

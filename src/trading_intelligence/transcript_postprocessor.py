@@ -1,12 +1,7 @@
 """
-Transcript Intelligence Post-Processor & Structured Rule Extractor
-Designed for Trading Intelligence Platform (free/local, zero paid APIs).
-
-Features:
-1. Trading terminology auto-correction (fixes common ASR errors
-   for BOS, i-BOS, MSS, CHoCH, FVG, OB, etc.)
-2. Symbol & timeframe normalization
-3. Structured trading intent & rule extraction (Setup, Action, Entry, SL, TP, Missing-field flags)
+Transcript Intelligence Post-Processor & Structured Rule Extractor.
+Research-only extraction: normalized text and inferred fields must be verified
+against the original audio/video and market data before any trading use.
 """
 
 from __future__ import annotations
@@ -15,10 +10,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
-# Common ASR mishearings -> canonical trading terms
 TERMINOLOGY_CORRECTIONS: dict[str, str] = {
     r"\b(?:b\.?\s*o\.?\s*s\.?|bee oh ess|boss break)\b": "BOS",
-    r"\b(?:i[\s\-]?b\.?\s*o\.?\s*s\.?|eye boss|internal boss)\b": "i-BOS",
+    r"\b(?:i[\s-]?b\.?\s*o\.?\s*s\.?|eye boss|internal boss)\b": "i-BOS",
     r"\b(?:m\.?\s*s\.?\s*s\.?|em ess ess|market structure shift)\b": "MSS",
     r"\b(?:c\.?\s*h\.?\s*o\.?\s*c\.?\s*h\.?|chock|chalk|change of character)\b": "CHoCH",
     r"\b(?:f\.?\s*v\.?\s*g\.?|ef vee gee|fair value gap)\b": "FVG",
@@ -27,10 +21,16 @@ TERMINOLOGY_CORRECTIONS: dict[str, str] = {
     r"\b(?:i\.?\s*d\.?\s*m\.?|inducement)\b": "IDM",
     r"\b(?:s\.?\s*l\.?|stop loss|stoploss)\b": "SL",
     r"\b(?:t\.?\s*p\.?|take profit|target price)\b": "TP",
-    r"\b(?:xau\s*usd|gold usd|xau/usd)\b": "XAUUSD",
+    r"\b(?:xau\s*usd|gold usd|xau/usd|sona)\b": "XAUUSD",
     r"\b(?:eur\s*usd|euro usd|eur/usd)\b": "EURUSD",
     r"\b(?:btc\s*usd|bitcoin usd|btc/usd)\b": "BTCUSD",
-    r"\b(?:us\s*oil|wti oil)\b": "USOIL",
+    r"\b(?:us\s*oil|wti oil|crude oil)\b": "USOIL",
+    r"(?<!\S)(?:स्टॉप\s*लॉस|स्टॉपलॉस)(?!\S)": "SL",
+    r"(?<!\S)(?:टेक\s*प्रॉफिट|टारगेट)(?!\S)": "TP",
+    r"(?<!\S)सोना(?!\S)": "XAUUSD",
+    r"(?<!\S)(?:স্টপ\s*লস|স্টপলস)(?!\S)": "SL",
+    r"(?<!\S)(?:টেক\s*প্রফিট|টার্গেট)(?!\S)": "TP",
+    r"(?<!\S)সোনা(?!\S)": "XAUUSD",
 }
 
 TIMEFRAME_PATTERNS: list[tuple[str, str]] = [
@@ -41,19 +41,28 @@ TIMEFRAME_PATTERNS: list[tuple[str, str]] = [
 ]
 
 SETUP_KEYWORDS: list[str] = [
-    "i-BOS",
-    "BOS",
-    "MSS",
-    "CHoCH",
-    "IFVG",
-    "FVG",
-    "OB",
-    "IDM",
-    "liquidity sweep",
-    "breakout",
-    "resistance",
-    "support",
+    "liquidity sweep", "resistance", "breakout", "support",
+    "i-BOS", "CHoCH", "IFVG", "BOS", "MSS", "FVG", "OB", "IDM",
 ]
+
+_NEGATION_ACTION_PATTERN = re.compile(
+    r"(?:\b(?:don't|do not|never|avoid|no|mat)\s+(?:buy|sell|long|short|enter)\b"
+    r"|\b(?:nahi|nahin)\s+(?:kharid|khareed|bech|buy|sell)\b"
+    r"|(?<!\S)(?:কিনবেন\s*না|কিনো\s*না|বাই\s*করো\s*না|সেল\s*করো\s*না)(?!\S))",
+    re.IGNORECASE,
+)
+_CONDITIONAL_PATTERN = re.compile(
+    r"\b(?:if|agar|when|once|unless|jab)\b|(?<!\S)(?:যদি|যখন)(?!\S)",
+    re.IGNORECASE,
+)
+_BEHAVIOR_PATTERNS: dict[str, str] = {
+    "fomo": r"\b(?:fomo|missed the move|chasing|jaldi entry|chhut gaya)\b",
+    "revenge_trading": r"\b(?:revenge|recover loss|wapas lena|loss cover)\b",
+    "patience_discipline": r"\b(?:wait for confirmation|patience|intezaar|sabar|follow rule|discipline)\b|(?<!\S)অপেক্ষা(?!\S)",
+    "loss_reflection": r"\b(?:my mistake|wrong entry|galti|nuksan|bad trade|should have waited)\b|(?<!\S)(?:লোকসান|ভুল)(?!\S)",
+    "fear_hesitation": r"\b(?:scared|fear|hesitat|dar lag)\b|(?<!\S)ভয়(?!\S)",
+    "overtrading": r"\b(?:overtrad|too many trades|bar bar trade)\b|(?<!\S)বারবার\s*ট্রেড(?!\S)",
+}
 
 
 @dataclass(frozen=True)
@@ -76,64 +85,92 @@ class StructuredTradeRule:
     stop_loss: float | None
     take_profit: float | None
     flags: list[str] = field(default_factory=list)
+    condition_type: Literal["direct", "conditional", "negated"] = "direct"
+    behavior_cues: list[str] = field(default_factory=list)
 
 
 def normalize_transcript_text(text: str) -> str:
-    """Normalize ASR transcript text with canonical trading terms and timeframes."""
+    """Normalize common ASR variants without changing the source transcript."""
     cleaned = " ".join(text.strip().split())
-
     for pattern, replacement in TERMINOLOGY_CORRECTIONS.items():
         cleaned = re.sub(pattern, replacement, cleaned, flags=re.IGNORECASE)
-
     for pattern, replacement in TIMEFRAME_PATTERNS:
         cleaned = re.sub(pattern, replacement, cleaned, flags=re.IGNORECASE)
-
     return cleaned
 
 
-def _extract_action(text: str) -> Literal["BUY", "SELL", "WAIT", "EXIT", "UNKNOWN"]:
-    lower = text.lower()
-    if re.search(r"\b(exit|close trade|close position|বের হয়ে)\b", lower):
-        return "EXIT"
-    if re.search(r"\b(wait|hold|অপেক্ষা|no trade)\b", lower) and not re.search(
-        r"\b(buy|sell|long|short)\b", lower
+def _extract_action(
+    text: str,
+) -> tuple[Literal["BUY", "SELL", "WAIT", "EXIT", "UNKNOWN"], Literal["direct", "conditional", "negated"]]:
+    lower = text.casefold()
+    if _NEGATION_ACTION_PATTERN.search(lower):
+        return "WAIT", "negated"
+    condition_type: Literal["direct", "conditional", "negated"] = (
+        "conditional" if _CONDITIONAL_PATTERN.search(lower) else "direct"
+    )
+    if re.search(r"\b(?:exit|close trade|close position|nikal jao)\b|(?<!\S)(?:বের\s*হও|বের\s*হয়ে\s*যাও)(?!\S)", lower):
+        return "EXIT", condition_type
+    if re.search(r"\b(?:wait|hold|no trade|intezaar)\b|(?<!\S)(?:অপেক্ষা|থাকো)(?!\S)", lower) and not re.search(
+        r"\b(?:buy|sell|long|short|kharid|bech)\b|(?<!\S)(?:বাই|সেল)(?!\S)", lower
     ):
-        return "WAIT"
-    if re.search(r"\b(buy|long|বাই)\b", lower):
-        return "BUY"
-    if re.search(r"\b(sell|short|সেল)\b", lower):
-        return "SELL"
-    return "UNKNOWN"
+        return "WAIT", condition_type
+    if re.search(r"\b(?:buy|long|kharid|khareed)\b|(?<!\S)(?:বাই|खरीद)(?!\S)", lower):
+        return "BUY", condition_type
+    if re.search(r"\b(?:sell|short|bech)\b|(?<!\S)(?:সেল|बेच)(?!\S)", lower):
+        return "SELL", condition_type
+    return "UNKNOWN", condition_type
 
 
 def _extract_price_after_keyword(text: str, keywords: tuple[str, ...]) -> float | None:
     joined = "|".join(re.escape(k) for k in keywords)
     match = re.search(
-        rf"(?:{joined})\s*(?:at|around|near|above|below|is|:|=)?\s*(\d+(?:\.\d+)?)",
+        rf"(?:{joined})\s*(?:at|around|near|above|below|is|:|=)?\s*(\d[\d,]*(?:\.\d+)?)(?!\s*(?:%|m\b|h\b|am\b|pm\b))",
         text,
         flags=re.IGNORECASE,
     )
-    if match:
-        return float(match.group(1))
-    return None
+    if not match:
+        return None
+    try:
+        return float(match.group(1).replace(",", ""))
+    except ValueError:
+        return None
 
 
-def extract_trade_rule(segment: TranscriptSegment) -> StructuredTradeRule:
-    """Convert a raw transcript segment into a structured, verifiable trading rule."""
-    norm = normalize_transcript_text(segment.text)
+def _extract_setups(norm: str) -> list[str]:
+    masked = norm
+    found: list[str] = []
+    for keyword in sorted(SETUP_KEYWORDS, key=len, reverse=True):
+        pattern = re.compile(rf"(?<!\w){re.escape(keyword)}(?!\w)", re.IGNORECASE)
+        if pattern.search(masked):
+            found.append(keyword)
+            masked = pattern.sub(" ", masked)
+    return found
 
-    symbol_match = re.search(r"\b(XAUUSD|EURUSD|BTCUSD|USOIL|GBPUSD|USDJPY)\b", norm)
-    symbol = symbol_match.group(1) if symbol_match else None
 
-    tf_match = re.search(r"\b(\d+[mh]|1D|1W)\b", norm)
-    timeframe = tf_match.group(1) if tf_match else None
-
-    action = _extract_action(norm)
-    setups = [
-        kw for kw in SETUP_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", norm, flags=re.IGNORECASE)
+def _extract_behavior_cues(norm: str) -> list[str]:
+    return [
+        cue for cue, pattern in _BEHAVIOR_PATTERNS.items()
+        if re.search(pattern, norm, flags=re.IGNORECASE)
     ]
 
-    entry_price = _extract_price_after_keyword(norm, ("entry", "break", "above", "below", "at"))
+
+def extract_trade_rule(
+    segment: TranscriptSegment,
+    *,
+    inherited_symbol: str | None = None,
+    inherited_timeframe: str | None = None,
+) -> StructuredTradeRule:
+    """Extract a tentative rule; inherited context is bounded by process_transcript."""
+    norm = normalize_transcript_text(segment.text)
+    symbol_match = re.search(r"\b(XAUUSD|EURUSD|BTCUSD|USOIL|GBPUSD|USDJPY)\b", norm, re.IGNORECASE)
+    symbol = symbol_match.group(1).upper() if symbol_match else inherited_symbol
+    tf_match = re.search(r"\b(\d+[mh]|1D|1W)\b", norm, re.IGNORECASE)
+    timeframe = tf_match.group(1) if tf_match else inherited_timeframe
+
+    action, condition_type = _extract_action(norm)
+    setups = _extract_setups(norm)
+    behavior_cues = _extract_behavior_cues(norm)
+    entry_price = _extract_price_after_keyword(norm, ("entry", "entry price"))
     stop_loss = _extract_price_after_keyword(norm, ("SL", "stop loss"))
     take_profit = _extract_price_after_keyword(norm, ("TP", "take profit", "target"))
 
@@ -145,6 +182,8 @@ def extract_trade_rule(segment: TranscriptSegment) -> StructuredTradeRule:
             flags.append("missing_entry_price")
     if symbol is None:
         flags.append("missing_symbol")
+    if condition_type == "conditional":
+        flags.append("conditional_rule_requires_trigger_verification")
 
     return StructuredTradeRule(
         start_sec=segment.start_sec,
@@ -158,9 +197,38 @@ def extract_trade_rule(segment: TranscriptSegment) -> StructuredTradeRule:
         stop_loss=stop_loss,
         take_profit=take_profit,
         flags=flags,
+        condition_type=condition_type,
+        behavior_cues=behavior_cues,
     )
 
 
-def process_transcript(segments: list[TranscriptSegment]) -> list[StructuredTradeRule]:
-    """Process a list of transcript segments into structured trading rules."""
-    return [extract_trade_rule(seg) for seg in segments]
+def process_transcript(
+    segments: list[TranscriptSegment],
+    *,
+    context_carry_seconds: float = 25.0,
+) -> list[StructuredTradeRule]:
+    """Process segments in source order; carry symbol/timeframe only across short gaps."""
+    if context_carry_seconds < 0:
+        raise ValueError("context_carry_seconds must be non-negative.")
+    rules: list[StructuredTradeRule] = []
+    last_symbol: str | None = None
+    last_timeframe: str | None = None
+    last_end_sec: float | None = None
+
+    for segment in segments:
+        can_inherit = (
+            last_end_sec is not None
+            and 0 <= segment.start_sec - last_end_sec <= context_carry_seconds
+        )
+        rule = extract_trade_rule(
+            segment,
+            inherited_symbol=last_symbol if can_inherit else None,
+            inherited_timeframe=last_timeframe if can_inherit else None,
+        )
+        rules.append(rule)
+        if rule.symbol is not None:
+            last_symbol = rule.symbol
+        if rule.timeframe is not None:
+            last_timeframe = rule.timeframe
+        last_end_sec = segment.end_sec
+    return rules

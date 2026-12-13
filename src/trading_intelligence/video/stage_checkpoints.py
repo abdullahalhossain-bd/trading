@@ -166,6 +166,24 @@ def begin_stage(
     return True, {}
 
 
+def get_stage_artifact_records(
+    session: Session,
+    job_id: int,
+    stage_name: str,
+) -> list[dict[str, Any]]:
+    """Return a copy of a completed stage's manifest after begin_stage verified it."""
+    stage = session.scalar(
+        select(VideoProcessingStage).where(
+            VideoProcessingStage.job_id == job_id,
+            VideoProcessingStage.stage_name == stage_name,
+        )
+    )
+    if stage is None or stage.status != "completed":
+        return []
+    records = stage.output_artifacts or []
+    return [dict(record) for record in records if isinstance(record, dict)]
+
+
 def complete_stage(
     session: Session,
     job_id: int,

@@ -58,6 +58,7 @@ from trading_intelligence.video.stage_checkpoints import (
     complete_stage,
     fail_stage,
     fingerprint_for,
+    get_stage_artifact_records,
     write_json_atomic,
 )
 from trading_intelligence.video.storage import VideoIntegrityError, VideoStorage
@@ -403,6 +404,7 @@ def _process_multimodal_chunk(
     frame_dir: Any,
     fps: float,
     job_id: int | None = None,
+    frame_artifact_records: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     factory = get_session_factory()
     storage_root = VideoStorage().root
@@ -410,7 +412,11 @@ def _process_multimodal_chunk(
     stage_fingerprint = None
     if job_id is not None:
         frame_artifact_fingerprint = _frame_range_fingerprint(
-            storage_root, frame_dir, start_frame, end_frame
+            storage_root,
+            frame_dir,
+            start_frame,
+            end_frame,
+            artifact_records=frame_artifact_records,
         )
         with factory() as session:
             video = session.get(Video, video_id)
@@ -986,15 +992,35 @@ def _frame_range_fingerprint(
     frame_dir: Any,
     start_frame: int,
     end_frame: int,
+    artifact_records: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Fingerprint the exact frame bytes consumed by one resumable chunk."""
+    """Fingerprint exact chunk frames, reusing a previously verified manifest."""
     if start_frame < 1 or end_frame < start_frame:
         raise ValueError("Invalid frame range for multimodal fingerprint.")
-    frame_paths = [
-        frame_dir / f"frame_{frame_index:06d}.jpg"
-        for frame_index in range(start_frame, end_frame + 1)
-    ]
-    records = collect_artifact_records(storage_root, frame_paths)
+    if artifact_records is None:
+        frame_paths = [
+            frame_dir / f"frame_{frame_index:06d}.jpg"
+            for frame_index in range(start_frame, end_frame + 1)
+        ]
+        records = collect_artifact_records(storage_root, frame_paths)
+    else:
+        root = storage_root.resolve()
+        relative_dir = frame_dir.resolve().relative_to(root).as_posix()
+        records_by_path = {
+            str(record.get("path")): record
+            for record in artifact_records
+            if isinstance(record, dict)
+        }
+        expected_paths = [
+            f"{relative_dir}/frame_{frame_index:06d}.jpg"
+            for frame_index in range(start_frame, end_frame + 1)
+        ]
+        try:
+            records = [dict(records_by_path[path]) for path in expected_paths]
+        except KeyError as exc:
+            raise FileNotFoundError(
+                f"Frame artifact is missing from the verified manifest: {exc.args[0]}"
+            ) from exc
     return fingerprint_for("multimodal-frame-inputs", {"artifacts": records})
 
 
@@ -1019,6 +1045,7 @@ def _run_multimodal_chunks(
     fps: float,
     job_id: int | None = None,
     worker_limit: int | None = None,
+    frame_artifact_records: list[dict[str, Any]] | None = None,
 ) -> list[dict]:
     settings = get_settings()
     chunks = _build_chunk_ranges(frame_count, fps, settings.speech_chunk_seconds)
@@ -1096,6 +1123,7 @@ def _run_multimodal_chunks(
                 frame_dir,
                 fps,
                 job_id,
+                frame_artifact_records,
             ): index
             for index, start, end in chunks
         }
@@ -1173,11 +1201,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
         artifact_paths: list[Any],
         result_json: dict[str, Any] | None = None,
         stage_status: str = "completed",
-    ) -> None:
+    ) -> list[dict[str, Any]]:
         if job_id is None:
-            return
+            return []
         with factory() as stage_session:
-            complete_stage(
+            stage = complete_stage(
                 stage_session,
                 job_id,
                 stage_name,
@@ -1187,6 +1215,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 result_json=result_json,
                 status=stage_status,
             )
+            return [dict(record) for record in stage.output_artifacts or []]
 
     try:
         with factory() as session:
@@ -1249,6 +1278,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 "sampling_plan": sampling_plan,
             },
         )
+        frame_artifact_records: list[dict[str, Any]] = []
         if should_execute:
             storage.ensure_available_space()
             with factory() as session:
@@ -1266,7 +1296,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 ).resolve()
             if not frame_dir.is_dir():
                 raise ValueError("Frame extraction did not create its output directory.")
-            finish_stage(
+            frame_artifact_records = finish_stage(
                 "extract_frames",
                 stage_fingerprint,
                 [frame_dir],
@@ -1276,6 +1306,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     "fps": (extraction or {}).get("fps"),
                 },
             )
+        elif job_id is not None:
+            # begin_stage() has just verified every artifact hash. Reuse that
+            # verified manifest instead of hashing the full frame directory again.
+            with factory() as stage_session:
+                frame_artifact_records = get_stage_artifact_records(
+                    stage_session, job_id, "extract_frames"
+                )
+            if not frame_artifact_records:
+                raise ValueError("Verified frame checkpoint has no artifact manifest.")
         completed.append("extract_frames")
 
         settings = get_settings()
@@ -1291,10 +1330,15 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             frame_dir = (storage.root / str(extraction.get("output_dir") or "")).resolve()
             if not frame_count or not frame_dir.is_dir():
                 raise ValueError("Frame extraction produced no usable frames.")
-            frame_records = collect_artifact_records(storage.root, [frame_dir])
+            if job_id is None:
+                # Manual pipeline runs have no durable stage checkpoint to supply
+                # a manifest, so collect their frame hashes once here.
+                frame_artifact_records = collect_artifact_records(storage.root, [frame_dir])
+            elif not frame_artifact_records:
+                raise ValueError("Frame extraction has no verified artifact manifest.")
             frame_fingerprint = fingerprint_for(
                 "frame-artifacts",
-                {"artifacts": frame_records},
+                {"artifacts": frame_artifact_records},
             )
             zone_symbol, zone_timeframe, zone_scale_signature = _zone_memory_context(video_id)
             _progress(session, video_id, "processing", "parallel_analysis_streams", completed)
@@ -1374,6 +1418,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 fps,
                 job_id=job_id,
                 worker_limit=1,
+                frame_artifact_records=frame_artifact_records,
             )
 
         with ThreadPoolExecutor(max_workers=2) as stream_pool:

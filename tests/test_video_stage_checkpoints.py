@@ -7,12 +7,16 @@ from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoEvent, VideoSource
 from trading_intelligence.database.models.video_processing_stage import VideoProcessingStage
 from trading_intelligence.video.job_queue import enqueue_video_processing
-from trading_intelligence.video.pipeline import _upsert_video_event
+from trading_intelligence.video.pipeline import (
+    _frame_range_fingerprint,
+    _upsert_video_event,
+)
 from trading_intelligence.video.stage_checkpoints import (
     begin_stage,
     collect_artifact_records,
     complete_stage,
     fingerprint_for,
+    get_stage_artifact_records,
     write_json_atomic,
 )
 
@@ -76,6 +80,8 @@ def test_stage_checkpoint_reuses_only_matching_fingerprint_and_verified_artifact
                 [artifact],
                 result_json={"frame_count": 1},
             )
+            manifest = get_stage_artifact_records(session, job_id, "extract_frames")
+            assert manifest == collect_artifact_records(storage, [artifact])
 
         with Session(engine) as session:
             should_execute, previous = begin_stage(
@@ -207,3 +213,44 @@ def test_video_event_upsert_is_idempotent_for_same_key():
             assert events[0].payload == {"text": "updated"}
     finally:
         engine.dispose()
+
+
+def test_frame_range_fingerprint_reuses_verified_manifest_without_rehashing(tmp_path, monkeypatch):
+    storage = tmp_path / "storage"
+    frame_dir = storage / "processed" / "video_1" / "frames"
+    frame_dir.mkdir(parents=True)
+    for index in range(1, 4):
+        (frame_dir / f"frame_{index:06d}.jpg").write_bytes(f"frame-{index}".encode())
+
+    manifest = collect_artifact_records(storage, [frame_dir])
+    expected = _frame_range_fingerprint(storage, frame_dir, 1, 3)
+
+    def fail_if_rehashed(*_args, **_kwargs):
+        raise AssertionError("A verified frame manifest should avoid another disk hash pass.")
+
+    monkeypatch.setattr(
+        "trading_intelligence.video.pipeline.collect_artifact_records",
+        fail_if_rehashed,
+    )
+    actual = _frame_range_fingerprint(storage, frame_dir, 1, 3, artifact_records=manifest)
+    assert actual == expected
+
+
+def test_frame_range_fingerprint_rejects_incomplete_manifest(tmp_path):
+    storage = tmp_path / "storage"
+    frame_dir = storage / "frames"
+    frame_dir.mkdir(parents=True)
+    (frame_dir / "frame_000001.jpg").write_bytes(b"one")
+
+    try:
+        _frame_range_fingerprint(
+            storage,
+            frame_dir,
+            1,
+            1,
+            artifact_records=[],
+        )
+    except FileNotFoundError as exc:
+        assert "verified manifest" in str(exc)
+    else:
+        raise AssertionError("Expected an incomplete frame manifest to be rejected.")

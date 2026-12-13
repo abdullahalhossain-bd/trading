@@ -13,6 +13,8 @@ from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sqlalchemy import select
+
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
@@ -79,8 +81,6 @@ def run_once(
     download_function: Callable | None = None,
 ) -> bool:
     """Claim and execute one download job; return False when no job is ready."""
-    from sqlalchemy import select
-
     settings = get_settings()
     session_factory = get_session_factory()
     with session_factory() as session:
@@ -201,6 +201,7 @@ def run_once(
                 video_id = video.id
                 processing_job_id = processing_job.id
 
+            stored_sha256 = stored.sha256
             stored = None
             with session_factory() as session:
                 completed = complete_youtube_download(
@@ -211,7 +212,7 @@ def run_once(
                     result_json={
                         "video_id": video_id,
                         "processing_job_id": processing_job_id,
-                        "sha256": metadata.get("sha256"),
+                        "sha256": stored_sha256,
                     },
                 )
             if not completed:

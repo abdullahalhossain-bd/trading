@@ -44,7 +44,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_youtube_download_jobs_status_lease", table_name="youtube_download_jobs")
-    op.drop_index(
-        "ix_youtube_download_jobs_status_available", table_name="youtube_download_jobs"
-    )
+    op.drop_index("ix_youtube_download_jobs_status_available", table_name="youtube_download_jobs")
     op.drop_table("youtube_download_jobs")

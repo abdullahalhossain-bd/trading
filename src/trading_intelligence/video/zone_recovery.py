@@ -77,6 +77,10 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
             continue
         chunk_index = int(document.get("chunk_index", 0))
         changed = False
+        chunk_retry_succeeded = 0
+        chunk_retry_failed = 0
+        chunk_retry_deferred = 0
+        chunk_retry_reused = 0
         zone_events: list[VideoEvent] = []
 
         for frame in frames:
@@ -123,6 +127,14 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
             frame["ai_recovery_attempts"] = int(frame.get("ai_recovery_attempts", 0)) + 1
             total_retried += 1
             changed = True
+            if frame.get("ai_status") == "sent_and_completed":
+                chunk_retry_succeeded += 1
+            elif frame.get("ai_status") == "reused_from_memory":
+                chunk_retry_reused += 1
+            elif frame.get("ai_status") == "sent_but_failed":
+                chunk_retry_failed += 1
+            elif frame.get("ai_status") == "deferred":
+                chunk_retry_deferred += 1
 
             timestamp_ms = int(frame.get("timestamp_ms") or 0)
             for zone_index, zone in enumerate(frame.get("zones", [])):
@@ -199,10 +211,10 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
         document["summary"] = summary
         write_json_atomic(chunk_path, document)
 
-        total_succeeded += ai_completed + ai_reused
-        total_failed += ai_failed
-        total_deferred += ai_deferred
-        total_reused += ai_reused
+        total_succeeded += chunk_retry_succeeded
+        total_failed += chunk_retry_failed
+        total_deferred += chunk_retry_deferred
+        total_reused += chunk_retry_reused
         chunk_status = "partial" if ai_failed or ai_deferred else "completed"
         _persist_chunk_state(
             video_id,

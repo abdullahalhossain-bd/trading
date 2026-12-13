@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from trading_intelligence.core.settings import get_settings
-from trading_intelligence.database.models.video import VideoEvent
+from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
 from trading_intelligence.video.pipeline import (
     _persist_chunk_state,
@@ -216,17 +216,23 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
         total_deferred += chunk_retry_deferred
         total_reused += chunk_retry_reused
         chunk_status = "partial" if ai_failed or ai_deferred else "completed"
+        factory = get_session_factory()
+        with factory() as session:
+            video = session.get(Video, video_id)
+            automatic = dict((video.metadata_json or {}).get("automatic_processing") or {}) if video else {}
+            progress = dict(automatic.get("chunk_progress") or {})
+            previous_state = dict(progress.get(str(chunk_index)) or {})
         _persist_chunk_state(
             video_id,
             chunk_index,
             total_chunks,
             {
+                **previous_state,
                 "status": chunk_status,
                 "start_frame": document.get("start_frame"),
                 "end_frame": document.get("end_frame"),
                 "zone_analysis": summary,
                 "zone_analysis_path": chunk_path.relative_to(storage.root).as_posix(),
-                "errors": [],
             },
         )
 
@@ -241,8 +247,6 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
     }
     factory = get_session_factory()
     with factory() as session:
-        from trading_intelligence.database.models.video import Video
-
         video = session.get(Video, video_id)
         if video is not None:
             metadata = dict(video.metadata_json or {})

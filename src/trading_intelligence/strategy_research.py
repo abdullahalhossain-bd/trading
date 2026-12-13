@@ -199,3 +199,34 @@ def extract_strategy_hypotheses(
             "Unverified chart-derived OHLC must not be promoted to validated strategy evidence.",
         ],
     }
+
+
+def compile_profile_to_backtest_rule(profile: Any, base_rule: dict[str, Any]) -> dict[str, Any]:
+    """Compile a persisted TraderBehaviorProfile/dict into research guardrails."""
+    from trading_intelligence.learning.trader_behavior_profile import TraderBehaviorProfile
+
+    if isinstance(profile, dict):
+        profile = TraderBehaviorProfile.from_dict(profile)
+    if not isinstance(profile, TraderBehaviorProfile):
+        raise TypeError("profile must be TraderBehaviorProfile or its serialized dictionary.")
+    compiled = dict(base_rule)
+    if profile.dominant_sessions:
+        compiled["allowed_sessions"] = list(profile.dominant_sessions)
+    if profile.dominant_styles:
+        compiled["preferred_setup_styles"] = list(profile.dominant_styles)
+    modifiers = profile.risk_modifiers or {}
+    compiled["behavioral_guardrails"] = {
+        "post_loss_cooldown_candles": modifiers.get("post_loss_cooldown_candles", 0),
+        "max_consecutive_losses_per_session": modifiers.get("max_consecutive_losses_per_session"),
+        "require_candle_close_confirmation": modifiers.get("require_candle_close_confirmation", False),
+    }
+    compiled["behavior_profile_snapshot"] = {
+        "trader_id": profile.trader_id,
+        "video_count": len(profile.video_ids),
+        "video_ids": list(profile.video_ids),
+        "cue_counts": dict(profile.cue_counts),
+        "cue_weights": dict(profile.cue_weights),
+        "dominant_sessions": list(profile.dominant_sessions),
+        "dominant_styles": list(profile.dominant_styles),
+    }
+    return compiled

@@ -7,6 +7,7 @@ cv2 = pytest.importorskip("cv2")
 
 from trading_intelligence.video.candle_geometry import (  # noqa: E402
     CandleGeometryError,
+    _sample_local_background_bgr,
     classify_candle_direction_theme_agnostic,
     extract_candle_geometry,
 )
@@ -176,3 +177,19 @@ def test_theme_agnostic_direction_classifier_preserves_other_colors_as_unknown()
     blue_body = np.full((8, 6, 3), (220, 100, 25), dtype=np.uint8)
     assert classify_candle_direction_theme_agnostic(blue_body, (245, 245, 245)) == 0
     assert classify_candle_direction_theme_agnostic(np.empty((0, 0, 3)), (245, 245, 245)) == 0
+
+
+
+def test_local_background_sampling_tracks_gray_risk_reward_overlay() -> None:
+    image = np.full((40, 60, 3), 245, dtype=np.uint8)
+    # Simulate a gray RR overlay behind the candle and white chart outside it.
+    image[10:30, 10:50] = (175, 175, 175)
+    image[14:26, 27:33] = (45, 45, 45)
+
+    local_bg = _sample_local_background_bgr(
+        image, 27, 32, 14, 25, sample_width=8, fallback_bgr=(245, 245, 245)
+    )
+    assert local_bg == (175, 175, 175)
+    assert classify_candle_direction_theme_agnostic(
+        image[14:26, 27:33], local_bg
+    ) == -1

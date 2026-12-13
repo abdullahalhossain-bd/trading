@@ -205,7 +205,8 @@ def run_full_video_learning_pipeline(
         "pipeline_status": "research_completed_needs_review",
         "deferred_stages": [
             "OHLC backtesting and walk-forward validation: separate research stage",
-            "Closed-loop rule promotion: requires validated out-of-sample evidence and human approval",
+            "Closed-loop rule promotion requires validated out-of-sample evidence "
+            "and human approval",
         ],
         "safety": {
             "live_execution_enabled": False,

@@ -31,6 +31,47 @@ def _load_cv2() -> Any:
     return cv2
 
 
+
+def classify_candle_direction_theme_agnostic(
+    body_bgr_patch: np.ndarray,
+    chart_bg_bgr: tuple[int, int, int],
+) -> int:
+    """Return +1 bullish, -1 bearish, or 0 when body direction is ambiguous."""
+    if not isinstance(body_bgr_patch, np.ndarray) or body_bgr_patch.size == 0:
+        return 0
+    if body_bgr_patch.ndim != 3 or body_bgr_patch.shape[2] != 3:
+        return 0
+    if len(chart_bg_bgr) != 3:
+        return 0
+
+    mean_bgr = np.mean(body_bgr_patch.reshape(-1, 3), axis=0)
+    b, g, r = (float(value) for value in mean_bgr)
+    bg_b, bg_g, bg_r = (float(value) for value in chart_bg_bgr)
+
+    # Recognize clearly dominant green/red bodies; leave blue/yellow/etc. unknown.
+    if g - r > 18 and g > b + 5:
+        return 1
+    if r - g > 18 and r > b + 5:
+        return -1
+
+    bg_luma = 0.114 * bg_b + 0.587 * bg_g + 0.299 * bg_r
+    body_luma = 0.114 * b + 0.587 * g + 0.299 * r
+    contrast = bg_luma - body_luma
+
+    # Require visible contrast so hollow outlines and near-background pixels abstain.
+    if bg_luma > 128:
+        if contrast >= 55:
+            return -1
+        if 8 <= contrast < 55:
+            return 1
+    else:
+        if -contrast >= 55:
+            return 1
+        if -contrast <= -55:
+            return -1
+    return 0
+
+
 def extract_candle_geometry(
     image_path: str,
     *,
@@ -170,17 +211,25 @@ def extract_candle_geometry(
         luminance_direction = "unknown_color"
         body_luminance = None
         background_luminance = background_level
-        if body_detected and not hues.size:
+        if body_detected:
+            body_patch = crop[body_top:body_bottom + 1, left:right + 1]
             body_region = gray[body_top:body_bottom + 1, left:right + 1]
             if body_region.size:
                 body_luminance = float(np.median(body_region))
-                delta = background_luminance - body_luminance
-                if delta >= 28:
-                    luminance_direction = "bearish_monochrome_candidate"
-                elif 5 <= delta < 28:
-                    # Light-gray filled bodies on a white chart are distinct
-                    # from the background but intentionally lower contrast.
-                    luminance_direction = "bullish_monochrome_candidate"
+                direction_value = classify_candle_direction_theme_agnostic(
+                    body_patch,
+                    (background_level, background_level, background_level),
+                )
+                if direction_value == -1:
+                    luminance_direction = (
+                        "bearish_monochrome_candidate" if not hues.size
+                        else "bearish_color_candidate"
+                    )
+                elif direction_value == 1:
+                    luminance_direction = (
+                        "bullish_monochrome_candidate" if not hues.size
+                        else "bullish_color_candidate"
+                    )
 
         confidence = 0.55 if body_detected else 0.30
         if luminance_direction != "unknown_color":
@@ -212,7 +261,7 @@ def extract_candle_geometry(
 
     candidates.sort(key=lambda item: item["x_center"])
     return {
-        "detector": "opencv_hsv_otsu_luminance_column_geometry_v3",
+        "detector": "opencv_hsv_otsu_theme_agnostic_luminance_column_geometry_v4",
         "source_image": Path(image_path).name,
         "image_width": image_width,
         "image_height": image_height,

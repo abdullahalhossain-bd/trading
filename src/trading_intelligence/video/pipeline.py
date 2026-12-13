@@ -758,7 +758,7 @@ def _process_multimodal_chunk(
     lines_sent_to_ai = 0
     lines_not_sent_to_ai = 0
     zone_events: list[VideoEvent] = []
-    prev_chart_sig: str | None = None
+    prev_chart_sig: Any = None
     cached_zone_result: dict[str, Any] | None = None
     for frame_index in chunk_frame_indices:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
@@ -986,6 +986,9 @@ def _process_multimodal_chunk(
         "ai_frames_not_sent": zone_ai_not_sent,
         "ai_frames_reused_from_memory": sum(
             item.get("ai_status") == "reused_from_memory" for item in zone_frames
+        ),
+        "ai_frames_reused_from_chart_state": sum(
+            item.get("ai_status") == "reused_from_chart_state" for item in zone_frames
         ),
         "zone_memory_symbol": zone_symbol or None,
         "zone_memory_timeframe": zone_timeframe or None,

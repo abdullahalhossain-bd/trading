@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 
+from trading_intelligence.behavioral_guardrails import compare_raw_vs_guardrailed_backtest
 from trading_intelligence.core.settings import get_settings
 from trading_intelligence.database.models.video import Video, VideoEvent
 from trading_intelligence.database.session import get_session_factory
@@ -25,17 +26,17 @@ from trading_intelligence.learning.auto_self_learning import (
     run_auto_self_learning_step,
 )
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
-from trading_intelligence.behavioral_guardrails import compare_raw_vs_guardrailed_backtest
-from trading_intelligence.strategy_research import compile_profile_to_backtest_rule
 from trading_intelligence.research_backtest import (
     evaluate_cost_sensitivity,
     run_ohlc_research_backtest,
     walk_forward_research_evaluation,
 )
+from trading_intelligence.strategy_research import compile_profile_to_backtest_rule
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
-from trading_intelligence.video.frame_evidence_review import review_frame_evidence
+from trading_intelligence.video.exness_clock_matcher import find_matching_exness_timestamp
 from trading_intelligence.video.frame_dedup import select_chart_keyframes
+from trading_intelligence.video.frame_evidence_review import review_frame_evidence
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
@@ -45,7 +46,6 @@ from trading_intelligence.video.market_clock_calibration import (
     enrich_observation_ledger_with_market_clock,
 )
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
-from trading_intelligence.video.exness_clock_matcher import find_matching_exness_timestamp
 from trading_intelligence.video.observation_ledger import build_observation_ledger
 from trading_intelligence.video.price_axis_calibration import map_normalized_y_to_price
 from trading_intelligence.video.qwen_transcript_intelligence import (

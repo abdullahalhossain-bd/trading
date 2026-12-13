@@ -12,7 +12,6 @@ from typing import Any
 
 import httpx
 
-
 TRANSCRIPT_FIX_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:i\s*[-]?\s*boss|eye\s*bos|i\s*bus)\b", re.I), "i-bos"),
     (re.compile(r"\b(?:m\.?\s*m\.?\s*s\.?\s*s|minor\s*m\s*s\s*s)\b", re.I), "M. MSS"),
@@ -21,7 +20,10 @@ TRANSCRIPT_FIX_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:f\s*v\s*g|fbg|fair\s*value\s*gap)\b", re.I), "FVG"),
     (re.compile(r"\b(?:i\s*f\s*v\s*g|inverse\s*fvg)\b", re.I), "iFVG"),
     (re.compile(r"\b(?:induce\s*mint|in\s*dues\s*ment|inducment)\b", re.I), "inducement"),
-    (re.compile(r"\b(?:be\s*side\s*liquidity|by\s*side\s*liquidity)\b", re.I), "buy side liquidity"),
+    (
+        re.compile(r"\b(?:be\s*side\s*liquidity|by\s*side\s*liquidity)\b", re.I),
+        "buy side liquidity",
+    ),
     (re.compile(r"\b(?:cell\s*side\s*liquidity)\b", re.I), "sell side liquidity"),
     (re.compile(r"\b(?:ex\s*au\s*usd|xau\s*u\s*s\s*d|gold\s*usd)\b", re.I), "XAUUSD"),
     (re.compile(r"\b(?:o\s*t\s*e)\b", re.I), "OTE"),

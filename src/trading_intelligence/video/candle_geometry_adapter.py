@@ -5,8 +5,9 @@ broker candles. Unknown candle direction and unresolved bodies are rejected.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from math import isfinite
-from typing import Any, Iterable
+from typing import Any
 
 
 def geometry_to_candle_shapes(
@@ -29,7 +30,7 @@ def geometry_to_candle_shapes(
 
     shapes: list[dict[str, Any]] = []
     previous_x: float | None = None
-    for index, item in enumerate(detected_candles):
+    for item in detected_candles:
         if not isinstance(item, dict):
             continue
 

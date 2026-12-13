@@ -218,7 +218,10 @@ def compile_profile_to_backtest_rule(profile: Any, base_rule: dict[str, Any]) ->
     compiled["behavioral_guardrails"] = {
         "post_loss_cooldown_candles": modifiers.get("post_loss_cooldown_candles", 0),
         "max_consecutive_losses_per_session": modifiers.get("max_consecutive_losses_per_session"),
-        "require_candle_close_confirmation": modifiers.get("require_candle_close_confirmation", False),
+        "require_candle_close_confirmation": modifiers.get(
+            "require_candle_close_confirmation",
+            False,
+        ),
     }
     compiled["behavior_profile_snapshot"] = {
         "trader_id": profile.trader_id,

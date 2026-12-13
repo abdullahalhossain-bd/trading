@@ -876,7 +876,8 @@ def analyze_market_structure(
             "Liquidity sweeps are OHLC observations, not proof of stop orders or reversals.",
             (
                 "Breaker/mitigation classification requires a qualifying detected sweep before "
-                "the OB origin; it is an OHLC-derived candidate, not proof of institutional order flow."
+                "the OB origin; it is an OHLC-derived candidate, not proof "
+                "of institutional order flow."
             ),
             (
                 "Displacement is a candle-range/body heuristic measured against prior-only ATR; "

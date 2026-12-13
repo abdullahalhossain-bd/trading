@@ -37,7 +37,10 @@ def test_post_loss_cooldown_uses_raw_baseline_trade_outcomes():
         {"behavioral_guardrails": {"post_loss_cooldown_candles": 1}},
         outcomes,
     )
-    assert [item["timestamp"] for item in kept] == [signals[0]["timestamp"], signals[2]["timestamp"]]
+    assert [item["timestamp"] for item in kept] == [
+        signals[0]["timestamp"],
+        signals[2]["timestamp"],
+    ]
     assert skipped[0]["skip_reason"] == "post_loss_cooldown"
 
 

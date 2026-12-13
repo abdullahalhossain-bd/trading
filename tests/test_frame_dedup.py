@@ -5,7 +5,7 @@ import pytest
 
 cv2 = pytest.importorskip("cv2")
 
-from trading_intelligence.video.frame_dedup import compute_dhash, hamming_distance
+from trading_intelligence.video.frame_dedup import compute_dhash, hamming_distance  # noqa: E402
 
 
 def test_dhash_ignores_webcam_and_banner_changes(tmp_path: Path) -> None:

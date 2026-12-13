@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import cv2
 
@@ -38,12 +39,21 @@ def compute_dhash(
     if not isinstance(hash_size, int) or isinstance(hash_size, bool) or not 1 <= hash_size <= 16:
         raise ValueError("hash_size must be an integer between 1 and 16.")
     margins = (top_exclude, bottom_exclude, left_exclude, right_exclude)
-    if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v < 1 for v in margins):
+    if any(
+        not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v < 1
+        for v in margins
+    ):
         raise ValueError("ROI exclusions must be numeric values in [0, 1).")
     if top_exclude + bottom_exclude >= 0.8 or left_exclude + right_exclude >= 0.8:
         raise ValueError("ROI exclusions leave too little image area.")
-    if (not isinstance(webcam_mask, tuple) or len(webcam_mask) != 4
-        or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1 for v in webcam_mask)):
+    if (
+        not isinstance(webcam_mask, tuple)
+        or len(webcam_mask) != 4
+        or any(
+            not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 1
+            for v in webcam_mask
+        )
+    ):
         raise ValueError("webcam_mask must contain four normalized coordinates.")
     mx1, my1, mx2, my2 = webcam_mask
     if mx1 >= mx2 or my1 >= my2:
@@ -86,11 +96,19 @@ def select_chart_keyframes(
     min_interval_ms: int = 1_500,
 ) -> list[SelectedKeyframe]:
     """Select visual changes plus periodic refresh frames from chronological input."""
-    if not isinstance(min_hamming_distance, int) or isinstance(min_hamming_distance, bool) or not 1 <= min_hamming_distance <= 64:
+    if (
+        not isinstance(min_hamming_distance, int)
+        or isinstance(min_hamming_distance, bool)
+        or not 1 <= min_hamming_distance <= 64
+    ):
         raise ValueError("min_hamming_distance must be between 1 and 64.")
     if not isinstance(max_gap_ms, int) or isinstance(max_gap_ms, bool) or max_gap_ms < 1:
         raise ValueError("max_gap_ms must be a positive integer.")
-    if not isinstance(min_interval_ms, int) or isinstance(min_interval_ms, bool) or min_interval_ms < 0:
+    if (
+        not isinstance(min_interval_ms, int)
+        or isinstance(min_interval_ms, bool)
+        or min_interval_ms < 0
+    ):
         raise ValueError("min_interval_ms must be a non-negative integer.")
 
     selected: list[SelectedKeyframe] = []
@@ -113,7 +131,16 @@ def select_chart_keyframes(
             # A damaged/missing image must not abort analysis of the whole chunk.
             continue
         if last_hash is None or last_timestamp is None:
-            selected.append(SelectedKeyframe(frame_index, timestamp_ms, frame_path, current_hash, 64, "initial"))
+            selected.append(
+                SelectedKeyframe(
+                    frame_index,
+                    timestamp_ms,
+                    frame_path,
+                    current_hash,
+                    64,
+                    "initial",
+                )
+            )
             last_hash, last_timestamp = current_hash, timestamp_ms
             continue
         elapsed = timestamp_ms - last_timestamp
@@ -124,6 +151,15 @@ def select_chart_keyframes(
             reason = "max_gap_refresh"
         else:
             continue
-        selected.append(SelectedKeyframe(frame_index, timestamp_ms, frame_path, current_hash, distance, reason))
+        selected.append(
+            SelectedKeyframe(
+                frame_index,
+                timestamp_ms,
+                frame_path,
+                current_hash,
+                distance,
+                reason,
+            )
+        )
         last_hash, last_timestamp = current_hash, timestamp_ms
     return selected

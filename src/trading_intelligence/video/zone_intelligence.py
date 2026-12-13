@@ -46,7 +46,8 @@ Identify visible drawn/chart lines and price zones only when visually supported.
 Include support/resistance, trendlines, channels, moving averages, VWAP, Bollinger
 bands, Fibonacci levels, indicator curves, and manual drawings (rays, arrows,
 rectangles). Explain what each zone/line appears to represent and why it may have
-been drawn, but mark intent as inferred unless a label explicitly states it. Return ONLY JSON with keys:
+been drawn, but mark intent as inferred unless a label explicitly states it.
+Return ONLY JSON with keys:
 {"zones":[{"kind":"support|resistance|supply|demand|trend|channel|indicator|manual_drawing|unknown",
 "name":string,"description":string,"reasoning_summary":string,
 "color":string|null,"style":string|null,
@@ -261,7 +262,9 @@ def _cloud_interpret(
     try:
         result = json.loads(cleaned)
     except json.JSONDecodeError as exc:
-        raise ZoneAnalysisUnavailable("Cloud vision model returned non-JSON zone analysis.") from exc
+        raise ZoneAnalysisUnavailable(
+            "Cloud vision model returned non-JSON zone analysis."
+        ) from exc
     if not isinstance(result, dict) or not isinstance(result.get("zones", []), list):
         raise ZoneAnalysisUnavailable("Cloud vision response has an invalid zone schema.")
     result["_llm_provider"] = response.get("provider")

@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Iterable
+from datetime import UTC, datetime
+from typing import Any
 
 
 @dataclass
@@ -22,13 +23,13 @@ class TraderBehaviorProfile:
     dominant_styles: list[str] = field(default_factory=list)
     recurring_rules: list[dict[str, Any]] = field(default_factory=list)
     risk_modifiers: dict[str, Any] = field(default_factory=dict)
-    updated_at_utc: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    updated_at_utc: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, value: dict[str, Any]) -> "TraderBehaviorProfile":
+    def from_dict(cls, value: dict[str, Any]) -> TraderBehaviorProfile:
         allowed = cls.__dataclass_fields__
         return cls(**{key: item for key, item in value.items() if key in allowed})
 

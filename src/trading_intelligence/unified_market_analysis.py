@@ -4,7 +4,9 @@ from typing import Any
 
 from trading_intelligence.candlestick_patterns import detect_candlestick_patterns
 from trading_intelligence.market_structure.market_structure import analyze_market_structure
-from trading_intelligence.market_structure.market_structure_mapping import build_market_structure_map
+from trading_intelligence.market_structure.market_structure_mapping import (
+    build_market_structure_map,
+)
 from trading_intelligence.market_structure.market_structure_mss import detect_major_minor_mss
 from trading_intelligence.market_structure.market_structure_ibos import detect_internal_bos
 from trading_intelligence.market_structure.protected_levels import analyze_protected_levels

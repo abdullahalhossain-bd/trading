@@ -39,7 +39,8 @@ def transcribe_audio_groq_free(
         (
             "prompt",
             (
-                "XAUUSD, BTCUSD, USOIL, TradingView, i-bos, BOS, MSS, minor MSS, M. MSS, FVG, iFVG, OTE, CE, "
+                "XAUUSD, BTCUSD, USOIL, TradingView, i-bos, BOS, MSS, minor MSS, "
+                "M. MSS, FVG, iFVG, OTE, CE, "
                 "buy side liquidity, sell side liquidity, clearance, inducement, "
                 "London session, New York session, stop loss, take profit."
             ),

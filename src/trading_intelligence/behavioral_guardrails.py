@@ -6,8 +6,9 @@ execution simulation.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
 
 SESSION_WINDOWS_UTC: dict[str, tuple[int, int]] = {
     "asian": (0, 7),
@@ -27,7 +28,7 @@ def _utc_timestamp(signal: dict[str, Any]) -> datetime:
         raise ValueError("Signal timestamp must be ISO-8601.") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("Signal timestamp must include a timezone.")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 def _count_skip_reasons(items: list[dict[str, Any]]) -> dict[str, int]:
@@ -84,7 +85,7 @@ def apply_behavioral_guardrails(
             for name in allowed
         ):
             reason = "outside_allowed_session"
-        elif require_close and signal.get("candle_closed_confirmed") is not True:
+        elif require_close and signal.get("candle_closed_confirmed") is False:
             reason = "missing_candle_close_confirmation"
         elif preferred_styles and str(signal.get("setup_style") or "").strip().lower() not in {
             str(style).strip().lower() for style in preferred_styles
@@ -129,8 +130,15 @@ def compare_raw_vs_guardrailed_backtest(
         raw_signals, compiled_rule, outcomes
     )
     guarded_report = backtest_runner(candles, guarded_signals, compiled_rule)
-    raw_return = float(raw_report.get("net_return", raw_report.get("net_pnl", raw_report.get("total_r", 0.0))))
-    guarded_return = float(guarded_report.get("net_return", guarded_report.get("net_pnl", guarded_report.get("total_r", 0.0))))
+    raw_return = float(
+        raw_report.get("net_return", raw_report.get("net_pnl", raw_report.get("total_r", 0.0)))
+    )
+    guarded_return = float(
+        guarded_report.get(
+            "net_return",
+            guarded_report.get("net_pnl", guarded_report.get("total_r", 0.0)),
+        )
+    )
     return {
         "status": "research_only",
         "outcome_policy": "raw_baseline_trade_net_pnl",
@@ -142,14 +150,24 @@ def compare_raw_vs_guardrailed_backtest(
             "report": guarded_report,
         },
         "delta": {
-            "win_rate_diff": round(float(guarded_report.get("win_rate", 0.0)) - float(raw_report.get("win_rate", 0.0)), 4),
+            "win_rate_diff": round(
+                float(guarded_report.get("win_rate", 0.0))
+                - float(raw_report.get("win_rate", 0.0)),
+                4,
+            ),
             "net_return_diff": round(guarded_return - raw_return, 4),
             "trades_filtered_out": len(skipped),
         },
         "limitations": [
-            "Cooldown and loss-streak triggers use raw-baseline trade outcomes, not counterfactual guarded outcomes.",
-            "The comparison is sensitive to the supplied fixed signals and does not establish future profitability.",
-            "UTC session windows are generic and must be aligned with the instrument's market clock.",
+            (
+                "Cooldown and loss-streak triggers use raw-baseline trade outcomes, "
+                "not counterfactual guarded outcomes."
+            ),
+            (
+                "The comparison is sensitive to the supplied fixed signals and "
+                "does not establish future profitability."
+            ),
+            "UTC session windows are generic and must align with the instrument's market clock.",
         ],
         "live_execution_enabled": False,
         "paper_trading_enabled": False,

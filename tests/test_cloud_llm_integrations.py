@@ -5,7 +5,9 @@ import json
 from trading_intelligence.video import qwen_transcript_intelligence, zone_intelligence
 
 
-def test_transcript_intelligence_uses_cloud_router_and_keeps_evidence_validation(monkeypatch) -> None:
+def test_transcript_intelligence_uses_cloud_router_and_keeps_evidence_validation(
+    monkeypatch,
+) -> None:
     response = {
         "hypotheses": [{
             "segment_index": 4,
@@ -24,11 +26,29 @@ def test_transcript_intelligence_uses_cloud_router_and_keeps_evidence_validation
     calls = []
     def fake_router(**kwargs):
         calls.append(kwargs)
-        return {"provider": "openrouter", "model": "test-free-model", "content": "```json\n" + json.dumps(response) + "\n```"}
-    monkeypatch.setattr(qwen_transcript_intelligence, "chat_completion_with_free_fallback", fake_router)
+        content = "```json\n" + json.dumps(response) + "\n```"
+        return {
+            "provider": "openrouter",
+            "model": "test-free-model",
+            "content": content,
+        }
+
+    monkeypatch.setattr(
+        qwen_transcript_intelligence,
+        "chat_completion_with_free_fallback",
+        fake_router,
+    )
     result = qwen_transcript_intelligence.interpret_transcript_with_ollama(
-        [{"segment_index": 4, "start_ms": 0, "end_ms": 1000, "text": "buy gold near support"}],
-        base_url="http://127.0.0.1:11434", backend="cloud",
+        [
+            {
+                "segment_index": 4,
+                "start_ms": 0,
+                "end_ms": 1000,
+                "text": "buy gold near support",
+            }
+        ],
+        base_url="http://127.0.0.1:11434",
+        backend="cloud",
     )
     assert calls[0]["mode"] == "text"
     assert result["provider"] == "cloud"
@@ -41,14 +61,33 @@ def test_transcript_intelligence_uses_cloud_router_and_keeps_evidence_validation
 def test_chart_zone_analysis_uses_cloud_router(monkeypatch, tmp_path) -> None:
     frame = tmp_path / "frame_000001.jpg"
     frame.write_bytes(b"fake-jpeg")
-    expected = {"zones": [{"kind": "support", "name": "Support", "confidence": 0.9}], "chart_context": "Visible horizontal support.", "uncertain_items": []}
-    monkeypatch.setattr(zone_intelligence, "detect_line_candidates", lambda _path: {"candidate_count": 3, "segments": []})
+    expected = {
+        "zones": [
+            {"kind": "support", "name": "Support", "confidence": 0.9}
+        ],
+        "chart_context": "Visible horizontal support.",
+        "uncertain_items": [],
+    }
+    monkeypatch.setattr(
+        zone_intelligence,
+        "detect_line_candidates",
+        lambda _path: {"candidate_count": 3, "segments": []},
+    )
     calls = []
     def fake_router(**kwargs):
         calls.append(kwargs)
         return {"provider": "gemini", "model": "gemini-test", "content": json.dumps(expected)}
-    monkeypatch.setattr(zone_intelligence, "chat_completion_with_free_fallback", fake_router)
-    result = zone_intelligence.analyze_frame_zones(frame, model="unused", api_key="", backend="cloud")
+    monkeypatch.setattr(
+        zone_intelligence,
+        "chat_completion_with_free_fallback",
+        fake_router,
+    )
+    result = zone_intelligence.analyze_frame_zones(
+        frame,
+        model="unused",
+        api_key="",
+        backend="cloud",
+    )
     assert calls[0]["mode"] == "vision"
     assert result["ai_status"] == "sent_and_completed"
     assert result["ai_provider"] == "gemini"

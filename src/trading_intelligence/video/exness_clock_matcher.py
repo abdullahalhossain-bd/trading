@@ -5,10 +5,11 @@ or manufacture backtest signals.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import isfinite
-from typing import Any, Sequence
+from typing import Any
 
 from trading_intelligence.market_data.mt5 import EXNESS_DEMO_SYMBOLS
 from trading_intelligence.video.market_data import MetaTrader5HistoricalCandleProvider
@@ -54,7 +55,7 @@ def _window_similarity(
     if len(video_shapes) != len(mt5_window) or not video_shapes:
         return 0.0
     score = 0.0
-    for video_candle, market_candle in zip(video_shapes, mt5_window):
+    for video_candle, market_candle in zip(video_shapes, mt5_window, strict=False):
         vd, vb, vw = _candle_signature(video_candle)
         md, mb, mw = _candle_signature(market_candle)
         score += 0.5 * (vd == md) + 0.3 * max(0.0, 1.0 - abs(vb - mb))
@@ -65,7 +66,7 @@ def _window_similarity(
 def _utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("anchor_hint_utc must be timezone-aware.")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
 def find_matching_exness_timestamp(
@@ -142,7 +143,7 @@ def find_matching_exness_timestamp(
             return ClockMatchResult(False, None, round(best_score, 4), [], broker_symbol,
                                     "broker_timestamp_missing_timezone",
                                     round(second_score, 4), round(margin, 4))
-        anchor = anchor.astimezone(timezone.utc).isoformat()
+        anchor = anchor.astimezone(UTC).isoformat()
     if not isinstance(anchor, str) or not anchor.strip():
         return ClockMatchResult(False, None, round(best_score, 4), [], broker_symbol,
                                 "broker_timestamp_missing", round(second_score, 4),

@@ -87,6 +87,9 @@ def classify_candle_direction_theme_agnostic(
 
     bg_luma = 0.114 * bg_b + 0.587 * bg_g + 0.299 * bg_r
     body_luma = 0.114 * b + 0.587 * g + 0.299 * r
+
+    if max(b, g, r) - min(b, g, r) > 45:
+        return 0
     contrast = bg_luma - body_luma
 
     # Require visible contrast so hollow outlines and near-background pixels abstain.
@@ -170,6 +173,12 @@ def extract_candle_geometry(
         neutral = cv2.inRange(hsv, (0, 0, 0), (179, saturation_threshold - 1, 255))
         if background_level > threshold:
             contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)[1]
+            light_neutral = cv2.inRange(
+                gray,
+                max(0, int(threshold)),
+                max(0, int(background_level - 8)),
+            )
+            contrast_mask = cv2.bitwise_or(contrast_mask, light_neutral)
         else:
             contrast_mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY)[1]
         monochrome_mask = cv2.bitwise_and(contrast_mask, neutral)
@@ -260,10 +269,23 @@ def extract_candle_geometry(
                     np.uint8([[local_background_bgr]]), cv2.COLOR_BGR2GRAY
                 )[0, 0]
                 background_luminance = float(local_background_gray)
-                direction_value = classify_candle_direction_theme_agnostic(
-                    body_patch,
-                    local_background_bgr,
-                )
+                hollow_monochrome = False
+                if not hues.size:
+                    near_background = (
+                        np.abs(body_region.astype(np.float32) - background_luminance)
+                        <= 12
+                    )
+                    hollow_monochrome = float(np.mean(near_background)) >= 0.25
+                if (
+                    not hues.size
+                    and hollow_monochrome
+                ):
+                    direction_value = 0
+                else:
+                    direction_value = classify_candle_direction_theme_agnostic(
+                        body_patch,
+                        local_background_bgr,
+                    )
                 if direction_value == -1:
                     luminance_direction = (
                         "bearish_monochrome_candidate" if not hues.size
@@ -284,7 +306,7 @@ def extract_candle_geometry(
             {
                 "x_left": x0 + left,
                 "x_right": x0 + right,
-                "x_center": x0 + (left + right) / 2.0,
+                "x_center": round(x0 + (left + right) / 2.0),
                 "high_y": y0 + top,
                 "low_y": y0 + bottom,
                 "body_top_y": y0 + body_top if body_detected else None,
@@ -295,7 +317,9 @@ def extract_candle_geometry(
                 "direction_candidate": (
                     luminance_direction if direction == "unknown_color" else direction
                 ),
-                "body_luminance_median": round(body_luminance, 2) if body_luminance is not None else None,
+                "body_luminance_median": (
+                    round(body_luminance, 2) if body_luminance is not None else None
+                ),
                 "background_luminance_median": round(background_luminance, 2),
                 "body_status": "body_candidate" if body_detected else "wick_only_or_unresolved",
                 "geometry_confidence_heuristic": round(min(confidence, 0.85), 3),

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     video_muse_timeout_seconds: int = Field(default=45, ge=5, le=180)
     ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_vision_model: str = "qwen3-vl:8b"
+    ollama_healthcheck_timeout_seconds: int = Field(default=5, ge=1, le=30)
+    ollama_vision_max_retries: int = Field(default=1, ge=0, le=3)
     ollama_text_model: str = "qwen3:14b"
     ollama_text_analysis_enabled: bool = True
     ollama_text_timeout_seconds: int = Field(default=180, ge=5, le=600)

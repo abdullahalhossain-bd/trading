@@ -21,7 +21,11 @@ def enqueue_youtube_download(
     retry_failed: bool = True,
 ) -> tuple[YouTubeDownloadJob, bool]:
     """Create one durable source-download job per canonical URL."""
-    if not isinstance(source_url, str) or not source_url.startswith("https://") or len(source_url) > 2048:
+    if (
+        not isinstance(source_url, str)
+        or not source_url.startswith("https://")
+        or len(source_url) > 2048
+    ):
         raise ValueError("A canonical HTTPS YouTube URL is required.")
     job = session.scalar(
         select(YouTubeDownloadJob).where(YouTubeDownloadJob.source_url == source_url)

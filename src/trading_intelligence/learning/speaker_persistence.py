@@ -188,3 +188,45 @@ def persist_video_speakers(
         "turn_count": stored_turn_count,
         "cross_video_linking_policy": "verified_identity_only",
     }
+
+
+def persist_trader_behavior_profile(
+    session: Session,
+    *,
+    speaker_id: str,
+    video_analyses: list[dict],
+    min_rule_occurrences: int = 2,
+) -> dict:
+    """Incrementally persist a speaker's behavior profile from new video segments."""
+    from trading_intelligence.learning.trader_behavior_profile import (
+        TraderBehaviorProfile,
+        aggregate_trader_behavior_profile,
+    )
+
+    speaker = session.get(SpeakerProfile, speaker_id)
+    if speaker is None:
+        raise SpeakerIdentityError(f"Unknown speaker_id: {speaker_id}")
+    stored = dict(speaker.trader_behavior_profile or {})
+    existing = TraderBehaviorProfile.from_dict(stored) if stored else None
+    profile = aggregate_trader_behavior_profile(
+        speaker_id,
+        video_analyses,
+        existing_profile=existing,
+        min_rule_occurrences=min_rule_occurrences,
+    )
+    speaker.trader_behavior_profile = profile.to_dict()
+    speaker.profile_version = int(speaker.profile_version or 0) + 1
+    session.flush()
+    session.add(
+        SpeakerProfileVersion(
+            speaker_id=speaker_id,
+            version_number=speaker.profile_version,
+            profile_json={
+                **(stored or {}),
+                "trader_behavior_profile": profile.to_dict(),
+                "profile_version": speaker.profile_version,
+            },
+        )
+    )
+    session.flush()
+    return profile.to_dict()

@@ -81,9 +81,7 @@ def run_once(
     """Claim and execute one download job; return False when no job is ready."""
     session_factory = get_session_factory()
     with session_factory() as session:
-        job = claim_next_youtube_download(
-            session, worker_id, lease_seconds=lease_seconds
-        )
+        job = claim_next_youtube_download(session, worker_id, lease_seconds=lease_seconds)
     if job is None:
         return False
 

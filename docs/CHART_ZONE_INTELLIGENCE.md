@@ -146,13 +146,20 @@ A chunk with deferred or failed AI frames is checkpointed as `partial`, not
 local evidence available without falsely claiming that semantic AI review
 succeeded.
 
-After starting Ollama, reprocess the video to retry its partial analysis. Make
-sure the configured model is installed first:
+After starting Ollama, wait until the original video-processing job has
+finished, then retry only its failed/deferred AI samples. The recovery command
+reuses saved local line geometry and does not repeat frame extraction or OCR:
 
 ```powershell
 ollama list
 ollama pull qwen3-vl:8b
+python -m trading_intelligence.video.zone_recovery --video-id 4
 ```
+
+Replace `4` with the target video ID. The command updates the saved chunk
+artifacts, dashboard progress, and idempotent chart-zone observation events.
+If Ollama is still unavailable or the model is missing, it exits without
+changing the failed/deferred frame records.
 
 Successful high-confidence interpretations continue to use the existing
 context- and geometry-verified Zone Memory. Memory reuse is never based on

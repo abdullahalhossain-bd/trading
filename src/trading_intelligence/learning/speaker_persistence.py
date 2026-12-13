@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trading_intelligence.database.models.speaker import (
@@ -215,7 +215,12 @@ def persist_trader_behavior_profile(
         min_rule_occurrences=min_rule_occurrences,
     )
     speaker.trader_behavior_profile = profile.to_dict()
-    speaker.profile_version = int(speaker.profile_version or 0) + 1
+    latest_version = session.scalar(
+        select(func.max(SpeakerProfileVersion.version_number)).where(
+            SpeakerProfileVersion.speaker_id == speaker_id
+        )
+    ) or 0
+    speaker.profile_version = max(int(speaker.profile_version or 0), latest_version) + 1
     session.flush()
     session.add(
         SpeakerProfileVersion(

@@ -48,6 +48,8 @@ from trading_intelligence.video.qwen_transcript_intelligence import (
     interpret_transcript_with_ollama,
 )
 from trading_intelligence.video.sampling import (
+    compute_chart_marking_signature,
+    is_new_chart_marking,
     plan_frame_sampling,
     select_chart_ocr_frame_indices,
 )
@@ -595,10 +597,12 @@ def _process_multimodal_chunk(
     }
     completed_ocr = 0
     frame_calibrations: dict[int, dict[str, Any]] = {}
+    ocr_results: dict[int, dict[str, Any]] = {}
     for frame_index in selected_indices:
         try:
             frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
             result = analyze_chart_frame(frame_path)
+            ocr_results[frame_index] = result
             frame_calibration = result.get("price_axis_calibration")
             if isinstance(frame_calibration, dict):
                 frame_calibrations[frame_index] = frame_calibration
@@ -754,24 +758,77 @@ def _process_multimodal_chunk(
     lines_sent_to_ai = 0
     lines_not_sent_to_ai = 0
     zone_events: list[VideoEvent] = []
+    prev_chart_sig: str | None = None
+    cached_zone_result: dict[str, Any] | None = None
     for frame_index in chunk_frame_indices:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
         try:
-            zone_result = analyze_frame_zones(
-                frame_path,
-                model=vision_model,
-                api_key=settings.openrouter_api_key,
-                backend=vision_backend,
-                ollama_base_url=settings.ollama_base_url,
-                timeout_seconds=settings.video_muse_timeout_seconds,
-                allow_ai=frame_index in ai_frame_indices,
-                symbol=zone_symbol,
-                timeframe=zone_timeframe,
-                memory_path=zone_memory_path,
-                price_scale_signature=zone_price_scale_signature,
-                video_id=video_id,
-                frame_index=frame_index,
-            )
+            ocr_result = ocr_results.get(frame_index)
+            if ocr_result is None:
+                ocr_result = analyze_chart_frame(frame_path)
+                ocr_results[frame_index] = ocr_result
+            is_chart_frame = bool(ocr_result.get("is_chart_frame", True))
+
+            if not is_chart_frame:
+                zone_result = analyze_frame_zones(
+                    frame_path,
+                    model=vision_model,
+                    api_key=settings.openrouter_api_key,
+                    backend=vision_backend,
+                    ollama_base_url=settings.ollama_base_url,
+                    timeout_seconds=settings.video_muse_timeout_seconds,
+                    allow_ai=False,
+                    symbol=zone_symbol,
+                    timeframe=zone_timeframe,
+                    memory_path=zone_memory_path,
+                    price_scale_signature=zone_price_scale_signature,
+                    video_id=video_id,
+                    frame_index=frame_index,
+                    is_chart_frame=False,
+                )
+            else:
+                curr_chart_sig = compute_chart_marking_signature(frame_path)
+                if (
+                    cached_zone_result is not None
+                    and not is_new_chart_marking(prev_chart_sig, curr_chart_sig)
+                ):
+                    zone_result = {
+                        **cached_zone_result,
+                        "geometry": dict(cached_zone_result.get("geometry") or {}),
+                        "zones": [
+                            dict(zone) if isinstance(zone, dict) else zone
+                            for zone in cached_zone_result.get("zones", [])
+                        ],
+                        "frame": frame_path.name,
+                        "ai_status": "reused_from_chart_state",
+                    }
+                else:
+                    zone_result = analyze_frame_zones(
+                        frame_path,
+                        model=vision_model,
+                        api_key=settings.openrouter_api_key,
+                        backend=vision_backend,
+                        ollama_base_url=settings.ollama_base_url,
+                        timeout_seconds=settings.video_muse_timeout_seconds,
+                        allow_ai=frame_index in ai_frame_indices,
+                        symbol=zone_symbol,
+                        timeframe=zone_timeframe,
+                        memory_path=zone_memory_path,
+                        price_scale_signature=zone_price_scale_signature,
+                        video_id=video_id,
+                        frame_index=frame_index,
+                        is_chart_frame=True,
+                    )
+                    if zone_result.get("ai_status") == "sent_and_completed":
+                        prev_chart_sig = curr_chart_sig
+                        cached_zone_result = {
+                            **zone_result,
+                            "geometry": dict(zone_result.get("geometry") or {}),
+                            "zones": [
+                                dict(zone) if isinstance(zone, dict) else zone
+                                for zone in zone_result.get("zones", [])
+                            ],
+                        }
             frame_calibration = frame_calibrations.get(frame_index)
             if isinstance(frame_calibration, dict) and frame_calibration.get("status") in {
                 "calibrated_needs_visual_review",
@@ -1373,7 +1430,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 frame_count,
                 fps,
                 job_id=job_id,
-                worker_limit=1,
+                worker_limit=settings.video_parallel_workers,
             )
 
         with ThreadPoolExecutor(max_workers=2) as stream_pool:
@@ -2454,7 +2511,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     )
                 except (TypeError, ValueError):
                     active_duration = None
-                stage_metrics["build_observation_ledger"] = {
+                stage_metrics["auto_self_learning"] = {
                     "status": "completed",
                     "started_at": active_started,
                     "finished_at": finished_at.isoformat(),

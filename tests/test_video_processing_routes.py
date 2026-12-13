@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from trading_intelligence.api.routes import (
+    get_unified_dashboard,
     get_video_zone_evidence,
     get_video_zone_evidence_frame,
     get_video_zone_evidence_version,
@@ -51,7 +52,11 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
                         "status": "partial",
                         "coverage_status": "partial",
                         "covered_segment_count": 18,
-                    }
+                    },
+                    "strategy_research": {"status": "research_only"},
+                    "learning_orchestration": {"status": "blocked"},
+                    "backtest_validation": {"status": "blocked_missing_verified_inputs"},
+                    "trader_thinking": {"status": "blocked"},
                 },
             )
             session.add(video)
@@ -76,6 +81,11 @@ def test_start_video_processing_persists_one_idempotent_job_and_status_is_pollab
             assert status["job"]["status"] == "queued"
             assert status["qwen_transcript_intelligence"]["coverage_status"] == "partial"
             assert status["qwen_transcript_intelligence"]["covered_segment_count"] == 18
+            assert status["strategy_research"]["status"] == "research_only"
+            assert status["learning_orchestration"]["status"] == "blocked"
+            assert status["backtest_validation"]["status"] == "blocked_missing_verified_inputs"
+            assert status["trader_thinking"]["status"] == "blocked"
+            assert status["safety"]["live_execution_enabled"] is False
 
             job_status = get_video_job_status(first["job_id"], session)
             assert job_status["video_id"] == video.id
@@ -226,6 +236,14 @@ def test_zone_evidence_api_returns_only_valid_storage_document(tmp_path, monkeyp
             assert str(served_frame.path) == str(frame_path)
     finally:
         engine.dispose()
+
+
+def test_unified_dashboard_is_served():
+    response = get_unified_dashboard()
+    content = response.body.decode("utf-8")
+    assert "Trading Intelligence Pipeline" in content
+    assert "/api/v1/videos/import" in content
+    assert "/api/v1/videos/" in content
 
 
 def test_zone_review_is_append_only_and_returned_with_evidence(tmp_path, monkeypatch):

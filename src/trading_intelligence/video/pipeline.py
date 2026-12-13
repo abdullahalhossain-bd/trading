@@ -24,6 +24,11 @@ from trading_intelligence.learning.auto_self_learning import (
     run_auto_self_learning_step,
 )
 from trading_intelligence.learning.definition_learning import learn_definitions_from_analysis
+from trading_intelligence.research_backtest import (
+    evaluate_cost_sensitivity,
+    run_ohlc_research_backtest,
+    walk_forward_research_evaluation,
+)
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_evidence_review import review_frame_evidence
@@ -200,6 +205,7 @@ STAGES = [
     "build_observation_ledger",
     "strategy_research",
     "learning_orchestration",
+    "backtest_validation",
     "auto_self_learning",
 ]
 
@@ -2157,6 +2163,126 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             )
         completed.append("learning_orchestration")
 
+        # Eleventh stage: run backtesting only from an explicitly verified,
+        # human-reviewed input payload. Missing evidence is preserved as a blocked
+        # result instead of inventing candles or strategy rules.
+        with factory() as session:
+            video = session.get(Video, video_id)
+            if video is None:
+                raise ValueError(f"Video {video_id} was not found.")
+            backtest_metadata = dict(video.metadata_json or {})
+
+        backtest_input = backtest_metadata.get("backtest_validation_input")
+        with factory() as session:
+            _progress(session, video_id, "processing", "backtest_validation", completed)
+        backtest_should_execute, backtest_fingerprint, backtest_previous = begin_stage_if_needed(
+            "backtest_validation",
+            {
+                "pipeline_version": pipeline_version,
+                "backtest_validation_input": backtest_input,
+                "backtest_validation_version": "verified-ohlc-walk-forward-v1",
+            },
+        )
+        backtest_path = (
+            storage.root / "processed" / f"video_{video_id}" / "backtest_validation.json"
+        )
+        if not backtest_should_execute:
+            backtest_result = backtest_previous
+        else:
+            backtest_result: dict[str, Any] = {
+                "status": "blocked_missing_verified_inputs",
+                "reason": (
+                    "Requires evidence_status=verified, an explicit validated strategy rule "
+                    "payload, verified broker OHLC candles, and verified signals."
+                ),
+                "live_execution_enabled": False,
+                "paper_trading_enabled": False,
+            }
+            if (
+                isinstance(backtest_input, dict)
+                and backtest_input.get("evidence_status") == "verified"
+            ):
+                candles = backtest_input.get("candles")
+                signals = backtest_input.get("signals")
+                if (
+                    isinstance(candles, list)
+                    and candles
+                    and isinstance(signals, list)
+                    and isinstance(backtest_input.get("validated_rule"), dict)
+                ):
+                    try:
+                        folds = backtest_input.get("folds", 3)
+                        quantity = backtest_input.get("quantity", 1.0)
+                        cost_scenarios = backtest_input.get(
+                            "cost_scenarios",
+                            [
+                                {
+                                    "name": "zero_cost",
+                                    "spread_bps": 0.0,
+                                    "slippage_bps": 0.0,
+                                    "commission_bps": 0.0,
+                                }
+                            ],
+                        )
+                        full_report = run_ohlc_research_backtest(
+                            candles,
+                            signals,
+                            quantity=quantity,
+                            spread_bps=backtest_input.get("spread_bps", 0.0),
+                            slippage_bps=backtest_input.get("slippage_bps", 0.0),
+                            commission_bps=backtest_input.get("commission_bps", 0.0),
+                        )
+                        walk_forward_report = walk_forward_research_evaluation(
+                            candles,
+                            signals,
+                            folds=folds,
+                            quantity=quantity,
+                            spread_bps=backtest_input.get("spread_bps", 0.0),
+                            slippage_bps=backtest_input.get("slippage_bps", 0.0),
+                            commission_bps=backtest_input.get("commission_bps", 0.0),
+                        )
+                        cost_report = evaluate_cost_sensitivity(
+                            candles,
+                            signals,
+                            scenarios=cost_scenarios,
+                            quantity=quantity,
+                        )
+                        backtest_result = {
+                            "status": "completed_needs_review",
+                            "validated_rule": backtest_input["validated_rule"],
+                            "full_sample": full_report,
+                            "walk_forward": walk_forward_report,
+                            "cost_sensitivity": cost_report,
+                            "live_execution_enabled": False,
+                            "paper_trading_enabled": False,
+                        }
+                    except (ValueError, TypeError) as exc:
+                        backtest_result = {
+                            "status": "blocked_invalid_verified_input",
+                            "reason": str(exc),
+                            "live_execution_enabled": False,
+                            "paper_trading_enabled": False,
+                        }
+                else:
+                    backtest_result["reason"] = (
+                        "Verified payload must contain candles, signals, "
+                        "and a validated_rule object."
+                    )
+            write_json_atomic(backtest_path, backtest_result)
+            backtest_stage_status = (
+                "completed"
+                if backtest_result.get("status") == "completed_needs_review"
+                else "partial"
+            )
+            finish_stage(
+                "backtest_validation",
+                backtest_fingerprint,
+                [backtest_path],
+                result_json=backtest_result,
+                stage_status=backtest_stage_status,
+            )
+        completed.append("backtest_validation")
+
         # Self-learning is gated by explicit verified chart and shadow-backtest evidence.
         with factory() as session:
             video = session.get(Video, video_id)
@@ -2281,6 +2407,25 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 **strategy_result,
             }
             metadata["learning_orchestration"] = learning_result
+            metadata["backtest_validation"] = {
+                "path": backtest_path.relative_to(storage.root).as_posix(),
+                "status": backtest_result.get("status"),
+                "live_execution_enabled": False,
+                "paper_trading_enabled": False,
+            }
+            if isinstance(learning_result, dict):
+                learning_summary = learning_result.get("summary")
+                if isinstance(learning_summary, dict):
+                    metadata["trader_thinking"] = {
+                        "status": learning_result.get("status"),
+                        "speaker_id": learning_summary.get("speaker_id"),
+                        "playbook": learning_summary.get("playbook"),
+                        "decision_profile": learning_summary.get("decision_profile"),
+                        "transcript_rule_count": len(
+                            learning_summary.get("transcript_rules") or []
+                        ),
+                        "live_execution_enabled": False,
+                    }
             metadata["auto_self_learning"] = {
                 "path": self_learning_path.relative_to(storage.root).as_posix(),
                 "status": self_learning_result.get("status"),

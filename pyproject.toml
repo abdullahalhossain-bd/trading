@@ -84,6 +84,7 @@ extend-immutable-calls = [
 "migrations/versions/0008_definition_learning.py" = ["E501"]
 "src/trading_intelligence/api/definition_routes.py" = ["E501"]
 "src/trading_intelligence/api/market_structure_routes.py" = ["E501"]
+"src/trading_intelligence/api/routes.py" = ["E501"]
 "src/trading_intelligence/api/speaker_routes.py" = ["E501"]
 "src/trading_intelligence/database/models/definitions.py" = ["E501"]
 "src/trading_intelligence/database/models/speaker.py" = ["E501"]

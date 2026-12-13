@@ -81,6 +81,15 @@ def get_video_processing_status(video_id: int, session: Session = Depends(get_db
         "observation_ledger": metadata.get("observation_ledger"),
         "zone_evidence": metadata.get("zone_evidence"),
         "qwen_transcript_intelligence": metadata.get("qwen_transcript_intelligence"),
+        "strategy_research": metadata.get("strategy_research"),
+        "learning_orchestration": metadata.get("learning_orchestration"),
+        "backtest_validation": metadata.get("backtest_validation"),
+        "auto_self_learning": metadata.get("auto_self_learning"),
+        "trader_thinking": metadata.get("trader_thinking"),
+        "safety": {
+            "live_execution_enabled": False,
+            "paper_trading_enabled": False,
+        },
     }
 
 

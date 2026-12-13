@@ -603,6 +603,62 @@ def get_video_zone_evidence_frame(
     return FileResponse(frame_path, media_type="image/jpeg", content_disposition_type="inline")
 
 
+@router.get("/dashboard", response_class=HTMLResponse)
+def get_unified_dashboard() -> HTMLResponse:
+    """Serve a small local dashboard for video ingestion and pipeline review."""
+    html = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Intelligence Pipeline</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0d1117;color:#e6edf3}
+body{margin:0 auto;max-width:1050px;padding:24px}h1{margin:0 0 8px}
+.sub{color:#9da7b3;margin-bottom:20px}.panel{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px;margin:12px 0}
+form{display:flex;gap:8px}input{flex:1;padding:10px;border:1px solid #30363d;border-radius:7px;background:#0d1117;color:#e6edf3}
+button{padding:10px 14px;border:0;border-radius:7px;background:#238636;color:white;font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.progress{height:10px;background:#30363d;border-radius:10px;overflow:hidden}
+.fill{height:100%;background:#3fb950;width:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.card{background:#0d1117;border:1px solid #30363d;border-radius:8px;padding:12px}.error{color:#ff7b72}
+</style></head><body>
+<h1>Trading Intelligence Pipeline</h1><div class="sub">Local-first video ingestion, evidence review and research status</div>
+<div class="panel"><form id="import-form"><input id="url" type="url" required placeholder="YouTube or supported video URL">
+<button type="submit">Import & process</button></form><div id="import-status" style="margin-top:10px"></div></div>
+<div class="grid"><div class="card"><b>Processing</b><div class="progress"><div id="fill" class="fill"></div></div><pre id="processing">No video selected</pre></div>
+<div class="card"><b>Evidence status</b><pre id="evidence">—</pre></div>
+<div class="card"><b>Research status</b><pre id="research">—</pre></div></div>
+<script>
+let videoId=null,timer=null;
+function show(obj){return JSON.stringify(obj,null,2)}
+async function importVideo(event){
+ event.preventDefault(); const url=document.getElementById("url").value;
+ document.getElementById("import-status").textContent="Queueing…";
+ try{
+  const response=await fetch("/api/v1/videos/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+  const data=await response.json(); if(!response.ok)throw new Error(data.detail||"Import failed");
+  document.getElementById("import-status").textContent=data.status||"Queued";
+  videoId=data.video_id||null;
+  if(!videoId&&data.status_url){} 
+  if(!videoId&&data.download_job_id){
+   const poll=async()=>{const r=await fetch("/api/v1/videos/youtube-imports/"+data.download_job_id);const j=await r.json();
+    if(j.video_id){videoId=j.video_id;await refresh();clearInterval(downloadTimer)}};
+   var downloadTimer=setInterval(poll,2000);poll();
+  } else if(videoId){refresh();timer=setInterval(refresh,2000)}
+ }catch(error){document.getElementById("import-status").innerHTML='<span class="error">'+String(error.message)+'</span>'}
+}
+async function refresh(){
+ if(!videoId)return;
+ try{
+  const r=await fetch("/api/v1/videos/"+videoId+"/processing");const d=await r.json();
+  const p=d.processing||{};document.getElementById("fill").style.width=(p.progress_percent||0)+"%";
+  document.getElementById("processing").textContent=show({video_status:d.video_status,status:p.status,stage:p.stage,progress_percent:p.progress_percent,completed_stages:p.completed_stages,error:p.error});
+  document.getElementById("evidence").textContent=show({observation_ledger:d.observation_ledger,zone_evidence:d.zone_evidence,transcript:d.qwen_transcript_intelligence});
+  document.getElementById("research").textContent=show({strategy_research:d.strategy_research,learning_orchestration:d.learning_orchestration,backtest_validation:d.backtest_validation,auto_self_learning:d.auto_self_learning,live_execution_enabled:false});
+ }catch(error){document.getElementById("processing").textContent=String(error)}
+}
+document.getElementById("import-form").addEventListener("submit",importVideo);
+</script></body></html>"""
+    return HTMLResponse(content=html)
+
+
 @router.get("/videos/{video_id}/zone-dashboard", response_class=HTMLResponse)
 def get_video_zone_dashboard(video_id: int) -> HTMLResponse:
     """Serve a lightweight live dashboard for chart-zone analysis progress."""

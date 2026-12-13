@@ -57,7 +57,6 @@ def validate_youtube_url(url: str) -> str:
     return url.strip()
 
 
-
 def canonicalize_youtube_url(url: str) -> str:
     """Validate a YouTube URL and return its stable watch URL without downloading."""
     safe_url = validate_youtube_url(url)
@@ -75,6 +74,7 @@ def canonicalize_youtube_url(url: str) -> str:
     if not video_id or len(video_id) > 128:
         raise ValueError("The YouTube URL does not contain a valid video ID.")
     return f"https://www.youtube.com/watch?v={video_id}"
+
 
 def download_youtube_video(
     url: str,

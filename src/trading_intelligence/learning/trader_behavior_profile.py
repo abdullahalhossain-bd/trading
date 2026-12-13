@@ -15,6 +15,9 @@ class TraderBehaviorProfile:
     cue_weights: dict[str, float] = field(default_factory=dict)
     session_counts: dict[str, int] = field(default_factory=dict)
     style_counts: dict[str, int] = field(default_factory=dict)
+    rule_counts: dict[str, int] = field(default_factory=dict)
+    rule_weights: dict[str, float] = field(default_factory=dict)
+    rule_catalog: dict[str, dict[str, Any]] = field(default_factory=dict)
     dominant_sessions: list[str] = field(default_factory=list)
     dominant_styles: list[str] = field(default_factory=list)
     recurring_rules: list[dict[str, Any]] = field(default_factory=list)
@@ -57,16 +60,9 @@ def aggregate_trader_behavior_profile(
     cue_weights = Counter(existing_profile.cue_weights if existing_profile else {})
     session_counts = Counter(existing_profile.session_counts if existing_profile else {})
     style_counts = Counter(existing_profile.style_counts if existing_profile else {})
-    rule_stats: dict[str, dict[str, Any]] = {}
-    if existing_profile:
-        for item in existing_profile.recurring_rules:
-            key = str(item.get("rule_key") or item.get("summary") or "").strip().lower()
-            if key:
-                rule_stats[key] = {
-                    "rule": dict(item),
-                    "occurrences": int(item.get("occurrences", 0)),
-                    "confidence_weight": float(item.get("confidence_weight", item.get("occurrences", 0))),
-                }
+    rule_counts = Counter(existing_profile.rule_counts if existing_profile else {})
+    rule_weights = Counter(existing_profile.rule_weights if existing_profile else {})
+    rule_catalog = dict(existing_profile.rule_catalog if existing_profile else {})
     seen = set(existing_profile.video_ids if existing_profile else [])
 
     for analysis in video_analyses:
@@ -98,27 +94,26 @@ def aggregate_trader_behavior_profile(
                 if not key:
                     continue
                 confidence = _confidence(rule)
-                entry = rule_stats.setdefault(key, {
-                    "rule": dict(rule) if isinstance(rule, dict) else {"summary": key},
-                    "occurrences": 0,
-                    "confidence_weight": 0.0,
-                })
-                entry["occurrences"] += 1
-                entry["confidence_weight"] += confidence
+                rule_counts[key] += 1
+                rule_weights[key] += confidence
+                rule_catalog.setdefault(
+                    key, dict(rule) if isinstance(rule, dict) else {"summary": key}
+                )
                 if session:
                     session_counts[session] += 1
                 if style:
                     style_counts[style] += 1
 
     recurring = []
-    for key, stat in sorted(rule_stats.items(), key=lambda pair: (-pair[1]["confidence_weight"], pair[0])):
-        if stat["occurrences"] >= min_rule_occurrences:
+    for key in sorted(rule_counts, key=lambda item: (-rule_weights[item], item)):
+        count = rule_counts[key]
+        if count >= min_rule_occurrences:
             recurring.append({
-                **stat["rule"],
+                **rule_catalog.get(key, {"summary": key}),
                 "rule_key": key,
-                "occurrences": stat["occurrences"],
-                "confidence_weight": round(stat["confidence_weight"], 6),
-                "mean_confidence": round(stat["confidence_weight"] / stat["occurrences"], 6),
+                "occurrences": count,
+                "confidence_weight": round(rule_weights[key], 6),
+                "mean_confidence": round(rule_weights[key] / count, 6),
             })
 
     revenge = cue_weights.get("revenge_trading", 0.0) + cue_weights.get("overtrading", 0.0)
@@ -140,6 +135,9 @@ def aggregate_trader_behavior_profile(
         cue_weights={key: round(value, 6) for key, value in cue_weights.items()},
         session_counts=dict(session_counts),
         style_counts=dict(style_counts),
+        rule_counts=dict(rule_counts),
+        rule_weights={key: round(value, 6) for key, value in rule_weights.items()},
+        rule_catalog=rule_catalog,
         dominant_sessions=[key for key, _ in session_counts.most_common(2)],
         dominant_styles=[key for key, _ in style_counts.most_common(2)],
         recurring_rules=recurring,

@@ -24,7 +24,6 @@ from trading_intelligence.video.job_queue import enqueue_video_processing
 from trading_intelligence.video.media_validation import validate_video_file
 from trading_intelligence.video.storage import VideoStorage, VideoStorageError
 from trading_intelligence.video.youtube import (
-    YouTubeDownloadError,
     YouTubeUnavailableError,
     download_youtube_video,
 )

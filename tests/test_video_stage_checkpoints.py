@@ -215,7 +215,6 @@ def test_video_event_upsert_is_idempotent_for_same_key():
         engine.dispose()
 
 
-
 def test_frame_range_fingerprint_reuses_verified_manifest_without_rehashing(tmp_path, monkeypatch):
     storage = tmp_path / "storage"
     frame_dir = storage / "processed" / "video_1" / "frames"

@@ -19,12 +19,22 @@ from typing import Any
 from trading_intelligence.core.free_llm_router import chat_completion_with_free_fallback
 from trading_intelligence.video.zone_memory import lookup_known_zones, remember_zones
 
-PROMPT = """Inspect this trading-chart screenshot. Identify visible drawn/chart lines and
-price zones only when visually supported. Include support/resistance, trendlines,
-channels, moving averages, VWAP, Bollinger bands, Fibonacci levels, indicator curves,
-and manual drawings (rays, arrows, rectangles). Explain what each zone/line appears
-to represent and why it may have been drawn, but mark intent as inferred unless a
-label explicitly states it. Return ONLY JSON with keys:
+PROMPT = """Inspect this trading-chart screenshot. Analyze the central TradingView plot
+and the RIGHT-SIDE price scale. Ignore non-chart overlays and interface clutter:
+ignore the bottom-left webcam/talking head, bottom-right promotional banner or logo
+(including text such as GOAT-NFX), the top disclaimer/banner, like counters (including
+500 likes), browser chrome, and unrelated desktop UI. Do not report those overlays
+as chart labels, zones, or prices.
+Read chart-internal labels when legible, including examples such as i-bos,
+Clearance, BUY SIDE LIQUIDITY, and SELL SIDE LIQUIDITY. Read marked prices from the
+right-side axis when visible (for example 3,901.22, 3,889.13, 3,873.73, 3,832.60),
+but never copy examples as observations unless they are actually visible. Preserve
+exact decimal values and distinguish axis labels from drawn-zone price labels.
+Identify visible drawn/chart lines and price zones only when visually supported.
+Include support/resistance, trendlines, channels, moving averages, VWAP, Bollinger
+bands, Fibonacci levels, indicator curves, and manual drawings (rays, arrows,
+rectangles). Explain what each zone/line appears to represent and why it may have
+been drawn, but mark intent as inferred unless a label explicitly states it. Return ONLY JSON with keys:
 {"zones":[{"kind":"support|resistance|supply|demand|trend|channel|indicator|manual_drawing|unknown",
 "name":string,"description":string,"reasoning_summary":string,
 "color":string|null,"style":string|null,

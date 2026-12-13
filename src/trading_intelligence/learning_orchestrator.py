@@ -1,8 +1,8 @@
 """Evidence-first orchestration for video-derived trading knowledge.
 
-This module deliberately stops short of backtesting and closed-loop rule promotion:
-the repository currently has no OHLC strategy bridge or auto-learning implementation.
-It records research candidates in the existing append-only StrategyRegistry instead.
+This module captures transcript, trader-decision, market-structure and strategy
+research evidence. Backtesting and self-learning remain separate research stages;
+no broker execution or automatic rule promotion is performed here.
 """
 
 from __future__ import annotations
@@ -90,17 +90,6 @@ def run_full_video_learning_pipeline(
         if existing_playbook is not None
         else extracted_playbook
     )
-    decision_observations = extract_decision_observations(
-        trader_id=speaker_id,
-        video_id=video_id,
-        market=symbol,
-        timeframe=timeframe,
-        turns=turns,
-    )
-    decision_profile = (
-        reconstruct_decision_profile(decision_observations) if decision_observations else None
-    )
-
     protected = analyze_protected_levels(market_candles)
     inducements = detect_inducement(market_candles)
     fvgs = detect_fvgs(market_candles)
@@ -215,8 +204,8 @@ def run_full_video_learning_pipeline(
         "strategy_registry": registry_result,
         "pipeline_status": "research_completed_needs_review",
         "deferred_stages": [
-            "OHLC strategy backtest bridge: not present in the current main branch",
-            "Closed-loop auto self-learning: not present in the current main branch",
+            "OHLC backtesting and walk-forward validation: separate research stage",
+            "Closed-loop rule promotion: requires validated out-of-sample evidence and human approval",
         ],
         "safety": {
             "live_execution_enabled": False,

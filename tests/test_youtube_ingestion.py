@@ -9,7 +9,6 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from trading_intelligence.api import youtube_routes
 from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.video import Video, VideoSource
@@ -132,7 +131,7 @@ def test_download_youtube_video_rejects_playlist_result(monkeypatch, tmp_path) -
         )
 
 
-def test_import_youtube_api_queues_download_without_downloading(monkeypatch) -> None:
+def test_import_youtube_api_queues_download_without_downloading() -> None:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},

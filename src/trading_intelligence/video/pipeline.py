@@ -740,7 +740,7 @@ def _process_multimodal_chunk(
         if vision_backend == "ollama"
         else settings.openrouter_zone_model
     )
-    vision_available = vision_backend == "ollama" or (
+    vision_available = vision_backend in {"ollama", "cloud"} or (
         vision_backend == "openrouter" and bool(settings.openrouter_api_key)
     )
     ai_frame_indices = set()
@@ -1430,7 +1430,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                     ),
                     "zone_ai_backend": settings.video_muse_backend,
                     "zone_ai_enabled": (
-                        settings.video_muse_backend.lower() == "ollama"
+                        settings.video_muse_backend.lower() in {"ollama", "cloud"}
                         or bool(settings.openrouter_api_key)
                     ),
                     "vision_review_backend": settings.video_muse_backend,

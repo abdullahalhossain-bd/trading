@@ -428,3 +428,20 @@ def test_zone_analysis_respects_ai_review_budget(monkeypatch, tmp_path) -> None:
 
     assert result["ai_status"] == "not_sent"
     assert result["ai_skip_reason"] == "ai_review_budget_exhausted"
+
+
+
+def test_vision_prompt_requests_frame_timeframe_labels_and_position_box_values() -> None:
+    prompt = zone_intelligence.PROMPT
+    for expected in (
+        "CURRENT chart timeframe",
+        "M. MSS",
+        "INDUCEMENT",
+        "CE",
+        "Entry",
+        "Stop Loss",
+        "Target",
+        '"position_boxes"',
+        '"structure_labels"',
+    ):
+        assert expected in prompt

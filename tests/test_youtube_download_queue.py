@@ -116,9 +116,10 @@ def test_download_queue_retries_and_recovers_expired_lease(tmp_path):
         with factory() as session:
             claim_next_youtube_download(session, "worker-a", lease_seconds=5)
         with factory() as session:
-            assert fail_youtube_download(
-                session, job_id, "worker-a", "temporary network error"
-            ) == "retrying"
+            assert (
+                fail_youtube_download(session, job_id, "worker-a", "temporary network error")
+                == "retrying"
+            )
             job = session.get(YouTubeDownloadJob, job_id)
             job.available_at = datetime.now(UTC) - timedelta(seconds=1)
             session.commit()

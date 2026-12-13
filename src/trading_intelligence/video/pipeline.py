@@ -35,6 +35,7 @@ from trading_intelligence.research_backtest import (
 from trading_intelligence.video.chart_vision import analyze_chart_frame
 from trading_intelligence.video.events import detect_visual_events
 from trading_intelligence.video.frame_evidence_review import review_frame_evidence
+from trading_intelligence.video.frame_dedup import select_chart_keyframes
 from trading_intelligence.video.frame_timeline import (
     load_frame_timestamp,
     load_frame_timestamps,
@@ -444,7 +445,7 @@ def _process_multimodal_chunk(
                     "symbol": symbol,
                     "timeframe": timeframe,
                     "price_scale_signature": scale_signature,
-                    "chunk_analysis_version": "multimodal-chunk-v3-frame-hash",
+                    "chunk_analysis_version": "multimodal-chunk-v4-dhash-keyframes",
                     "visual_detector_version": "opencv-events-v2",
                     "ocr_calibration_version": "chart-ocr-price-axis-v3",
                     "zone_ai_backend": vision_backend,
@@ -532,6 +533,32 @@ def _process_multimodal_chunk(
         max_frames=100,
     )
     selected_indices = [start_frame + index - 1 for index in selected]
+    # Hash every extracted frame once; retain event frames even when their
+    # visual hash is similar so detected transitions are never silently lost.
+    dedup_records = []
+    for frame_index in range(start_frame, end_frame + 1):
+        frame_timestamp = load_frame_timestamp(frame_dir, frame_index) or {
+            "timestamp_ms": round((frame_index - 1) * 1000 / fps)
+        }
+        dedup_records.append(
+            {
+                "frame_index": frame_index,
+                "timestamp_ms": int(frame_timestamp["timestamp_ms"]),
+                "path": str(frame_dir / f"frame_{frame_index:06d}.jpg"),
+            }
+        )
+    keyframes = select_chart_keyframes(
+        dedup_records,
+        min_hamming_distance=6,
+        max_gap_ms=30_000,
+        min_interval_ms=1_500,
+    )
+    keyframe_indices = {item.frame_index for item in keyframes}
+    selected_indices = sorted(
+        (set(selected_indices) & keyframe_indices) | set(event_indices)
+    )
+    if not selected_indices and keyframes:
+        selected_indices = [keyframes[0].frame_index]
     market_metadata: dict[str, Any] = {}
     with factory() as session:
         market_video = session.get(Video, video_id)
@@ -745,10 +772,13 @@ def _process_multimodal_chunk(
     )
     ai_frame_indices = set()
     if chunk_frame_indices and ai_budget > 0 and vision_available:
-        sample_count = min(ai_budget, len(chunk_frame_indices))
+        # Cloud/vision calls are scheduled only for dHash keyframes. Local
+        # geometry inspection below still visits every frame for continuity.
+        ai_candidates = sorted(keyframe_indices)
+        sample_count = min(ai_budget, len(ai_candidates))
         ai_frame_indices = {
-            chunk_frame_indices[
-                round(i * (len(chunk_frame_indices) - 1) / max(sample_count - 1, 1))
+            ai_candidates[
+                round(i * (len(ai_candidates) - 1) / max(sample_count - 1, 1))
             ]
             for i in range(sample_count)
         }

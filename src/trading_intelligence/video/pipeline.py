@@ -796,7 +796,7 @@ def _process_multimodal_chunk(
                     prev_frame_chart_sig, curr_chart_sig
                 )
                 prev_frame_chart_sig = curr_chart_sig
-                if not chart_state_change:
+                if cached_zone_result is not None and not chart_state_change:
                     zone_result = {
                         **cached_zone_result,
                         "geometry": dict(cached_zone_result.get("geometry") or {}),

@@ -61,9 +61,7 @@ def test_download_queue_heartbeat_and_completion(tmp_path):
     engine, factory = _factory(tmp_path)
     try:
         with factory() as session:
-            job, _ = enqueue_youtube_download(
-                session, "https://www.youtube.com/watch?v=abc123"
-            )
+            job, _ = enqueue_youtube_download(session, "https://www.youtube.com/watch?v=abc123")
             session.commit()
             job_id = job.id
         with factory() as session:

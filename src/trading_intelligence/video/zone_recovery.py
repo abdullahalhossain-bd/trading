@@ -249,7 +249,9 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
         factory = get_session_factory()
         with factory() as session:
             video = session.get(Video, video_id)
-            automatic = dict((video.metadata_json or {}).get("automatic_processing") or {}) if video else {}
+            automatic = {}
+            if video is not None:
+                automatic = dict((video.metadata_json or {}).get("automatic_processing") or {})
             progress = dict(automatic.get("chunk_progress") or {})
             previous_state = dict(progress.get(str(chunk_index)) or {})
         _persist_chunk_state(

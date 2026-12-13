@@ -443,12 +443,8 @@ def test_check_ollama_model_reports_service_and_model_readiness(monkeypatch) -> 
         ),
     )
 
-    ready = zone_intelligence.check_ollama_model(
-        "http://127.0.0.1:11434", "qwen3-vl:8b"
-    )
-    missing = zone_intelligence.check_ollama_model(
-        "http://127.0.0.1:11434", "llama3.2-vision"
-    )
+    ready = zone_intelligence.check_ollama_model("http://127.0.0.1:11434", "qwen3-vl:8b")
+    missing = zone_intelligence.check_ollama_model("http://127.0.0.1:11434", "llama3.2-vision")
 
     assert ready["available"] is True
     assert ready["service_available"] is True
@@ -467,17 +463,13 @@ def test_check_ollama_model_marks_unreachable_service_retryable(monkeypatch) -> 
         ),
     )
 
-    result = zone_intelligence.check_ollama_model(
-        "http://127.0.0.1:11434", "qwen3-vl:8b"
-    )
+    result = zone_intelligence.check_ollama_model("http://127.0.0.1:11434", "qwen3-vl:8b")
 
     assert result["available"] is False
     assert result["reason"] == "ollama_unavailable"
 
 
-def test_zone_analysis_defers_when_ollama_or_model_is_unavailable(
-    monkeypatch, tmp_path
-) -> None:
+def test_zone_analysis_defers_when_ollama_or_model_is_unavailable(monkeypatch, tmp_path) -> None:
     frame = tmp_path / "frame_000004.jpg"
     frame.write_bytes(b"image")
     monkeypatch.setattr(

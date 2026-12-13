@@ -21,9 +21,7 @@ def _setup(tmp_path):
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
     with factory() as session:
-        job, _ = enqueue_youtube_download(
-            session, "https://www.youtube.com/watch?v=abc123"
-        )
+        job, _ = enqueue_youtube_download(session, "https://www.youtube.com/watch?v=abc123")
         session.commit()
         job_id = job.id
     return engine, factory, job_id

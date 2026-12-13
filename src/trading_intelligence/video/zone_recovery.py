@@ -145,7 +145,9 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
                         video_id=video_id,
                         event_type="chart_zone_observation",
                         timestamp_ms=timestamp_ms,
-                        description=str(zone.get("name") or zone.get("kind") or "Chart zone")[:1000],
+                        description=str(
+                            zone.get("name") or zone.get("kind") or "Chart zone"
+                        )[:1000],
                         payload={
                             "frame_index": frame_index,
                             "chunk_index": chunk_index,
@@ -188,7 +190,11 @@ def retry_deferred_zone_analysis(video_id: int) -> dict[str, Any]:
                     _upsert_video_event(session, event)
                 session.commit()
 
-        statuses = [str(frame.get("ai_status") or "") for frame in frames if isinstance(frame, dict)]
+        statuses = [
+            str(frame.get("ai_status") or "")
+            for frame in frames
+            if isinstance(frame, dict)
+        ]
         ai_sent = sum(status in {"sent_and_completed", "sent_but_failed"} for status in statuses)
         ai_completed = statuses.count("sent_and_completed")
         ai_failed = statuses.count("sent_but_failed")

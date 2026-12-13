@@ -2193,9 +2193,12 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                                     ),
                                 )
                             anchor_session.commit()
+                        # A single matched frame establishes a verified point anchor,
+                        # not a full-video affine clock calibration (which needs >=3 anchors).
                         market_mapping = {
-                            "status": "calibrated",
-                            "market_time_verified": True,
+                            "status": "anchor_verified",
+                            "market_time_verified": False,
+                            "anchor_verified": True,
                             "verification_method": "unique_exness_candle_shape_match",
                             "broker_symbol": match.broker_symbol,
                             "timeframe": timeframe,
@@ -2214,6 +2217,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         market_times = [value for value in market_times if value is not None]
                         auto_clock_match = {
                             **market_mapping,
+                            "status": "anchor_verified",
                             "matched_candles": match.matched_candles,
                         }
                         with factory() as anchor_session:
@@ -2385,7 +2389,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                         "live_execution_enabled": False,
                         "market_data_source": (
                             "exness_mt5_auto_matched"
-                            if auto_clock_match and auto_clock_match.get("status") == "calibrated"
+                            if auto_clock_match and auto_clock_match.get("status") == "anchor_verified"
                             else "configured_mt5_historical_provider"
                         ),
                         "auto_clock_match": (

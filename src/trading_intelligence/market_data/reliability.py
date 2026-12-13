@@ -149,6 +149,7 @@ def validate_candles(
             and not invalid_ohlc
             and not invalid_timestamps
             and not duplicates
+            and ordered
             and not gaps
             and (requested_count is None or received >= requested_count)
             else "needs_attention"
@@ -249,7 +250,11 @@ def compare_candles(
         "tolerance": tolerance,
         "breach_count": breaches,
         "comparisons": comparisons,
-        "status": "matched" if shared and not breaches else "needs_attention",
+        "status": (
+            "matched"
+            if shared and not breaches and not (a.keys() - b.keys()) and not (b.keys() - a.keys())
+            else "needs_attention"
+        ),
     }
 
 

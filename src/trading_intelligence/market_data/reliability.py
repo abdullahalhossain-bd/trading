@@ -217,15 +217,35 @@ def compare_candles(
     tolerance: float,
 ) -> dict[str, object]:
     """Compare two feeds by exact UTC candle open time and OHLC price tolerance."""
-    if tolerance < 0:
-        raise ValueError("tolerance cannot be negative.")
+    if not isfinite(tolerance) or tolerance < 0:
+        raise ValueError("tolerance must be finite and non-negative.")
 
     def index(
         items: Sequence[Mapping[str, object]],
-    ) -> dict[datetime, Mapping[str, object]]:
-        return {_timestamp(item): item for item in items}
+    ) -> tuple[dict[datetime, Mapping[str, object]], int, int]:
+        indexed: dict[datetime, Mapping[str, object]] = {}
+        duplicates = 0
+        invalid = 0
+        for item in items:
+            try:
+                stamp = _timestamp(item)
+                prices = [float(item[field]) for field in ("open", "high", "low", "close")]
+                if not all(isfinite(price) for price in prices):
+                    raise ValueError("OHLC values must be finite.")
+                open_, high, low, close = prices
+                if high < max(open_, low, close) or low > min(open_, high, close):
+                    raise ValueError("OHLC values violate candle price bounds.")
+            except (KeyError, TypeError, ValueError):
+                invalid += 1
+                continue
+            if stamp in indexed:
+                duplicates += 1
+                continue
+            indexed[stamp] = item
+        return indexed, duplicates, invalid
 
-    a, b = index(left), index(right)
+    a, left_duplicates, left_invalid = index(left)
+    b, right_duplicates, right_invalid = index(right)
     shared = sorted(a.keys() & b.keys())
     fields = ("open", "high", "low", "close")
     comparisons = []
@@ -247,12 +267,23 @@ def compare_candles(
         "matched_count": len(shared),
         "left_only_count": len(a.keys() - b.keys()),
         "right_only_count": len(b.keys() - a.keys()),
+        "left_duplicate_count": left_duplicates,
+        "right_duplicate_count": right_duplicates,
+        "left_invalid_count": left_invalid,
+        "right_invalid_count": right_invalid,
         "tolerance": tolerance,
         "breach_count": breaches,
         "comparisons": comparisons,
         "status": (
             "matched"
-            if shared and not breaches and not (a.keys() - b.keys()) and not (b.keys() - a.keys())
+            if shared
+            and not breaches
+            and not left_duplicates
+            and not right_duplicates
+            and not left_invalid
+            and not right_invalid
+            and not (a.keys() - b.keys())
+            and not (b.keys() - a.keys())
             else "needs_attention"
         ),
     }

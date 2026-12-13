@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import re
+import shutil
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -758,11 +759,13 @@ def _process_multimodal_chunk(
     lines_sent_to_ai = 0
     lines_not_sent_to_ai = 0
     zone_events: list[VideoEvent] = []
+    drawing_records: list[dict[str, Any]] = []
     prev_chart_sig: Any = None
     cached_zone_result: dict[str, Any] | None = None
     for frame_index in chunk_frame_indices:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
         try:
+            chart_state_change = False
             ocr_result = ocr_results.get(frame_index)
             if ocr_result is None:
                 ocr_result = analyze_chart_frame(frame_path)
@@ -788,10 +791,11 @@ def _process_multimodal_chunk(
                 )
             else:
                 curr_chart_sig = compute_chart_marking_signature(frame_path)
-                if (
-                    cached_zone_result is not None
-                    and not is_new_chart_marking(prev_chart_sig, curr_chart_sig)
-                ):
+                chart_state_change = (
+                    cached_zone_result is None
+                    or is_new_chart_marking(prev_chart_sig, curr_chart_sig)
+                )
+                if not chart_state_change:
                     zone_result = {
                         **cached_zone_result,
                         "geometry": dict(cached_zone_result.get("geometry") or {}),
@@ -901,6 +905,31 @@ def _process_multimodal_chunk(
                 "pts_mapping_delta_ms": None,
             }
             zone_result.update(timestamp)
+            # Export only changed chart states that contain detected geometry/zones.
+            # This is a review candidate set, not a semantic guarantee that every
+            # exported frame contains a user-drawn annotation.
+            geometry = zone_result.get("geometry") or {}
+            has_drawing_evidence = bool(
+                int(geometry.get("candidate_count", 0) or 0) > 0
+                or zone_result.get("zones")
+            )
+            if is_chart_frame and chart_state_change and has_drawing_evidence:
+                drawing_dir = frame_dir.parent / "drawing_frames"
+                drawing_dir.mkdir(parents=True, exist_ok=True)
+                drawing_target = drawing_dir / frame_path.name
+                if not drawing_target.exists():
+                    shutil.copy2(frame_path, drawing_target)
+                drawing_records.append(
+                    {
+                        "frame_index": frame_index,
+                        "frame": drawing_target.name,
+                        "timestamp_ms": timestamp.get("timestamp_ms"),
+                        "timestamp_basis": timestamp.get("timestamp_basis"),
+                        "geometry_candidate_count": int(geometry.get("candidate_count", 0) or 0),
+                        "zone_count": len(zone_result.get("zones") or []),
+                        "review_status": "candidate_requires_visual_review",
+                    }
+                )
             zone_frames.append(zone_result)
             line_candidate_count += int(
                 (zone_result.get("geometry") or {}).get("candidate_count", 0)
@@ -990,6 +1019,8 @@ def _process_multimodal_chunk(
         "ai_frames_reused_from_chart_state": sum(
             item.get("ai_status") == "reused_from_chart_state" for item in zone_frames
         ),
+        "drawing_frame_candidates_exported": len(drawing_records),
+        "drawing_frames_path": (frame_dir.parent / "drawing_frames").relative_to(VideoStorage().root).as_posix(),
         "zone_memory_symbol": zone_symbol or None,
         "zone_memory_timeframe": zone_timeframe or None,
         "zone_memory_enabled": bool(zone_symbol and zone_timeframe and zone_price_scale_signature),
@@ -1008,6 +1039,7 @@ def _process_multimodal_chunk(
             "start_frame": start_frame,
             "end_frame": end_frame,
             "frames": zone_frames,
+            "drawing_frame_candidates": drawing_records,
             "summary": zone_summary,
         },
     )

@@ -12,7 +12,6 @@ from sqlalchemy.pool import StaticPool
 from trading_intelligence.api import youtube_routes
 from trading_intelligence.api.main import app
 from trading_intelligence.database.base import Base
-from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
 from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob

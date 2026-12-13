@@ -761,6 +761,7 @@ def _process_multimodal_chunk(
     zone_events: list[VideoEvent] = []
     drawing_records: list[dict[str, Any]] = []
     prev_chart_sig: Any = None
+    prev_frame_chart_sig: Any = None
     cached_zone_result: dict[str, Any] | None = None
     for frame_index in chunk_frame_indices:
         frame_path = frame_dir / f"frame_{frame_index:06d}.jpg"
@@ -791,10 +792,10 @@ def _process_multimodal_chunk(
                 )
             else:
                 curr_chart_sig = compute_chart_marking_signature(frame_path)
-                chart_state_change = (
-                    cached_zone_result is None
-                    or is_new_chart_marking(prev_chart_sig, curr_chart_sig)
+                chart_state_change = is_new_chart_marking(
+                    prev_frame_chart_sig, curr_chart_sig
                 )
+                prev_frame_chart_sig = curr_chart_sig
                 if not chart_state_change:
                     zone_result = {
                         **cached_zone_result,

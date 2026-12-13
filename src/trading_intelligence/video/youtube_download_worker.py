@@ -110,9 +110,6 @@ def run_once(
     stored = None
 
     try:
-        storage = VideoStorage()
-        storage.root.mkdir(parents=True, exist_ok=True)
-        storage.ensure_available_space()
         existing_video = _existing_video(source_url, session_factory)
         if existing_video is not None:
             with session_factory() as session:
@@ -132,6 +129,9 @@ def run_once(
                 )
             return True
 
+        storage = VideoStorage()
+        storage.root.mkdir(parents=True, exist_ok=True)
+        storage.ensure_available_space()
         downloader = download_function or download_youtube_video
         with TemporaryDirectory(prefix="youtube-download-", dir=storage.root) as temporary:
             metadata, downloaded_path = downloader(

@@ -744,8 +744,8 @@ def interpret_transcript_with_ollama(
 
     return {
         "status": status,
-        "provider": "ollama",
-        "model": model,
+        "provider": selected_backend,
+        "model": model if selected_backend == "ollama" else None,
         "input_segment_count": len(segments),
         "valid_segment_count": len(covered_segment_indices),
         "submitted_segment_count": len(covered_segment_indices),

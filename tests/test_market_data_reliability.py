@@ -117,3 +117,24 @@ def test_feed_comparison_requires_matching_timestamp_coverage():
     assert report["left_only_count"] == 1
     assert report["right_only_count"] == 0
     assert report["status"] == "needs_attention"
+
+
+def test_feed_comparison_rejects_duplicate_timestamps():
+    stamp = datetime(2026, 1, 1, tzinfo=UTC)
+    report = compare_candles(
+        [candle(stamp), candle(stamp)],
+        [candle(stamp)],
+        tolerance=0.5,
+    )
+    assert report["left_duplicate_count"] == 1
+    assert report["status"] == "needs_attention"
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf")])
+def test_feed_comparison_rejects_non_finite_ohlc_values(bad_value):
+    stamp = datetime(2026, 1, 1, tzinfo=UTC)
+    invalid = candle(stamp)
+    invalid["close"] = bad_value
+    report = compare_candles([invalid], [candle(stamp)], tolerance=0.5)
+    assert report["left_invalid_count"] == 1
+    assert report["status"] == "needs_attention"

@@ -13,10 +13,10 @@ Core rules:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
-from collections.abc import Sequence
 
 
 class Direction(str, Enum):
@@ -73,7 +73,7 @@ class TradeResult:
     setup: SwingSetup
     status: str
     entry_bar_index: int | None
-    exit_bar_index: Optional[int]
+    exit_bar_index: int | None
     realized_r: float
     max_favorable_r: float
 
@@ -85,12 +85,12 @@ def parse_ts(ts: str) -> datetime:
     return parsed
 
 
-def compute_atr(candles: Sequence[Candle], period: int = 14) -> List[float]:
+def compute_atr(candles: Sequence[Candle], period: int = 14) -> list[float]:
     if period <= 0:
         raise ValueError("period must be positive")
     if not candles:
         return []
-    true_ranges: List[float] = []
+    true_ranges: list[float] = []
     for i, candle in enumerate(candles):
         if i == 0:
             true_ranges.append(candle.high - candle.low)
@@ -110,14 +110,14 @@ def compute_atr(candles: Sequence[Candle], period: int = 14) -> List[float]:
     ]
 
 
-def resample_to_h4(m5_candles: Sequence[Candle]) -> List[Candle]:
-    buckets: dict[datetime, List[Candle]] = {}
+def resample_to_h4(m5_candles: Sequence[Candle]) -> list[Candle]:
+    buckets: dict[datetime, list[Candle]] = {}
     for candle in m5_candles:
         dt = parse_ts(candle.timestamp)
         bucket = dt.replace(hour=(dt.hour // 4) * 4, minute=0, second=0, microsecond=0)
         buckets.setdefault(bucket, []).append(candle)
 
-    output: List[Candle] = []
+    output: list[Candle] = []
     for bucket in sorted(buckets):
         group = sorted(buckets[bucket], key=lambda c: parse_ts(c.timestamp))
         output.append(
@@ -139,13 +139,13 @@ def detect_causal_h4_pools(
     eq_tolerance_pct: float = 0.002,
     left: int = 3,
     right: int = 3,
-) -> List[LiquidityPool]:
+) -> list[LiquidityPool]:
     """Detect confirmed H4 swing pools; each pool is usable only after confirmation."""
     if left < 1 or right < 1:
         raise ValueError("left and right must be at least 1")
     n = len(h4_candles)
-    swing_highs: List[Tuple[int, float]] = []
-    swing_lows: List[Tuple[int, float]] = []
+    swing_highs: list[tuple[int, float]] = []
+    swing_lows: list[tuple[int, float]] = []
 
     for i in range(left, n - right):
         high = h4_candles[i].high
@@ -156,10 +156,10 @@ def detect_causal_h4_pools(
         if all(h4_candles[j].low >= low for j in neighbors):
             swing_lows.append((i, low))
 
-    pools: List[LiquidityPool] = []
+    pools: list[LiquidityPool] = []
 
     def add_clusters(
-        swings: List[Tuple[int, float]], high_side: bool
+        swings: list[tuple[int, float]], high_side: bool
     ) -> None:
         used = set()
         for i, (first_idx, first_price) in enumerate(swings):
@@ -203,7 +203,7 @@ def _find_fvg(
     start_idx: int,
     end_idx: int,
     direction: Direction,
-) -> Optional[Tuple[float, float]]:
+) -> tuple[float, float] | None:
     for i in range(end_idx, max(1, start_idx) - 1, -1):
         if i < 2:
             continue
@@ -226,7 +226,7 @@ def generate_usoil_swing_setups(
     mss_window: int = 6,
     max_pool_age_days: int = 45,
     skip_asian: bool = False,
-) -> List[SwingSetup]:
+) -> list[SwingSetup]:
     """Generate causal M5 sweep -> MSS -> real FVG 50% CE setups."""
     if min_rr <= 0 or max_rr < min_rr:
         raise ValueError("Require 0 < min_rr <= max_rr")
@@ -236,7 +236,7 @@ def generate_usoil_swing_setups(
         return []
 
     atrs = compute_atr(m5_candles, period=14)
-    setups: List[SwingSetup] = []
+    setups: list[SwingSetup] = []
     used_sweeps = set()
 
     for i in range(swing_lookback, len(m5_candles) - 2):
@@ -264,7 +264,7 @@ def generate_usoil_swing_setups(
                 )
             else:
                 mss_level = min(
-                    c.low for c in m5_candles[max(0, i - 5):i]
+                    c.low for c in m5_candles[max(0, i - 5) : i]
                 )
 
             for k in range(i + 1, min(len(m5_candles), i + 1 + mss_window)):
@@ -384,8 +384,16 @@ def simulate_swing_trade(
     tp1_hit = tp2_hit = False
     realized_r = -(setup.spread / risk)
     max_favorable_r = 0.0
-    tp1_price = entry + tp1_r * risk if setup.direction == Direction.LONG else entry - tp1_r * risk
-    tp2_price = entry + tp2_r * risk if setup.direction == Direction.LONG else entry - tp2_r * risk
+    tp1_price = (
+        entry + tp1_r * risk
+        if setup.direction == Direction.LONG
+        else entry - tp1_r * risk
+    )
+    tp2_price = (
+        entry + tp2_r * risk
+        if setup.direction == Direction.LONG
+        else entry - tp2_r * risk
+    )
     target_price = setup.take_profit_final
 
     for bar_index in range(entry_bar + 1, len(m5_candles)):
@@ -394,7 +402,11 @@ def simulate_swing_trade(
             max_favorable_r = max(max_favorable_r, (candle.high - entry) / risk)
             if candle.low <= active_sl:
                 realized_r += remaining_weight * ((active_sl - entry) / risk)
-                status = "WIN_TRAILING" if tp2_hit else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
+                status = (
+                    "WIN_TRAILING"
+                    if tp2_hit
+                    else ("WIN_PARTIAL_BE" if tp1_hit else "LOSS")
+                )
                 return TradeResult(
                     setup,
                     status,

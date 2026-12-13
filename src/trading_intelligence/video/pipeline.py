@@ -1330,7 +1330,11 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             frame_dir = (storage.root / str(extraction.get("output_dir") or "")).resolve()
             if not frame_count or not frame_dir.is_dir():
                 raise ValueError("Frame extraction produced no usable frames.")
-            if not frame_artifact_records:
+            if job_id is None:
+                # Manual pipeline runs have no durable stage checkpoint to supply
+                # a manifest, so collect their frame hashes once here.
+                frame_artifact_records = collect_artifact_records(storage.root, [frame_dir])
+            elif not frame_artifact_records:
                 raise ValueError("Frame extraction has no verified artifact manifest.")
             frame_fingerprint = fingerprint_for(
                 "frame-artifacts",

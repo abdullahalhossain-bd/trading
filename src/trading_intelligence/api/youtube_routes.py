@@ -61,7 +61,10 @@ def import_youtube_video(
         if existing_video is None:
             raise HTTPException(
                 status_code=409,
-                detail="This YouTube source is registered but has no stored video; manual recovery is required.",
+                detail=(
+                    "This YouTube source is registered but has no stored video; "
+                    "manual recovery is required."
+                ),
             )
         processing_job, created = enqueue_video_processing(
             session, existing_video.id, retry_failed=True

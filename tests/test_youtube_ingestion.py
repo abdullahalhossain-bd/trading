@@ -15,9 +15,9 @@ from trading_intelligence.database.base import Base
 from trading_intelligence.database.models.audit_log import AuditLog
 from trading_intelligence.database.models.video import Video, VideoSource
 from trading_intelligence.database.models.video_processing_job import VideoProcessingJob
+from trading_intelligence.database.models.youtube_download_job import YouTubeDownloadJob
 from trading_intelligence.database.session import get_db
 from trading_intelligence.video import youtube
-from trading_intelligence.video.storage import VideoStorage
 
 
 @pytest.mark.parametrize(
@@ -133,7 +133,7 @@ def test_download_youtube_video_rejects_playlist_result(monkeypatch, tmp_path) -
         )
 
 
-def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_path) -> None:
+def test_import_youtube_api_queues_download_without_downloading(monkeypatch) -> None:
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -145,90 +145,88 @@ def test_import_youtube_api_persists_video_and_is_idempotent(monkeypatch, tmp_pa
         with Session(engine, expire_on_commit=False) as session:
             yield session
 
-    monkeypatch.setattr(
-        youtube_routes, "VideoStorage", lambda: VideoStorage(root=tmp_path, max_size_bytes=1024)
-    )
-
-    download_calls = 0
-
-    def fake_download(_url: str, output_dir: Path, *, max_size_bytes: int):
-        nonlocal download_calls
-        download_calls += 1
-        assert max_size_bytes == 1024
-        output_dir.mkdir(parents=True, exist_ok=True)
-        path = output_dir / "abc123.mp4"
-        path.write_bytes(b"youtube-video")
-        return (
-            {
-                "youtube_id": "abc123",
-                "title": "Historical gold lesson",
-                "duration_ms": 60_000,
-                "webpage_url": "https://www.youtube.com/watch?v=abc123",
-                "channel": "Trading educator",
-                "source": "youtube",
-            },
-            path,
-        )
-
-    monkeypatch.setattr(youtube_routes, "download_youtube_video", fake_download)
-    monkeypatch.setattr(
-        youtube_routes,
-        "validate_video_file",
-        lambda _path: {
-            "duration_ms": 60_000,
-            "format_name": "mov,mp4",
-            "size_bytes": 12,
-            "streams": [{"codec_type": "video", "codec_name": "h264"}],
-            "container_format": "mov,mp4",
-            "video": {
-                "codec": "h264",
-                "width": 1280,
-                "height": 720,
-                "fps": 30.0,
-                "avg_frame_rate": "30/1",
-                "r_frame_rate": "30/1",
-            },
-            "audio": [],
-            "has_audio": False,
-            "validated": True,
-        },
-    )
     app.dependency_overrides[get_db] = override_get_db
-
     try:
         client = TestClient(app)
         first = client.post(
-            "/api/v1/videos/import-youtube",
+            "/api/v1/videos/from-url",
             json={"url": "https://youtu.be/abc123"},
         )
-        assert first.status_code == 201
+        assert first.status_code == 202
         body = first.json()
-        assert body["status"] == "stored_processing_queued"
-        assert body["job_id"]
-        assert body["job_status"] == "queued"
-        assert body["video"]["source_uri"] == "https://www.youtube.com/watch?v=abc123"
-        assert body["video"]["sha256"]
-        stored_path = tmp_path / body["video"]["storage_uri"].removeprefix("local-video://")
-        assert stored_path.read_bytes() == b"youtube-video"
+        assert body["status"] == "queued"
+        assert body["download_job_id"]
+        assert body["source_url"] == "https://www.youtube.com/watch?v=abc123"
+        assert body["status_url"].endswith(str(body["download_job_id"]))
 
         second = client.post(
             "/api/v1/videos/import-youtube",
-            json={"url": "https://youtu.be/abc123"},
+            json={"url": "https://www.youtube.com/watch?v=abc123&list=PL123"},
         )
-        assert second.status_code == 200
-        assert second.json()["status"] == "already_imported"
-        assert second.json()["job_id"] == body["job_id"]
-        assert download_calls == 1
+        assert second.status_code == 202
+        assert second.json()["download_job_id"] == body["download_job_id"]
+        assert second.json()["queued"] is False
+
+        status_response = client.get(body["status_url"])
+        assert status_response.status_code == 200
+        assert status_response.json()["status"] == "queued"
 
         with Session(engine) as session:
-            assert len(session.scalars(select(Video)).all()) == 1
-            assert len(session.scalars(select(VideoSource)).all()) == 1
-            jobs = list(session.scalars(select(VideoProcessingJob)).all())
-            assert len(jobs) == 1
-            assert jobs[0].id == body["job_id"]
-            assert jobs[0].status == "queued"
-            audit_rows = list(session.scalars(select(AuditLog)).all())
-            assert len(audit_rows) == 1
+            assert len(session.scalars(select(YouTubeDownloadJob)).all()) == 1
+            assert len(session.scalars(select(Video)).all()) == 0
+            assert len(session.scalars(select(VideoSource)).all()) == 0
+            assert len(session.scalars(select(VideoProcessingJob)).all()) == 0
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def test_import_youtube_api_returns_existing_video_without_new_download_job() -> None:
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+
+    def override_get_db() -> Generator[Session, None, None]:
+        with Session(engine, expire_on_commit=False) as session:
+            yield session
+
+    with Session(engine) as session:
+        source = VideoSource(
+            source_type="youtube",
+            source_uri="https://www.youtube.com/watch?v=abc123",
+            title="Existing",
+            metadata_json={},
+        )
+        session.add(source)
+        session.flush()
+        video = Video(
+            source_id=source.id,
+            external_id="abc123",
+            title="Existing",
+            status="stored",
+            storage_uri="local-video://existing.mp4",
+            sha256="a" * 64,
+            metadata_json={},
+        )
+        session.add(video)
+        session.commit()
+        video_id = video.id
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).post(
+            "/api/v1/videos/from-url",
+            json={"url": "https://youtu.be/abc123"},
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "already_imported"
+        assert response.json()["video_id"] == video_id
+        with Session(engine) as session:
+            assert len(session.scalars(select(YouTubeDownloadJob)).all()) == 0
+            assert len(session.scalars(select(VideoProcessingJob)).all()) == 1
     finally:
         app.dependency_overrides.clear()
         engine.dispose()

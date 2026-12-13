@@ -58,6 +58,7 @@ def persist_video_speakers(
     ]
     stored_turn_count = 0
     speaker_ids = []
+    speaker_id_by_label = {}
     for label in labels:
         identity = resolve_speaker_identity(
             video_id=str(video_id),
@@ -67,6 +68,7 @@ def persist_video_speakers(
             diarization_label=label,
         )
         speaker_id = identity["speaker_id"]
+        speaker_id_by_label[label] = speaker_id
         prior = session.get(SpeakerProfile, speaker_id)
         prior_profile = None
         if prior is not None:
@@ -182,6 +184,7 @@ def persist_video_speakers(
     return {
         "video_id": video_id,
         "speaker_ids": sorted(set(speaker_ids)),
+        "speaker_id_by_label": speaker_id_by_label,
         "identity_status": "awaiting_diarization"
         if not validated_turns
         else "diarization_persisted",

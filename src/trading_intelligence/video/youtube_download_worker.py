@@ -81,7 +81,6 @@ def run_once(
     download_function: Callable | None = None,
 ) -> bool:
     """Claim and execute one download job; return False when no job is ready."""
-    settings = get_settings()
     session_factory = get_session_factory()
     with session_factory() as session:
         job = claim_next_youtube_download(

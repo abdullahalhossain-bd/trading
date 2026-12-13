@@ -138,3 +138,19 @@ def test_feed_comparison_rejects_non_finite_ohlc_values(bad_value):
     report = compare_candles([invalid], [candle(stamp)], tolerance=0.5)
     assert report["left_invalid_count"] == 1
     assert report["status"] == "needs_attention"
+
+
+def test_feed_comparison_rejects_impossible_ohlc_geometry():
+    stamp = datetime(2026, 1, 1, tzinfo=UTC)
+    invalid = candle(stamp)
+    invalid["high"] = invalid["open"] - 1
+    report = compare_candles([invalid], [candle(stamp)], tolerance=0.5)
+    assert report["left_invalid_count"] == 1
+    assert report["status"] == "needs_attention"
+
+
+@pytest.mark.parametrize("tolerance", [float("nan"), float("inf"), float("-inf")])
+def test_feed_comparison_requires_finite_tolerance(tolerance):
+    stamp = datetime(2026, 1, 1, tzinfo=UTC)
+    with pytest.raises(ValueError, match="finite"):
+        compare_candles([candle(stamp)], [candle(stamp)], tolerance=tolerance)

@@ -1,6 +1,5 @@
 import sys
 from collections.abc import Generator
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest

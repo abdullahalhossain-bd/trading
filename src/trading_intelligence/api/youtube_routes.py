@@ -55,9 +55,7 @@ def import_youtube_video(
         select(VideoSource).where(VideoSource.source_uri == canonical_url)
     )
     if existing_source is not None:
-        existing_video = session.scalar(
-            select(Video).where(Video.source_id == existing_source.id)
-        )
+        existing_video = session.scalar(select(Video).where(Video.source_id == existing_source.id))
         if existing_video is None:
             raise HTTPException(
                 status_code=409,

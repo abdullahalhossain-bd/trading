@@ -56,7 +56,7 @@ Return ONLY JSON with keys:
 "confidence":number,"intent_status":"explicit|inferred|unknown"}],
 "chart_context":string,
 "chart_metadata":{"symbol":string|null,"venue":string|null,
-"timeframe_text":string|null,"timeframe_normalized":"1m|1h|other|unknown"},
+"timeframe_text":string|null,"timeframe_normalized":"1m|3m|5m|15m|30m|1h|4h|1d|1w|other|unknown"},
 "structure_labels":[{"label":string,"meaning":"MSS|minor_MSS|inducement|clearance|CE|i-bos|other",
 "visible_text":string,"confidence":number}],
 "position_boxes":[{"type":"long|short|unknown","entry":number|null,

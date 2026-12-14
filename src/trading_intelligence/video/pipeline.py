@@ -2771,6 +2771,40 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             )
             pm_path = storage.root / "processed" / f"video_{video_id}" / "trade_post_mortem.json"
             save_post_mortem_report(pm_decisions, [], pm_path)
+            try:
+                sr_path = storage.root / "processed" / f"video_{video_id}" / "strategy_research.json"
+                if sr_path.exists():
+                    sr_data = json.loads(sr_path.read_text(encoding="utf-8"))
+                    cands = (sr_data.get("transcript_analysis") or {}).get("trade_event_candidates") or []
+                    snippets = [
+                        f"[{c.get('start_ms', 0)/1000:.0f}s] {' '.join(c.get('evidence_text') or [])[:350]}"
+                        for c in cands[:25]
+                        if " ".join(c.get("evidence_text") or []).strip()
+                    ]
+                    if snippets:
+                        from trading_intelligence.core.free_llm_router import FreeLLMRouter
+
+                        llm_prompt = (
+                            "Extract EVERY distinct moment where the trader explains why they TOOK a trade (trade_taken), "
+                            "SKIPPED/waited (trade_skipped), or LOST/SL hit (loss_review). "
+                            'Return ONLY valid JSON: {"decisions": [{"timestamp_sec": number, "decision_type": '
+                            '"trade_taken|trade_skipped|loss_review", "trader_reason": string, "concepts": [string]}]}.\n\n'
+                            + "\n".join(snippets)
+                        )
+                        llm_resp = FreeLLMRouter(mode="text", temperature=0.1, timeout_seconds=60.0).chat_completion(
+                            [{"role": "user", "content": llm_prompt}]
+                        )
+                        raw_llm = (llm_resp.get("content") or llm_resp.get("text") or "").strip()
+                        if raw_llm.startswith("```"):
+                            raw_llm = raw_llm.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+                        if raw_llm:
+                            llm_out = storage.root / "processed" / f"video_{video_id}" / "trade_post_mortem_llm.json"
+                            llm_out.write_text(
+                                json.dumps(json.loads(raw_llm), indent=2, ensure_ascii=False),
+                                encoding="utf-8",
+                            )
+            except Exception as llm_exc:
+                logger.warning("LLM post-mortem extraction skipped for video %s: %s", video_id, llm_exc)
             post_mortem_summary = {
                 "status": "completed",
                 "path": pm_path.relative_to(storage.root).as_posix(),

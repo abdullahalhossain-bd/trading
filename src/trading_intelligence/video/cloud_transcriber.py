@@ -7,7 +7,10 @@ import os
 import re
 import shutil
 import subprocess
+import base64
+import json
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -78,6 +81,39 @@ def _split_audio_to_mp3_chunks(
     return chunks
 
 
+def _transcribe_chunk_with_gemini(
+    client: httpx.Client,
+    chunk_path: Path,
+    gemini_key: str,
+    model: str = "gemini-2.5-flash",
+) -> list[dict[str, Any]]:
+    b64 = base64.b64encode(chunk_path.read_bytes()).decode("ascii")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+    prompt = (
+        "Transcribe this Hinglish/English trading audio accurately. "
+        "Return ONLY a JSON array of objects with keys start (seconds float), end (seconds float), text (string)."
+    )
+    resp = client.post(
+        url,
+        json={
+            "contents": [{
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": "audio/mp3", "data": b64}},
+                ]
+            }],
+            "generationConfig": {"temperature": 0.1},
+        },
+        timeout=120.0,
+    )
+    resp.raise_for_status()
+    raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
+    parsed = json.loads(raw)
+    return parsed if isinstance(parsed, list) else []
+
+
 def transcribe_video_zero_local_ram(
     media_path: str | Path,
     *,
@@ -102,22 +138,57 @@ def transcribe_video_zero_local_ram(
         chunks = _split_audio_to_mp3_chunks(media_path, Path(tmp), seg_seconds)
         with httpx.Client(timeout=120.0) as client:
             logger.info("[Groq-ASR] Starting %d audio chunks (%s)", len(chunks), model)
+            candidate_models = [model] + (["whisper-large-v3"] if model != "whisper-large-v3" else [])
             for idx, chunk_path in enumerate(chunks):
                 offset_ms = idx * seg_seconds * 1000
-                with chunk_path.open("rb") as audio_file:
-                    response = client.post(
-                        f"{base_url}/audio/transcriptions",
-                        headers={"Authorization": f"Bearer {api_key}"},
-                        data={
-                            "model": model,
-                            "response_format": "verbose_json",
-                            "timestamp_granularities[]": "segment",
-                            "prompt": WHISPER_TRADING_PROMPT,
-                        },
-                        files={"file": (chunk_path.name, audio_file, "audio/mpeg")},
-                    )
-                response.raise_for_status()
-                payload = response.json()
+                response = None
+                for attempt in range(5):
+                    active_model = candidate_models[min(attempt, len(candidate_models) - 1)] if attempt >= 2 else model
+                    try:
+                        with chunk_path.open("rb") as audio_file:
+                            response = client.post(
+                                f"{base_url}/audio/transcriptions",
+                                headers={"Authorization": f"Bearer {api_key}"},
+                                data={
+                                    "model": active_model,
+                                    "response_format": "verbose_json",
+                                    "timestamp_granularities[]": "segment",
+                                    "prompt": WHISPER_TRADING_PROMPT,
+                                },
+                                files={"file": (chunk_path.name, audio_file, "audio/mpeg")},
+                            )
+                    except httpx.TransportError as exc:
+                        logger.warning("[Groq-ASR] chunk %d/%d transport error (%s) -> retrying", idx + 1, len(chunks), exc)
+                        time.sleep(3)
+                        continue
+                    if response.status_code == 429 and attempt < 4:
+                        retry_after = response.headers.get("retry-after", "20")
+                        try:
+                            wait_s = min(max(int(float(retry_after)), 5), 90)
+                        except ValueError:
+                            wait_s = 20
+                        logger.warning(
+                            "[Groq-ASR] chunk %d/%d HTTP 429 on %s -> waiting %ss (attempt %d/5)",
+                            idx + 1, len(chunks), active_model, wait_s, attempt + 1,
+                        )
+                        time.sleep(wait_s)
+                        continue
+                    break
+                assert response is not None
+                if response.status_code == 429:
+                    gem_key = os.getenv("GEMINI_API_KEY", "").strip()
+                    if gem_key:
+                        logger.warning("[Groq-ASR] chunk %d/%d 429 exhausted -> falling back to Gemini audio", idx + 1, len(chunks))
+                        payload = {"segments": _transcribe_chunk_with_gemini(client, chunk_path, gem_key)}
+                    else:
+                        response.raise_for_status()
+                        payload = response.json()
+                else:
+                    response.raise_for_status()
+                    payload = response.json()
+                logger.info("[Groq-ASR] chunk %d/%d ok", idx + 1, len(chunks))
+                if idx + 1 < len(chunks):
+                    time.sleep(2.0)
                 for segment in payload.get("segments", []):
                     raw_text = str(segment.get("text", "")).strip()
                     if not raw_text:

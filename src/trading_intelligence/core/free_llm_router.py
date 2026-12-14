@@ -53,27 +53,36 @@ def _build_targets(mode: str) -> list[ModelTarget]:
     targets: list[ModelTarget] = []
     or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     or_url = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-
-    if or_key:
-        env_key = "OPENROUTER_VISION_MODELS" if mode == "vision" else "OPENROUTER_TEXT_MODELS"
-        default_models = (
-            "google/gemma-4-26b-a4b-it:free,openrouter/free"
-            if mode == "vision"
-            else "meta/muse-ember-1.1:free,google/gemma-4-31b:free,openrouter/free"
-        )
-        for model in os.getenv(env_key, default_models).split(","):
-            m = model.strip()
-            if m:
-                targets.append(ModelTarget("openrouter", or_url, or_key, m))
-
     gem_key = os.getenv("GEMINI_API_KEY", "").strip()
     gem_url = os.getenv(
         "GEMINI_OPENAI_BASE_URL",
         "https://generativelanguage.googleapis.com/v1beta/openai/",
     ).rstrip("/")
     gem_model = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash").strip()
+
+    gemini_targets: list[ModelTarget] = []
     if gem_key and gem_model:
-        targets.append(ModelTarget("gemini", gem_url, gem_key, gem_model))
+        gemini_targets.append(ModelTarget("gemini", gem_url, gem_key, gem_model))
+
+    or_targets: list[ModelTarget] = []
+    if or_key:
+        env_key = "OPENROUTER_VISION_MODELS" if mode == "vision" else "OPENROUTER_TEXT_MODELS"
+        default_models = (
+            "openrouter/free"
+            if mode == "vision"
+            else "meta/muse-ember-1.1:free,google/gemma-4-31b:free,openrouter/free"
+        )
+        for model in os.getenv(env_key, default_models).split(","):
+            m = model.strip()
+            if m:
+                or_targets.append(ModelTarget("openrouter", or_url, or_key, m))
+
+    if mode == "vision" and gemini_targets:
+        targets.extend(gemini_targets)
+        targets.extend(or_targets)
+    else:
+        targets.extend(or_targets)
+        targets.extend(gemini_targets)
 
     return targets
 

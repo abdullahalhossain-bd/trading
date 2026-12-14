@@ -10,21 +10,25 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
-_ENTRY_PATTERNS = re.compile(
-    r"\b(entry li|entry le|trade liya|buy kiya|sell kiya|long kiya|short kiya|"
-    r"took (?:a |the )?(?:trade|entry|long|short)|entered because|entering here)\b",
-    re.I,
-)
-_NO_TRADE_PATTERNS = re.compile(
-    r"\b(no trade|skip|avoid|wait kar|nahi liya|nahi lunga|not taking|staying out|"
-    r"choppy|sideways|sweep nahi|confirmation nahi|news hai|max loss)\b",
-    re.I,
-)
-_LOSS_PATTERNS = re.compile(
-    r"\b(sl hit|stop loss|loss hua|loss ho gaya|stopped out|invalidated|"
-    r"galat entry|fomo|tight sl|spike me|loss because|lost because)\b",
-    re.I,
-)
+def _kw_regex(words: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile("|".join(re.escape(w) for w in words), re.I)
+
+
+_ENTRY_PATTERNS = _kw_regex((
+    "entry li", "entry le", "trade liya", "buy kiya", "sell kiya", "long kiya", "short kiya",
+    "took a trade", "took the trade", "took entry", "entered because", "entering here", "trade active",
+    "?????? ??", "????? ????", "??? ??", "??? ??", "?????? ???", "????? ??", "????? ??",
+))
+_NO_TRADE_PATTERNS = _kw_regex((
+    "no trade", "skip", "avoid", "wait kar", "nahi liya", "nahi lunga", "not taking", "staying out",
+    "choppy", "sideways", "sweep nahi", "confirmation nahi", "news hai", "max loss",
+    "???? ????", "???? ????", "??????", "??? ??", "?????", "?????????? ????", "?????",
+))
+_LOSS_PATTERNS = _kw_regex((
+    "sl hit", "stop loss", "loss hua", "loss ho gaya", "stopped out", "invalidated",
+    "galat entry", "fomo", "tight sl", "spike me", "loss because", "lost because",
+    "????? ???", "??? ???", "??? ??", "??? ??????",
+))
 
 
 @dataclass(frozen=True)

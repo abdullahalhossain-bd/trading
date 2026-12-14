@@ -1,6 +1,6 @@
+import math
 from dataclasses import dataclass
 from enum import Enum
-import math
 
 
 class GateStatus(str, Enum):  # noqa: UP042 - retain string-enum compatibility

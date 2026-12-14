@@ -130,7 +130,10 @@ def run_verified_mt5_debate(
         "trade_proposal": {
             "status": "awaiting_human_validated_proposal",
             "direction": None,
-            "reason": "Trader profile is descriptive; no validated entry, stop, target or risk proposal is inferred.",
+            "reason": (
+                "Trader profile is descriptive; no validated entry, stop, "
+                "target or risk proposal is inferred."
+            ),
         },
         "independent_risk_gate": {
             "status": "blocked",

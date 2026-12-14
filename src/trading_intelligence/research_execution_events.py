@@ -220,7 +220,10 @@ def replay_research_execution_events(events: list[dict[str, Any]]) -> dict[str, 
             "This is an in-memory research projection, not a durable event store.",
             "Net filled quantity is not a broker-confirmed position or margin calculation.",
             "Late fills after terminal states require a dedicated reconciliation workflow.",
-            "No tick matching, partial-fill liquidity model, fees, swap or contract rules are applied.",
+            (
+                "No tick matching, partial-fill liquidity model, fees, "
+                "swap or contract rules are applied."
+            ),
             "Persist raw events before relying on replay for crash recovery.",
         ],
     }

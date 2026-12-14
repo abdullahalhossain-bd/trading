@@ -113,11 +113,11 @@ def test_orchestrator_rejects_duplicate_candidates_and_missing_timeframe():
     duplicate = [args["candidates"][0], args["candidates"][0]]
     try:
         run_quant_research_orchestration(**{**args, "candidates": duplicate})
-        assert False, "expected duplicate candidate validation"
+        raise AssertionError("expected duplicate candidate validation")
     except QuantResearchOrchestrationError as exc:
         assert "unique" in str(exc)
     try:
         run_quant_research_orchestration(**{**args, "execution_timeframe": "M5"})
-        assert False, "expected timeframe validation"
+        raise AssertionError("expected timeframe validation")
     except QuantResearchOrchestrationError as exc:
         assert "execution_timeframe" in str(exc)

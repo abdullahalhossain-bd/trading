@@ -170,7 +170,11 @@ def build_causal_ohlcv_features(
             "body_pct": (row["close"] - row["open"]) / row["open"],
             "upper_wick_pct": (row["high"] - max(row["open"], row["close"])) / row["close"],
             "lower_wick_pct": (min(row["open"], row["close"]) - row["low"]) / row["close"],
-            "close_location": 0.5 if candle_range == 0 else (row["close"] - row["low"]) / candle_range,
+            "close_location": (
+                0.5
+                if candle_range == 0
+                else (row["close"] - row["low"]) / candle_range
+            ),
             "utc_hour_sin": sin(hour_angle), "utc_hour_cos": cos(hour_angle),
             "utc_weekday_sin": sin(weekday_angle), "utc_weekday_cos": cos(weekday_angle),
             "volume_missing": row["volume_missing"],

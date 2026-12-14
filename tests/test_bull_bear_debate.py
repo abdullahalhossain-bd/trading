@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import pytest
 
+from trading_intelligence.governance.risk_gate import RiskGate
 from trading_intelligence.learning.bull_bear_debate import (
     MarketEvidence,
     run_bull_bear_debate,
 )
-from trading_intelligence.governance.risk_gate import RiskGate
 
 
 def evidence(evidence_id: str, direction: str, **overrides):

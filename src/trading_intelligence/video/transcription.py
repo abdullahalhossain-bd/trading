@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import wave
 
 from fastapi import HTTPException
@@ -170,6 +171,102 @@ def _validate_transcript(result: dict, audio_duration: float) -> dict:
     return result
 
 
+def _transcribe_with_backend(
+    audio_path,
+    *,
+    settings,
+    model_size: str,
+    language: str | None,
+    local_kwargs: dict,
+) -> tuple[dict, dict]:
+    """Select the configured ASR backend and normalize its result."""
+    backend = str(getattr(settings, "speech_backend", "local")).strip().lower()
+    if backend == "automatic":
+        raise ValueError(
+            "SPEECH_BACKEND must be 'local' or 'groq', not 'automatic'."
+        )
+
+    if backend == "groq":
+        api_key = str(getattr(settings, "groq_api_key", "")).strip()
+        if not api_key:
+            raise SpeechRecognitionUnavailableError(
+                "GROQ_API_KEY is required for the Groq ASR backend."
+            )
+
+        base_url = str(
+            getattr(
+                settings,
+                "groq_base_url",
+                os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+            )
+        ).rstrip("/")
+        model = str(
+            getattr(
+                settings,
+                "groq_whisper_model",
+                os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo"),
+            )
+        ).strip()
+
+        from trading_intelligence.video.cloud_transcriber import (
+            transcribe_video_zero_local_ram,
+        )
+
+        segments = transcribe_video_zero_local_ram(
+            audio_path,
+            chunk_seconds=int(
+                getattr(
+                    settings,
+                    "speech_chunk_seconds",
+                    os.getenv("SPEECH_CHUNK_SECONDS", "300"),
+                )
+            ),
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+        )
+        formatted_segments = [
+            {
+                "id": idx,
+                "start": round(float(segment["start_ms"]) / 1000.0, 3),
+                "end": round(float(segment["end_ms"]) / 1000.0, 3),
+                "start_ms": int(segment["start_ms"]),
+                "end_ms": int(segment["end_ms"]),
+                "text": str(segment.get("text", "")).strip(),
+                "language": language or "unknown",
+            }
+            for idx, segment in enumerate(segments)
+        ]
+        result = {
+            "text": " ".join(
+                segment["text"] for segment in formatted_segments
+            ).strip(),
+            "segments": formatted_segments,
+            "language": language or "unknown",
+            "language_probability": 1.0,
+            "languages_detected": [language or "unknown"],
+            "chunk_languages": [],
+            "word_timestamps": False,
+            "model_size": model,
+            "device": "groq_cloud",
+            "compute_type": "cloud_api",
+        }
+        return result, {"backend": "groq", "model": model}
+
+    if backend != "local":
+        raise ValueError(
+            f"SPEECH_BACKEND must be 'local' or 'groq', not '{backend}'."
+        )
+
+    result = transcribe_audio(
+        audio_path,
+        model_size=model_size,
+        language=language,
+        **local_kwargs,
+    )
+    return result, {"backend": "local", "model": model_size}
+
+
 def transcribe_video(
     video_id: int,
     session: Session,
@@ -250,13 +347,18 @@ def transcribe_video(
                     settings, "speech_language_switch_threshold",
                     DEFAULT_LANGUAGE_SWITCH_THRESHOLD,
                 )),
-                "progress_callback": lambda progress: _persist_chunk_progress(video, session, progress),
+                "progress_callback": lambda progress: _persist_chunk_progress(
+                    video, session, progress
+                ),
             },
         )
         if asr_provider["backend"] == "groq":
             hindi_result = {
                 "status": "skipped",
-                "reason": "Groq Whisper is the selected ASR provider; local Indic reranking is not run.",
+                "reason": (
+                    "Groq Whisper is the selected ASR provider; "
+                    "local Indic reranking is not run."
+                ),
                 "selected_windows": 0,
                 "total_windows": 0,
                 "candidate_regions": [],

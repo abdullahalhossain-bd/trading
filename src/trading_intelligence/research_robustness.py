@@ -145,11 +145,23 @@ def bootstrap_trade_robustness(
         },
         "method": "circular_moving_block_bootstrap_of_realized_trade_pnl",
         "limitations": [
-            "Bootstrap assumes supplied trades are a representative sample of future trade outcomes.",
-            "Block bootstrap only approximates dependence; it cannot model changing market regimes.",
+            (
+                "Bootstrap assumes supplied trades are a representative "
+                "sample of future trade outcomes."
+            ),
+            (
+                "Block bootstrap only approximates dependence; "
+                "it cannot model changing market regimes."
+            ),
             "Absolute PnL drawdown is not account-equity percentage drawdown.",
-            "This analysis cannot repair data leakage in upstream signal generation.",
-            "Use only genuinely out-of-sample trades for an out-of-sample robustness claim.",
+            (
+                "This analysis cannot repair data leakage "
+                "in upstream signal generation."
+            ),
+            (
+                "Use only genuinely out-of-sample trades for an "
+                "out-of-sample robustness claim."
+            ),
         ],
     }
 
@@ -236,7 +248,11 @@ def evaluate_strategy_robustness(
         reports.append({
             "name": name,
             "parameters": parameters,
-            "status": "reviewable_research_candidate" if enough_trades else "insufficient_oos_trades",
+            "status": (
+                "reviewable_research_candidate"
+                if enough_trades
+                else "insufficient_oos_trades"
+            ),
             "oos_trade_count": len(oos_trades),
             "profitable_fold_ratio": fold_consistency,
             "profitable_fold_count": profitable_folds,
@@ -247,7 +263,10 @@ def evaluate_strategy_robustness(
             "experiment_fingerprint": candidate_hash,
             "limitations": (
                 [] if enough_trades else [
-                    f"Requires at least {minimum_oos_trades} out-of-sample trades before robustness review."
+                    (
+                        f"Requires at least {minimum_oos_trades} "
+                        "out-of-sample trades before robustness review."
+                    )
                 ]
             ),
         })
@@ -276,11 +295,26 @@ def evaluate_strategy_robustness(
             "note": "No candidate is ranked or promoted automatically.",
         },
         "limitations": [
-            "Walk-forward evaluates supplied fixed signals; it does not train or tune strategy parameters.",
-            "The caller must generate each fold's signals using training data only; this function cannot prove that.",
-            "Candidate comparisons across many trials increase selection bias even when each fold is chronological.",
-            "Bootstrap statistics are descriptive robustness estimates, not guarantees or predictive probabilities.",
-            "The OHLC backtest retains its conservative stop-first intrabar assumption and simplified costs.",
+            (
+                "Walk-forward evaluates supplied fixed signals; "
+                "it does not train or tune strategy parameters."
+            ),
+            (
+                "The caller must generate each fold's signals using training "
+                "data only; this function cannot prove that."
+            ),
+            (
+                "Candidate comparisons across many trials increase selection "
+                "bias even when each fold is chronological."
+            ),
+            (
+                "Bootstrap statistics are descriptive robustness estimates, "
+                "not guarantees or predictive probabilities."
+            ),
+            (
+                "The OHLC backtest retains its conservative stop-first "
+                "intrabar assumption and simplified costs."
+            ),
         ],
         "safety": {
             "broker_connected": False,

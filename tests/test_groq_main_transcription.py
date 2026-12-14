@@ -12,7 +12,12 @@ def test_groq_backend_uses_chunked_cloud_transcriber(monkeypatch, tmp_path):
 
     def fake_groq(path, **kwargs):
         calls.update(kwargs)
-        return [{"start_ms": 0, "end_ms": 1200, "text": "BTCUSD bullish", "raw_text": "BTCUSD bullish"}]
+        return [{
+            "start_ms": 0,
+            "end_ms": 1200,
+            "text": "BTCUSD bullish",
+            "raw_text": "BTCUSD bullish",
+        }]
 
     monkeypatch.setattr(
         "trading_intelligence.video.cloud_transcriber.transcribe_video_zero_local_ram",

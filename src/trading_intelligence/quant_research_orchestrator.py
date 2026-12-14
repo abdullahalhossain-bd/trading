@@ -67,7 +67,7 @@ def _closed_candles(
         closed.append(candle)
     closed.sort(key=lambda row: _utc(row["timestamp"], f"{timeframe}.timestamp"))
     stamps = [_utc(row["timestamp"], f"{timeframe}.timestamp") for row in closed]
-    if any(right <= left for left, right in zip(stamps, stamps[1:])):
+    if any(right <= left for left, right in zip(stamps, stamps[1:], strict=False)):
         raise QuantResearchOrchestrationError(
             f"{timeframe} candle timestamps must be unique and strictly increasing."
         )
@@ -153,13 +153,20 @@ def run_quant_research_orchestration(
     if type(market_time_verified) is not bool:
         raise QuantResearchOrchestrationError("market_time_verified must be a boolean.")
     if not isinstance(candles_by_timeframe, dict) or not candles_by_timeframe:
-        raise QuantResearchOrchestrationError("candles_by_timeframe must be a non-empty object.")
-    if not isinstance(timeframe_seconds, dict) or set(candles_by_timeframe) != set(timeframe_seconds):
+        raise QuantResearchOrchestrationError(
+            "candles_by_timeframe must be a non-empty object."
+        )
+    if (
+        not isinstance(timeframe_seconds, dict)
+        or set(candles_by_timeframe) != set(timeframe_seconds)
+    ):
         raise QuantResearchOrchestrationError(
             "timeframe_seconds must define exactly the supplied candle timeframes."
         )
     if execution_timeframe not in candles_by_timeframe:
-        raise QuantResearchOrchestrationError("execution_timeframe is not present in candle data.")
+        raise QuantResearchOrchestrationError(
+            "execution_timeframe is not present in candle data."
+        )
     if not isinstance(candidates, list) or not candidates:
         raise QuantResearchOrchestrationError("candidates must be a non-empty list.")
     if type(folds) is not int or not 2 <= folds <= 10:
@@ -306,7 +313,10 @@ def run_quant_research_orchestration(
     else:
         debate = {
             "status": "blocked_unverified_market_time",
-            "reason": "Bull/Bear evidence arbitration requires an upstream verified MT5 clock anchor.",
+            "reason": (
+                "Bull/Bear evidence arbitration requires an upstream "
+                "verified MT5 clock anchor."
+            ),
             "safety": {
                 "research_only": True,
                 "live_execution_enabled": False,
@@ -370,13 +380,37 @@ def run_quant_research_orchestration(
             "execution_eligible": False,
         },
         "limitations": [
-            "Candidates and signals are supplied by the caller; no strategy is generated or optimized.",
-            "Walk-forward evaluates fixed signals and cannot prove absence of signal-generation leakage.",
-            "Portfolio comparison is full-history descriptive research, not out-of-sample evidence.",
-            "Cost sensitivity uses the full closed history and is not an OOS cost validation.",
-            "Monte Carlo output is a resampling diagnostic, not a forecast or probability guarantee.",
-            "Bull/Bear review is deterministic and uses only verified MT5 OHLC structure evidence.",
-            "The OHLC engine is not tick-level and assumes stop-first when stop and target touch in one bar.",
-            "No margin, swap, financing, partial fills, contract specifications or broker execution are simulated.",
+            (
+                "Candidates and signals are supplied by the caller; "
+                "no strategy is generated or optimized."
+            ),
+            (
+                "Walk-forward evaluates fixed signals and cannot prove "
+                "absence of signal-generation leakage."
+            ),
+            (
+                "Portfolio comparison is full-history descriptive research, "
+                "not out-of-sample evidence."
+            ),
+            (
+                "Cost sensitivity uses the full closed history "
+                "and is not an OOS cost validation."
+            ),
+            (
+                "Monte Carlo output is a resampling diagnostic, "
+                "not a forecast or probability guarantee."
+            ),
+            (
+                "Bull/Bear review is deterministic and uses only "
+                "verified MT5 OHLC structure evidence."
+            ),
+            (
+                "The OHLC engine is not tick-level and assumes stop-first "
+                "when stop and target touch in one bar."
+            ),
+            (
+                "No margin, swap, financing, partial fills, contract "
+                "specifications or broker execution are simulated."
+            ),
         ],
     }

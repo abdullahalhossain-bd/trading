@@ -7,7 +7,7 @@ No third-party vectorbt dependency or broker execution is introduced.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from math import isfinite, sqrt
+from math import exp, isfinite, log, sqrt
 from typing import Any
 
 from trading_intelligence.research_backtest import (
@@ -87,9 +87,14 @@ def _return_metrics(
     if periods_per_year is not None and returns:
         elapsed_periods = len(returns)
         if ending > 0 and equity_values[0] > 0:
-            annualized_return = (
-                (ending / equity_values[0]) ** (periods_per_year / elapsed_periods) - 1.0
-            )
+            log_growth = log(ending / equity_values[0])
+            exponent = periods_per_year / elapsed_periods
+            try:
+                annualized_growth = exp(log_growth * exponent)
+                if isfinite(annualized_growth):
+                    annualized_return = annualized_growth - 1.0
+            except OverflowError:
+                annualized_return = None
         annualized_volatility = volatility * sqrt(periods_per_year)
         if volatility > 0:
             sharpe = mean_return / volatility * sqrt(periods_per_year)
@@ -177,7 +182,10 @@ def run_portfolio_batch(
             raise PortfolioBatchError(f"candles[{index}] must be an object.")
         timestamps.append(_utc_timestamp(candle.get("timestamp"), f"candles[{index}].timestamp"))
         closes.append(_finite_number(candle.get("close"), f"candles[{index}].close", positive=True))
-    if any(right <= left for left, right in zip(timestamps, timestamps[1:])):
+    if any(
+        right <= left
+        for left, right in zip(timestamps, timestamps[1:], strict=False)
+    ):
         raise PortfolioBatchError("Candle timestamps must be strictly increasing.")
 
     names = set()
@@ -231,7 +239,7 @@ def run_portfolio_batch(
         cumulative_pnl = 0.0
         equity_curve = []
         equity_values = []
-        for stamp, close in zip(timestamps, closes):
+        for stamp, close in zip(timestamps, closes, strict=True):
             cumulative_pnl += realized_by_exit.get(stamp, 0.0)
             equity = initial_cash + cumulative_pnl
             equity_values.append(equity)
@@ -289,12 +297,33 @@ def run_portfolio_batch(
             "execution_eligible": False,
         },
         "limitations": [
-            "This is a batch comparison adapter, not VectorBT and not a tick-level simulator.",
-            "Each strategy is an independent portfolio with separate initial cash.",
-            "Position quantity is fixed per strategy; cash constraints and compounding are not modelled.",
-            "Only realized trade PnL is reflected in the equity curve; open-trade mark-to-market is not available.",
-            "Benchmark is close-to-close buy-and-hold and excludes benchmark trading costs.",
-            "Annualized metrics require an explicit periods_per_year matching the candle timeframe.",
-            "Parameter variants must provide precomputed signals; this module does not optimize or generate signals.",
+            (
+                "This is a batch comparison adapter, not VectorBT "
+                "and not a tick-level simulator."
+            ),
+            (
+                "Each strategy is an independent portfolio "
+                "with separate initial cash."
+            ),
+            (
+                "Position quantity is fixed per strategy; "
+                "cash constraints and compounding are not modelled."
+            ),
+            (
+                "Only realized trade PnL is reflected in the equity curve; "
+                "open-trade mark-to-market is not available."
+            ),
+            (
+                "Benchmark is close-to-close buy-and-hold and excludes "
+                "benchmark trading costs."
+            ),
+            (
+                "Annualized metrics require an explicit periods_per_year "
+                "matching the candle timeframe."
+            ),
+            (
+                "Parameter variants must provide precomputed signals; "
+                "this module does not optimize or generate signals."
+            ),
         ],
     }

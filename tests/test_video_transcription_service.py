@@ -23,6 +23,7 @@ class _Session:
 
 
 def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, monkeypatch):
+    monkeypatch.delenv("USE_CLOUD_WHISPER", raising=False)
     video = SimpleNamespace(
         id=7,
         storage_uri="local-video://sample.mp4",
@@ -147,6 +148,7 @@ def test_transcribe_video_uses_explicit_model_and_persists_transcript(tmp_path, 
 def test_transcribe_video_maps_asr_admission_errors(
     tmp_path, monkeypatch, error_type, expected_status
 ):
+    monkeypatch.delenv("USE_CLOUD_WHISPER", raising=False)
     video = SimpleNamespace(
         id=8,
         storage_uri="local-video://sample.mp4",

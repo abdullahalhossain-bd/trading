@@ -33,7 +33,7 @@ class BehavioralEvidence:
     quote: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, init=False)
 class TraderBehavioralPlaybook:
     speaker_id: str
     source_video_ids: list[int]
@@ -48,6 +48,65 @@ class TraderBehavioralPlaybook:
     max_losses_per_day: int | None
     no_trade_conditions: list[str]
     evidence: list[BehavioralEvidence] = field(default_factory=list)
+    entry_triggers: list[str] = field(default_factory=list)
+    confirmation_requirements: list[str] = field(default_factory=list)
+    invalidations: list[str] = field(default_factory=list)
+    risk_rules: list[str] = field(default_factory=list)
+
+    def __init__(
+        self,
+        *,
+        speaker_id: str | None = None,
+        trader_name: str | None = None,
+        source_video_ids: list[int] | None = None,
+        entry_style: EntryStyle = "UNKNOWN",
+        preferred_sessions: list[str] | None = None,
+        instruments: list[str] | None = None,
+        htf_timeframes: list[str] | None = None,
+        ltf_timeframes: list[str] | None = None,
+        news_policy: NewsPolicy | str | None = None,
+        break_even_trigger: str | None = None,
+        partial_close_rule: str | None = None,
+        max_losses_per_day: int | None = None,
+        no_trade_conditions: list[str] | None = None,
+        evidence: list[BehavioralEvidence] | None = None,
+        entry_triggers: list[str] | None = None,
+        confirmation_requirements: list[str] | None = None,
+        invalidations: list[str] | None = None,
+        risk_rules: list[str] | None = None,
+    ) -> None:
+        resolved_speaker = (speaker_id or trader_name or "").strip()
+        if not resolved_speaker:
+            raise ValueError("speaker_id or trader_name is required")
+        resolved_news_policy = news_policy or "UNSPECIFIED"
+        if resolved_news_policy not in {"AVOID_NEWS", "TRADE_NEWS_SWEEP", "UNSPECIFIED"}:
+            resolved_news_policy = "UNSPECIFIED"
+
+        object.__setattr__(self, "speaker_id", resolved_speaker)
+        object.__setattr__(self, "source_video_ids", list(source_video_ids or []))
+        object.__setattr__(self, "entry_style", entry_style)
+        object.__setattr__(self, "preferred_sessions", list(preferred_sessions or []))
+        object.__setattr__(self, "instruments", list(instruments or []))
+        object.__setattr__(self, "htf_timeframes", list(htf_timeframes or []))
+        object.__setattr__(self, "ltf_timeframes", list(ltf_timeframes or []))
+        object.__setattr__(self, "news_policy", resolved_news_policy)
+        object.__setattr__(self, "break_even_trigger", break_even_trigger)
+        object.__setattr__(self, "partial_close_rule", partial_close_rule)
+        object.__setattr__(self, "max_losses_per_day", max_losses_per_day)
+        object.__setattr__(self, "no_trade_conditions", list(no_trade_conditions or []))
+        object.__setattr__(self, "evidence", list(evidence or []))
+        object.__setattr__(self, "entry_triggers", list(entry_triggers or []))
+        object.__setattr__(
+            self,
+            "confirmation_requirements",
+            list(confirmation_requirements or []),
+        )
+        object.__setattr__(self, "invalidations", list(invalidations or []))
+        object.__setattr__(self, "risk_rules", list(risk_rules or []))
+
+    @property
+    def trader_name(self) -> str:
+        return self.speaker_id
 
 
 _SESSION_PATTERNS: dict[str, re.Pattern[str]] = {

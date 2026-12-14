@@ -129,7 +129,7 @@ def run_full_video_learning_pipeline(
         if matching is not None:
             level = matching.get("broken_swing_high") or matching.get("broken_swing_low")
             code_event = StructureEventRef(
-                event_type="BOS",
+                event_type=str(matching.get("event_type") or video_event.event_type or "BOS"),
                 direction=video_event.direction,
                 level=float(level),
                 confirmed_by_close=True,

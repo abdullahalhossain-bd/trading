@@ -45,6 +45,7 @@ def test_build_targets_orders_openrouter_then_gemini(monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("OPENROUTER_API_KEY", "or-secret")
     monkeypatch.setenv("OPENROUTER_TEXT_MODELS", "model-a:free, model-b:free")
     monkeypatch.setenv("GEMINI_API_KEY", "gem-secret")
+    monkeypatch.delenv("GEMINI_FALLBACK_MODEL", raising=False)
 
     targets = free_llm_router._build_targets("text")
 

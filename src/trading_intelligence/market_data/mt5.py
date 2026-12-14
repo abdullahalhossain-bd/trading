@@ -33,6 +33,29 @@ TIMEFRAMES: dict[str, str] = {
 }
 
 
+_TV_TO_MT5_TIMEFRAMES: dict[str, str] = {
+    "1m": "M1", "1": "M1", "2m": "M2", "2": "M2", "3m": "M3", "3": "M3",
+    "4m": "M4", "4": "M4", "5m": "M5", "5": "M5", "6m": "M6", "6": "M6",
+    "10m": "M10", "10": "M10", "12m": "M12", "12": "M12", "15m": "M15", "15": "M15",
+    "20m": "M20", "20": "M20", "30m": "M30", "30": "M30",
+    "1h": "H1", "60": "H1", "60m": "H1",
+    "2h": "H2", "120": "H2", "3h": "H3", "180": "H3",
+    "4h": "H4", "240": "H4", "6h": "H6", "360": "H6",
+    "8h": "H8", "480": "H8", "12h": "H12", "720": "H12",
+    "1d": "D1", "d": "D1", "1w": "W1", "w": "W1", "mn": "MN1",
+}
+
+
+def _normalize_timeframe(timeframe: str) -> str:
+    raw = timeframe.strip()
+    if raw == "1M":
+        return "MN1"
+    upper = raw.upper()
+    if upper in TIMEFRAMES:
+        return upper
+    return _TV_TO_MT5_TIMEFRAMES.get(raw.lower(), upper)
+
+
 class MetaTrader5UnavailableError(RuntimeError):
     """Raised when the local MetaTrader 5 terminal or Python package is unavailable."""
 
@@ -55,6 +78,11 @@ class MetaTrader5Adapter:
         self._connected = False
 
     def connect(self) -> dict[str, Any]:
+        try:
+            from dotenv import load_dotenv
+            load_dotenv(".env", override=False)
+        except ImportError:
+            pass
         terminal_path = os.getenv("MT5_TERMINAL_PATH")
         initialize_kwargs = {"path": terminal_path} if terminal_path else {}
         if not self._mt5.initialize(**initialize_kwargs):
@@ -118,7 +146,7 @@ class MetaTrader5Adapter:
         self, symbol: str, timeframe: str, count: int, *, include_current: bool = False
     ) -> list[dict[str, Any]]:
         self._select_symbol(symbol)
-        timeframe_key = timeframe.upper()
+        timeframe_key = _normalize_timeframe(timeframe)
         constant_name = TIMEFRAMES.get(timeframe_key)
         if constant_name is None:
             raise ValueError(f"Unsupported timeframe: {timeframe}")
@@ -172,7 +200,7 @@ class MetaTrader5Adapter:
         if start_utc >= end_utc:
             raise ValueError("Historical range start must be earlier than end.")
         self._select_symbol(symbol)
-        timeframe_key = timeframe.upper()
+        timeframe_key = _normalize_timeframe(timeframe)
         constant_name = TIMEFRAMES.get(timeframe_key)
         if constant_name is None:
             raise ValueError(f"Unsupported timeframe: {timeframe}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -11,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from dotenv import load_dotenv
+
+load_dotenv(".env", override=False)
+logger = logging.getLogger(__name__)
 
 TRANSCRIPT_FIX_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:i\s*[-]?\s*boss|eye\s*bos|i\s*bus)\b", re.I), "i-bos"),
@@ -96,6 +101,7 @@ def transcribe_video_zero_local_ram(
     with tempfile.TemporaryDirectory(prefix="groq_audio_") as tmp:
         chunks = _split_audio_to_mp3_chunks(media_path, Path(tmp), seg_seconds)
         with httpx.Client(timeout=120.0) as client:
+            logger.info("[Groq-ASR] Starting %d audio chunks (%s)", len(chunks), model)
             for idx, chunk_path in enumerate(chunks):
                 offset_ms = idx * seg_seconds * 1000
                 with chunk_path.open("rb") as audio_file:

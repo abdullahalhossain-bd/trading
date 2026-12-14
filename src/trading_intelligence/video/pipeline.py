@@ -801,10 +801,12 @@ def _process_multimodal_chunk(
         try:
             chart_state_change = False
             ocr_result = ocr_results.get(frame_index)
-            if ocr_result is None:
+            if ocr_result is None and (
+                frame_index in keyframe_indices or cached_zone_result is None
+            ):
                 ocr_result = analyze_chart_frame(frame_path)
                 ocr_results[frame_index] = ocr_result
-            is_chart_frame = bool(ocr_result.get("is_chart_frame", True))
+            is_chart_frame = bool((ocr_result or {}).get("is_chart_frame", True))
 
             if not is_chart_frame:
                 zone_result = analyze_frame_zones(
@@ -2755,6 +2757,33 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
             )
         completed.append("auto_self_learning")
 
+        post_mortem_summary: dict[str, Any] = {"status": "skipped"}
+        try:
+            from trading_intelligence.learning.trade_post_mortem import (
+                extract_hinglish_trade_decisions,
+                save_post_mortem_report,
+            )
+
+            pm_decisions = extract_hinglish_trade_decisions(
+                transcript_segments,
+                symbol=symbol,
+                timeframe=timeframe,
+            )
+            pm_path = storage.root / "processed" / f"video_{video_id}" / "trade_post_mortem.json"
+            save_post_mortem_report(pm_decisions, [], pm_path)
+            post_mortem_summary = {
+                "status": "completed",
+                "path": pm_path.relative_to(storage.root).as_posix(),
+                "decision_counts": {
+                    "trade_taken": sum(1 for d in pm_decisions if d.decision_type == "trade_taken"),
+                    "trade_skipped": sum(1 for d in pm_decisions if d.decision_type == "trade_skipped"),
+                    "loss_review": sum(1 for d in pm_decisions if d.decision_type == "loss_review"),
+                },
+            }
+        except Exception as exc:
+            logger.warning("Post-mortem extraction failed for video %s: %s", video_id, exc)
+            post_mortem_summary = {"status": "failed", "reason": str(exc)}
+
         finished_at = datetime.now(UTC)
         with factory() as session:
             video = session.get(Video, video_id)
@@ -2783,6 +2812,7 @@ def process_video_pipeline(video_id: int, job_id: int | None = None) -> None:
                 **strategy_result,
             }
             metadata["learning_orchestration"] = learning_result
+            metadata["trade_post_mortem"] = post_mortem_summary
             metadata["backtest_validation"] = {
                 "path": backtest_path.relative_to(storage.root).as_posix(),
                 "status": backtest_result.get("status"),
